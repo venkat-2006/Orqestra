@@ -1,6 +1,7 @@
 const Fastify = require('fastify');
 const authRoutes = require('./modules/auth/auth.routes');
 const workflowRoutes = require('./modules/workflow/workflow.routes');
+const executionRoutes = require('./modules/execution/execution.routes');
 const authPlugin = require('./plugins/auth');
 const { PORT } = require('./config/env');
 
@@ -10,6 +11,7 @@ async function start() {
   await app.register(authPlugin);
   await app.register(authRoutes, { prefix: '/auth' });
   await app.register(workflowRoutes, { prefix: '/workflows' });
+  app.register(executionRoutes, { prefix: '/executions' });
 
   app.get(
     '/protected',
