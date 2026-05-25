@@ -1,11 +1,24 @@
 const workflowModel = require('./workflow.model');
+const { CronExpressionParser } = require('cron-parser');
 
 async function createWorkflow(userId, data) {
+  let nextRunAt = null;
+
+  if (data.trigger_type === 'cron') {
+   const interval = CronExpressionParser.parse(
+  data.cron_expression
+);
+
+nextRunAt = interval.next().toDate();
+  }
+
   return workflowModel.createWorkflow(
     userId,
     data.name,
     data.trigger_type,
-    data.config
+    data.config,
+    data.cron_expression || null,
+    nextRunAt
   );
 }
 
