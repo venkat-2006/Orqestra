@@ -51,10 +51,44 @@ async function markExecutionFailed(id) {
     [id]
   );
 }
+async function markExecutionQueued(id) {
+  await pool.query(
+    `
+    UPDATE executions
+    SET status='queued'
+    WHERE id=$1
+    `,
+    [id]
+  );
+}
+async function markExecutionRunning(id) {
+  await pool.query(
+    `
+    UPDATE executions
+    SET status='running'
+    WHERE id=$1
+    `,
+    [id]
+  );
+}
+async function getExecutionById(id, userId) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM executions
+    WHERE id = $1 AND user_id = $2
+    `,
+    [id, userId]
+  );
 
+  return result.rows[0];
+}
 module.exports = {
   createExecution,
   createExecutionStep,
   markExecutionComplete,
-  markExecutionFailed
+  markExecutionFailed,
+  markExecutionQueued,
+  markExecutionRunning,
+  getExecutionById
 };

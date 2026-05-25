@@ -8,6 +8,14 @@ async function routes(fastify) {
     },
     controller.triggerWorkflow
   );
+
+  fastify.get(
+    '/:id',
+    {
+      preHandler: [fastify.authenticate]
+    },
+    controller.getExecution
+  );
 }
 
 module.exports = routes;

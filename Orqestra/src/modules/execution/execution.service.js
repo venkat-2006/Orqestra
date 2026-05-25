@@ -1,9 +1,12 @@
 const workflowModel = require('../workflow/workflow.model');
 const executionModel = require('./execution.model');
-const { executeWorkflow } = require('../../engine/workflowExecutor');
+const executionQueue = require('../../queue/executionQueue');
 
 async function triggerWorkflow(workflowId, userId) {
-  const workflow = await workflowModel.getWorkflowById(workflowId, userId);
+  const workflow = await workflowModel.getWorkflowById(
+    workflowId,
+    userId
+  );
 
   if (!workflow) {
     throw new Error('Workflow not found');
@@ -14,25 +17,30 @@ async function triggerWorkflow(workflowId, userId) {
     userId
   );
 
-  try {
-    const results = await executeWorkflow(workflow.config);
+  await executionModel.markExecutionQueued(execution.id);
 
-    for (const step of results) {
-      await executionModel.createExecutionStep(execution.id, step);
-    }
+  await executionQueue.add('execute-workflow', {
+    executionId: execution.id,
+    workflowId: workflow.id,
+    userId
+  });
 
-    await executionModel.markExecutionComplete(execution.id);
-
-    return {
-      execution_id: execution.id,
-      status: 'success',
-      results
-    };
-
-  } catch (err) {
-    await executionModel.markExecutionFailed(execution.id);
-    throw err;
-  }
+  return {
+    message: 'Workflow queued',
+    execution_id: execution.id,
+    status: 'queued'
+  };
 }
+async function getExecution(id, userId) {
+  const execution = await executionModel.getExecutionById(id, userId);
 
-module.exports = { triggerWorkflow };
+  if (!execution) {
+    throw new Error('Execution not found');
+  }
+
+  return execution;
+}
+module.exports = {
+  triggerWorkflow,
+  getExecution
+};
