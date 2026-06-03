@@ -40,8 +40,9 @@ const worker = new Worker(
     }
   },
   {
-    connection
-  }
+  connection,
+  concurrency: 5
+}
 );
 
 console.log('Execution worker started');
