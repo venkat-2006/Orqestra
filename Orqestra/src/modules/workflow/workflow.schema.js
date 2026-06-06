@@ -3,8 +3,11 @@ module.exports = {
     body: {
       type: 'object',
       required: ['name', 'trigger_type', 'config'],
+
       properties: {
-        name: { type: 'string' },
+        name: {
+          type: 'string'
+        },
 
         trigger_type: {
           type: 'string',
@@ -16,7 +19,40 @@ module.exports = {
         },
 
         config: {
-          type: 'object'
+          type: 'object',
+          required: ['steps'],
+
+          properties: {
+            steps: {
+              type: 'array',
+
+              items: {
+                type: 'object',
+
+                required: ['id', 'type'],
+
+                properties: {
+                  id: {
+                    type: 'string'
+                  },
+
+                  type: {
+                    type: 'string'
+                  },
+
+                  depends_on: {
+                    type: 'array',
+
+                    items: {
+                      type: 'string'
+                    }
+                  }
+                },
+
+                additionalProperties: true
+              }
+            }
+          }
         }
       },
 
@@ -24,9 +60,12 @@ module.exports = {
         {
           if: {
             properties: {
-              trigger_type: { const: 'cron' }
+              trigger_type: {
+                const: 'cron'
+              }
             }
           },
+
           then: {
             required: ['cron_expression']
           }
