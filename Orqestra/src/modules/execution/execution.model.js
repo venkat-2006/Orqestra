@@ -3,7 +3,8 @@ const pool = require('../../config/db');
 async function createExecution(workflowId, userId) {
   const result = await pool.query(
     `
-    INSERT INTO executions (workflow_id, user_id, status)
+    INSERT INTO executions
+    (workflow_id, user_id, status)
     VALUES ($1, $2, 'running')
     RETURNING *
     `,
@@ -13,28 +14,139 @@ async function createExecution(workflowId, userId) {
   return result.rows[0];
 }
 
-async function createExecutionStep(executionId, step) {
-  await pool.query(
+/*
+|--------------------------------------------------------------------------
+| STEP LIFECYCLE METHODS
+|--------------------------------------------------------------------------
+*/
+
+async function createExecutionStep(
+  executionId,
+  stepId,
+  stepType,
+  status = 'pending'
+) {
+  const result = await pool.query(
     `
     INSERT INTO execution_steps
-    (execution_id, step_id, step_type, status, output)
-    VALUES ($1, $2, $3, $4, $5)
+    (
+      execution_id,
+      step_id,
+      step_type,
+      status
+    )
+    VALUES ($1,$2,$3,$4)
+    RETURNING *
     `,
     [
       executionId,
-      step.step_id,
-      step.step_type,
-      step.status,
-      step.output
+      stepId,
+      stepType,
+      status
+    ]
+  );
+
+  return result.rows[0];
+}
+
+async function markStepRunning(
+  executionId,
+  stepId
+) {
+  await pool.query(
+    `
+    UPDATE execution_steps
+    SET
+      status='running',
+      started_at=NOW()
+    WHERE execution_id=$1
+    AND step_id=$2
+    `,
+    [
+      executionId,
+      stepId
     ]
   );
 }
+
+async function markStepSuccess(
+  executionId,
+  stepId,
+  output
+) {
+  await pool.query(
+    `
+    UPDATE execution_steps
+    SET
+      status='success',
+      output=$3,
+      finished_at=NOW()
+    WHERE execution_id=$1
+    AND step_id=$2
+    `,
+    [
+      executionId,
+      stepId,
+      output
+    ]
+  );
+}
+
+async function markStepFailed(
+  executionId,
+  stepId,
+  errorMessage
+) {
+  await pool.query(
+    `
+    UPDATE execution_steps
+    SET
+      status='failed',
+      error_message=$3,
+      finished_at=NOW()
+    WHERE execution_id=$1
+    AND step_id=$2
+    `,
+    [
+      executionId,
+      stepId,
+      errorMessage
+    ]
+  );
+}
+
+async function markStepSkipped(
+  executionId,
+  stepId
+) {
+  await pool.query(
+    `
+    UPDATE execution_steps
+    SET
+      status='skipped'
+    WHERE execution_id=$1
+    AND step_id=$2
+    `,
+    [
+      executionId,
+      stepId
+    ]
+  );
+}
+
+/*
+|--------------------------------------------------------------------------
+| EXECUTION METHODS
+|--------------------------------------------------------------------------
+*/
 
 async function markExecutionComplete(id) {
   await pool.query(
     `
     UPDATE executions
-    SET status='success', finished_at=NOW()
+    SET
+      status='success',
+      finished_at=NOW()
     WHERE id=$1
     `,
     [id]
@@ -45,12 +157,15 @@ async function markExecutionFailed(id) {
   await pool.query(
     `
     UPDATE executions
-    SET status='failed', finished_at=NOW()
+    SET
+      status='failed',
+      finished_at=NOW()
     WHERE id=$1
     `,
     [id]
   );
 }
+
 async function markExecutionQueued(id) {
   await pool.query(
     `
@@ -61,6 +176,7 @@ async function markExecutionQueued(id) {
     [id]
   );
 }
+
 async function markExecutionRunning(id) {
   await pool.query(
     `
@@ -71,24 +187,54 @@ async function markExecutionRunning(id) {
     [id]
   );
 }
-async function getExecutionById(id, userId) {
+
+async function getExecutionById(
+  id,
+  userId
+) {
   const result = await pool.query(
     `
     SELECT *
     FROM executions
-    WHERE id = $1 AND user_id = $2
+    WHERE id=$1
+    AND user_id=$2
     `,
     [id, userId]
   );
 
   return result.rows[0];
 }
+
+async function getExecutionSteps(
+  executionId
+) {
+  const result = await pool.query(
+    `
+    SELECT *
+    FROM execution_steps
+    WHERE execution_id=$1
+    ORDER BY created_at ASC
+    `,
+    [executionId]
+  );
+
+  return result.rows;
+}
+
 module.exports = {
   createExecution,
+
   createExecutionStep,
+  markStepRunning,
+  markStepSuccess,
+  markStepFailed,
+  markStepSkipped,
+
   markExecutionComplete,
   markExecutionFailed,
   markExecutionQueued,
   markExecutionRunning,
-  getExecutionById
+
+  getExecutionById,
+  getExecutionSteps
 };

@@ -1,29 +1,47 @@
-const workflowModel = require('../workflow/workflow.model');
-const executionModel = require('./execution.model');
-const executionQueue = require('../../queue/executionQueue');
+const workflowModel =
+  require('../workflow/workflow.model');
 
-async function triggerWorkflow(workflowId, userId) {
-  const workflow = await workflowModel.getWorkflowById(
-    workflowId,
-    userId
-  );
+const executionModel =
+  require('./execution.model');
+
+const executionQueue =
+  require('../../queue/executionQueue');
+
+async function triggerWorkflow(
+  workflowId,
+  userId
+) {
+
+  const workflow =
+    await workflowModel.getWorkflowById(
+      workflowId,
+      userId
+    );
 
   if (!workflow) {
-    throw new Error('Workflow not found');
+    throw new Error(
+      'Workflow not found'
+    );
   }
 
-  const execution = await executionModel.createExecution(
-    workflow.id,
-    userId
+  const execution =
+    await executionModel.createExecution(
+      workflow.id,
+      userId
+    );
+
+  await executionModel.markExecutionQueued(
+    execution.id
   );
 
-  await executionModel.markExecutionQueued(execution.id);
-
-  await executionQueue.add('execute-workflow', {
-    executionId: execution.id,
-    workflowId: workflow.id,
-    userId
-  });
+  await executionQueue.add(
+    'execute-workflow',
+    {
+      executionId: execution.id,
+      workflowId: workflow.id,
+      userId
+    }
+  );
 
   return {
     message: 'Workflow queued',
@@ -31,15 +49,35 @@ async function triggerWorkflow(workflowId, userId) {
     status: 'queued'
   };
 }
-async function getExecution(id, userId) {
-  const execution = await executionModel.getExecutionById(id, userId);
+
+async function getExecution(
+  id,
+  userId
+) {
+
+  const execution =
+    await executionModel.getExecutionById(
+      id,
+      userId
+    );
 
   if (!execution) {
-    throw new Error('Execution not found');
+    throw new Error(
+      'Execution not found'
+    );
   }
 
-  return execution;
+  const steps =
+    await executionModel.getExecutionSteps(
+      execution.id
+    );
+
+  return {
+    execution,
+    steps
+  };
 }
+
 module.exports = {
   triggerWorkflow,
   getExecution
