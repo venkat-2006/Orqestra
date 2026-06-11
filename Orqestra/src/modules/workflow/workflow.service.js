@@ -1,15 +1,24 @@
 const workflowModel = require('./workflow.model');
 const { CronExpressionParser } = require('cron-parser');
 
+const {
+  validateWorkflowGraph
+} = require('../../engine/dag/graphValidator');
 async function createWorkflow(userId, data) {
+
+  validateWorkflowGraph(data.config);
+
   let nextRunAt = null;
 
   if (data.trigger_type === 'cron') {
-   const interval = CronExpressionParser.parse(
-  data.cron_expression
-);
 
-nextRunAt = interval.next().toDate();
+    const interval =
+      CronExpressionParser.parse(
+        data.cron_expression
+      );
+
+    nextRunAt =
+      interval.next().toDate();
   }
 
   return workflowModel.createWorkflow(
