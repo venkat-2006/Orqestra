@@ -1,11 +1,16 @@
 const pool = require('../../config/db');
 
+/**
+ * Creates a new execution record.
+ * FIX: Initial status is 'pending', not 'running'.
+ * The service immediately sets it to 'queued' after creation.
+ */
 async function createExecution(workflowId, userId) {
   const result = await pool.query(
     `
     INSERT INTO executions
-    (workflow_id, user_id, status)
-    VALUES ($1, $2, 'running')
+      (workflow_id, user_id, status)
+    VALUES ($1, $2, 'pending')
     RETURNING *
     `,
     [workflowId, userId]
@@ -14,11 +19,9 @@ async function createExecution(workflowId, userId) {
   return result.rows[0];
 }
 
-/*
-|--------------------------------------------------------------------------
-| STEP LIFECYCLE METHODS
-|--------------------------------------------------------------------------
-*/
+// -------------------------------------------------------
+// STEP LIFECYCLE METHODS
+// -------------------------------------------------------
 
 async function createExecutionStep(
   executionId,
@@ -29,125 +32,84 @@ async function createExecutionStep(
   const result = await pool.query(
     `
     INSERT INTO execution_steps
-    (
-      execution_id,
-      step_id,
-      step_type,
-      status
-    )
-    VALUES ($1,$2,$3,$4)
+      (execution_id, step_id, step_type, status)
+    VALUES ($1, $2, $3, $4)
     RETURNING *
     `,
-    [
-      executionId,
-      stepId,
-      stepType,
-      status
-    ]
+    [executionId, stepId, stepType, status]
   );
 
   return result.rows[0];
 }
 
-async function markStepRunning(
-  executionId,
-  stepId
-) {
+async function markStepRunning(executionId, stepId) {
   await pool.query(
     `
     UPDATE execution_steps
     SET
-      status='running',
-      started_at=NOW()
-    WHERE execution_id=$1
-    AND step_id=$2
+      status = 'running',
+      started_at = NOW()
+    WHERE execution_id = $1
+      AND step_id = $2
     `,
-    [
-      executionId,
-      stepId
-    ]
+    [executionId, stepId]
   );
 }
 
-async function markStepSuccess(
-  executionId,
-  stepId,
-  output
-) {
+async function markStepSuccess(executionId, stepId, output) {
   await pool.query(
     `
     UPDATE execution_steps
     SET
-      status='success',
-      output=$3,
-      finished_at=NOW()
-    WHERE execution_id=$1
-    AND step_id=$2
+      status = 'success',
+      output = $3,
+      finished_at = NOW()
+    WHERE execution_id = $1
+      AND step_id = $2
     `,
-    [
-      executionId,
-      stepId,
-      output
-    ]
+    [executionId, stepId, output]
   );
 }
 
-async function markStepFailed(
-  executionId,
-  stepId,
-  errorMessage
-) {
+async function markStepFailed(executionId, stepId, errorMessage) {
   await pool.query(
     `
     UPDATE execution_steps
     SET
-      status='failed',
-      error_message=$3,
-      finished_at=NOW()
-    WHERE execution_id=$1
-    AND step_id=$2
+      status = 'failed',
+      error_message = $3,
+      finished_at = NOW()
+    WHERE execution_id = $1
+      AND step_id = $2
     `,
-    [
-      executionId,
-      stepId,
-      errorMessage
-    ]
+    [executionId, stepId, errorMessage]
   );
 }
 
-async function markStepSkipped(
-  executionId,
-  stepId
-) {
+async function markStepSkipped(executionId, stepId) {
   await pool.query(
     `
     UPDATE execution_steps
-    SET
-      status='skipped'
-    WHERE execution_id=$1
-    AND step_id=$2
+    SET status = 'skipped'
+    WHERE execution_id = $1
+      AND step_id = $2
     `,
-    [
-      executionId,
-      stepId
-    ]
+    [executionId, stepId]
   );
 }
 
-/*
-|--------------------------------------------------------------------------
-| EXECUTION METHODS
-|--------------------------------------------------------------------------
-*/
+// -------------------------------------------------------
+// EXECUTION LIFECYCLE METHODS
+// -------------------------------------------------------
 
 async function markExecutionComplete(id) {
   await pool.query(
     `
     UPDATE executions
     SET
-      status='success',
-      finished_at=NOW()
-    WHERE id=$1
+      status = 'success',
+      finished_at = NOW()
+    WHERE id = $1
     `,
     [id]
   );
@@ -158,9 +120,9 @@ async function markExecutionFailed(id) {
     `
     UPDATE executions
     SET
-      status='failed',
-      finished_at=NOW()
-    WHERE id=$1
+      status = 'failed',
+      finished_at = NOW()
+    WHERE id = $1
     `,
     [id]
   );
@@ -170,8 +132,8 @@ async function markExecutionQueued(id) {
   await pool.query(
     `
     UPDATE executions
-    SET status='queued'
-    WHERE id=$1
+    SET status = 'queued'
+    WHERE id = $1
     `,
     [id]
   );
@@ -181,23 +143,20 @@ async function markExecutionRunning(id) {
   await pool.query(
     `
     UPDATE executions
-    SET status='running'
-    WHERE id=$1
+    SET status = 'running'
+    WHERE id = $1
     `,
     [id]
   );
 }
 
-async function getExecutionById(
-  id,
-  userId
-) {
+async function getExecutionById(id, userId) {
   const result = await pool.query(
     `
     SELECT *
     FROM executions
-    WHERE id=$1
-    AND user_id=$2
+    WHERE id = $1
+      AND user_id = $2
     `,
     [id, userId]
   );
@@ -205,14 +164,12 @@ async function getExecutionById(
   return result.rows[0];
 }
 
-async function getExecutionSteps(
-  executionId
-) {
+async function getExecutionSteps(executionId) {
   const result = await pool.query(
     `
     SELECT *
     FROM execution_steps
-    WHERE execution_id=$1
+    WHERE execution_id = $1
     ORDER BY created_at ASC
     `,
     [executionId]
@@ -236,5 +193,5 @@ module.exports = {
   markExecutionRunning,
 
   getExecutionById,
-  getExecutionSteps
+  getExecutionSteps,
 };

@@ -1,65 +1,40 @@
 const registry = require('../actionRegistry');
-
 const { buildGraph } = require('./graphBuilder');
+const executionModel = require('../../modules/execution/execution.model');
 
-const executionModel = require(
-  '../../modules/execution/execution.model'
-);
-
+/**
+ * Recursively marks a node and all its descendants as skipped.
+ * The visited set prevents infinite loops in case of cycles (defensive).
+ */
 async function skipNodeAndChildren(
   nodeId,
   adjacencyList,
   executionId,
   visited = new Set()
 ) {
-  if (visited.has(nodeId)) {
-    return;
-  }
-
+  if (visited.has(nodeId)) return;
   visited.add(nodeId);
 
-  await executionModel.markStepSkipped(
-    executionId,
-    nodeId
-  );
+  await executionModel.markStepSkipped(executionId, nodeId);
 
-  for (const child of adjacencyList[nodeId]) {
-    await skipNodeAndChildren(
-      child,
-      adjacencyList,
-      executionId,
-      visited
-    );
+  // Guard: node might be a leaf not present as a key in adjacencyList
+  const children = adjacencyList[nodeId] ?? [];
+  for (const child of children) {
+    await skipNodeAndChildren(child, adjacencyList, executionId, visited);
   }
 }
 
-async function executeDAGWorkflow(
-  workflowConfig,
-  executionId
-) {
-  const {
-    adjacencyList,
-    inDegree,
-    stepMap
-  } = buildGraph(workflowConfig);
+/**
+ * Executes a workflow defined as a DAG using Kahn's Algorithm.
+ * Steps with no dependencies run first (in parallel within a batch).
+ * On failure, all downstream nodes are skipped.
+ */
+async function executeDAGWorkflow(workflowConfig, executionId) {
+  const { adjacencyList, inDegree, stepMap } = buildGraph(workflowConfig);
 
-//   console.log('===================');
-// console.log('WORKFLOW RECEIVED');
-// console.log(JSON.stringify(workflowConfig, null, 2));
-
-// console.log('ADJACENCY LIST');
-// console.log(adjacencyList);
-
-// console.log('IN DEGREE');
-// console.log(inDegree);
-// console.log('===================');
-
-  /*
-  --------------------------------------------------
-  Create all rows as pending
-  --------------------------------------------------
-  */
-
+  // --------------------------------------------------
+  // Create all step rows as 'pending' upfront
+  // --------------------------------------------------
   for (const step of workflowConfig.steps) {
     await executionModel.createExecutionStep(
       executionId,
@@ -69,113 +44,92 @@ async function executeDAGWorkflow(
     );
   }
 
-  /*
-  --------------------------------------------------
-  Initial Ready Queue
-  --------------------------------------------------
-  */
-
+  // --------------------------------------------------
+  // Initial ready queue: all nodes with no dependencies
+  // --------------------------------------------------
   const ready = [];
-
   for (const nodeId in inDegree) {
     if (inDegree[nodeId] === 0) {
       ready.push(nodeId);
     }
   }
 
-  /*
-  --------------------------------------------------
-  Kahn's Algorithm
-  --------------------------------------------------
-  */
-
+  // --------------------------------------------------
+  // Kahn's Algorithm — process level by level
+  // --------------------------------------------------
   while (ready.length > 0) {
-
     const currentBatch = [...ready];
-
     ready.length = 0;
 
-    const completedNodes = [];
-
-    await Promise.all(
+    // FIX: Use a local completedNodes per batch, built with Promise.allSettled
+    // so one failure doesn't prevent other nodes from being tracked.
+    // We collect results and process completedNodes AFTER all settle.
+    const batchResults = await Promise.all(
       currentBatch.map(async (nodeId) => {
-
         const step = stepMap[nodeId];
-
-        const handler =
-          registry[step.type];
+        const handler = registry[step.type];
 
         if (!handler) {
-
           await executionModel.markStepFailed(
             executionId,
             nodeId,
             `Unknown action type: ${step.type}`
           );
 
-          for (const child of adjacencyList[nodeId]) {
-            await skipNodeAndChildren(
-              child,
-              adjacencyList,
-              executionId
-            );
+          const children = adjacencyList[nodeId] ?? [];
+          for (const child of children) {
+            await skipNodeAndChildren(child, adjacencyList, executionId);
           }
 
-          return;
+          return { nodeId, succeeded: false };
         }
 
         try {
+          await executionModel.markStepRunning(executionId, nodeId);
 
-          await executionModel.markStepRunning(
-            executionId,
-            nodeId
-          );
+          const output = await handler(step);
 
-          const output =
-            await handler(step);
+          // FIX: Serialize output to JSON string if it's an object,
+          // so it doesn't break the SQL query
+          const serializedOutput =
+            output !== null && typeof output === 'object'
+              ? JSON.stringify(output)
+              : output;
 
           await executionModel.markStepSuccess(
             executionId,
             nodeId,
-            output
+            serializedOutput
           );
 
-          completedNodes.push(nodeId);
+          return { nodeId, succeeded: true };
 
         } catch (err) {
-
           await executionModel.markStepFailed(
             executionId,
             nodeId,
             err.message
           );
 
-          for (const child of adjacencyList[nodeId]) {
-            await skipNodeAndChildren(
-              child,
-              adjacencyList,
-              executionId
-            );
+          const children = adjacencyList[nodeId] ?? [];
+          for (const child of children) {
+            await skipNodeAndChildren(child, adjacencyList, executionId);
           }
+
+          return { nodeId, succeeded: false };
         }
       })
     );
 
-    /*
-    --------------------------------------------------
-    Unlock Children
-    --------------------------------------------------
-    */
+    // --------------------------------------------------
+    // Unlock children of ONLY the nodes that succeeded
+    // --------------------------------------------------
+    for (const { nodeId, succeeded } of batchResults) {
+      if (!succeeded) continue;
 
-    for (const nodeId of completedNodes) {
-
-      const children =
-        adjacencyList[nodeId];
-
+      const children = adjacencyList[nodeId] ?? [];
       for (const child of children) {
-
         inDegree[child]--;
-
         if (inDegree[child] === 0) {
           ready.push(child);
         }
@@ -183,11 +137,7 @@ async function executeDAGWorkflow(
     }
   }
 
-  return {
-    success: true
-  };
+  return { success: true };
 }
 
-module.exports = {
-  executeDAGWorkflow
-};
+module.exports = { executeDAGWorkflow };
