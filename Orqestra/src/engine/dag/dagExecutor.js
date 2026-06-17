@@ -30,6 +30,13 @@ async function skipNodeAndChildren(
  * On failure, all downstream nodes are skipped.
  */
 async function executeDAGWorkflow(workflowConfig, executionId) {
+
+  // FIX (Phase 6.6 bug): tracks whether ANY step failed during this run.
+  // Previously this function always returned { success: true } regardless
+  // of step outcomes, so the worker would mark the execution as 'success'
+  // even when a step had failed.
+  let workflowFailed = false;
+
   const { adjacencyList, inDegree, stepMap } = buildGraph(workflowConfig);
 
   // --------------------------------------------------
@@ -70,6 +77,9 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
         const handler = registry[step.type];
 
         if (!handler) {
+
+          workflowFailed = true;
+
           await executionModel.markStepFailed(
             executionId,
             nodeId,
@@ -105,6 +115,9 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
           return { nodeId, succeeded: true };
 
         } catch (err) {
+
+          workflowFailed = true;
+
           await executionModel.markStepFailed(
             executionId,
             nodeId,
@@ -137,7 +150,7 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
     }
   }
 
-  return { success: true };
+  return { success: !workflowFailed };
 }
 
 module.exports = { executeDAGWorkflow };

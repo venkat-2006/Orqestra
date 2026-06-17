@@ -38,19 +38,36 @@ const worker = new Worker(
           userId
         );
 
-      await executeDAGWorkflow(
+      const result = await executeDAGWorkflow(
         workflow.config,
         executionId
       );
 
-      const completed = await executionModel.markExecutionComplete(
-        executionId
-      );
+      // FIX (Phase 6.6 bug): previously this called markExecutionComplete
+      // unconditionally, so an execution with a failed step still ended up
+      // with status 'success'. Now it branches on dagExecutor's result.
+      if (result.success) {
 
-      logger.info({
-        executionId,
-        durationMs: completed ? completed.duration_ms : null
-      }, 'Execution completed');
+        const completed = await executionModel.markExecutionComplete(
+          executionId
+        );
+
+        logger.info({
+          executionId,
+          durationMs: completed ? completed.duration_ms : null
+        }, 'Execution completed');
+
+      } else {
+
+        const failed = await executionModel.markExecutionFailed(
+          executionId
+        );
+
+        logger.error({
+          executionId,
+          durationMs: failed ? failed.duration_ms : null
+        }, 'Execution failed');
+      }
 
     } catch (err) {
 
