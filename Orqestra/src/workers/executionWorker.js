@@ -8,6 +8,8 @@ const {
   executeDAGWorkflow
 } = require('../engine/dag/dagExecutor');
 
+const logger = require('../observability/logger');
+
 const worker = new Worker(
   'workflow-execution',
   async (job) => {
@@ -17,6 +19,12 @@ const worker = new Worker(
       workflowId,
       userId
     } = job.data;
+
+    logger.info({
+      executionId,
+      workflowId,
+      userId
+    }, 'Execution started');
 
     await executionModel.markExecutionRunning(
       executionId
@@ -35,17 +43,26 @@ const worker = new Worker(
         executionId
       );
 
-      await executionModel.markExecutionComplete(
+      const completed = await executionModel.markExecutionComplete(
         executionId
       );
+
+      logger.info({
+        executionId,
+        durationMs: completed ? completed.duration_ms : null
+      }, 'Execution completed');
 
     } catch (err) {
 
-      console.error(err);
-
-      await executionModel.markExecutionFailed(
+      const failed = await executionModel.markExecutionFailed(
         executionId
       );
+
+      logger.error({
+        executionId,
+        error: err.message,
+        durationMs: failed ? failed.duration_ms : null
+      }, 'Execution failed');
     }
   },
   {
@@ -54,4 +71,8 @@ const worker = new Worker(
   }
 );
 
-console.log('Execution worker started');
+logger.info('Execution worker started');
+
+// Boots a tiny standalone Fastify app on a separate port so the worker
+// process has its own /worker-health endpoint, independent of the API.
+require('./workerHealth');

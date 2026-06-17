@@ -4,6 +4,7 @@ const workflowRoutes = require('./modules/workflow/workflow.routes');
 const executionRoutes = require('./modules/execution/execution.routes');
 const authPlugin = require('./plugins/auth');
 const { PORT } = require('./config/env');
+const logger = require('./observability/logger');
 
 const app = Fastify();
 
@@ -12,6 +13,15 @@ async function start() {
   await app.register(authRoutes, { prefix: '/auth' });
   await app.register(workflowRoutes, { prefix: '/workflows' });
   app.register(executionRoutes, { prefix: '/executions' });
+
+  app.get(
+    '/health',
+    async () => {
+      return {
+        status: 'healthy'
+      };
+    }
+  );
 
   app.get(
     '/protected',
@@ -27,7 +37,7 @@ async function start() {
   );
 
   await app.listen({ port: PORT });
-  console.log(`Server running on port ${PORT}`);
+  logger.info(`Server running on port ${PORT}`);
 }
 
 start();

@@ -103,29 +103,37 @@ async function markStepSkipped(executionId, stepId) {
 // -------------------------------------------------------
 
 async function markExecutionComplete(id) {
-  await pool.query(
+  const result = await pool.query(
     `
     UPDATE executions
     SET
       status = 'success',
-      finished_at = NOW()
+      finished_at = NOW(),
+      duration_ms = EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000
     WHERE id = $1
+    RETURNING *
     `,
     [id]
   );
+
+  return result.rows[0];
 }
 
 async function markExecutionFailed(id) {
-  await pool.query(
+  const result = await pool.query(
     `
     UPDATE executions
     SET
       status = 'failed',
-      finished_at = NOW()
+      finished_at = NOW(),
+      duration_ms = EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000
     WHERE id = $1
+    RETURNING *
     `,
     [id]
   );
+
+  return result.rows[0];
 }
 
 async function markExecutionQueued(id) {
@@ -140,14 +148,19 @@ async function markExecutionQueued(id) {
 }
 
 async function markExecutionRunning(id) {
-  await pool.query(
+  const result = await pool.query(
     `
     UPDATE executions
-    SET status = 'running'
+    SET
+      status = 'running',
+      started_at = NOW()
     WHERE id = $1
+    RETURNING *
     `,
     [id]
   );
+
+  return result.rows[0];
 }
 
 async function getExecutionById(id, userId) {
