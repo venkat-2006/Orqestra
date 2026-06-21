@@ -97,7 +97,25 @@ async function markStepSkipped(executionId, stepId) {
     [executionId, stepId]
   );
 }
+async function incrementRetryCount(
+  executionId,
+  stepId
+) {
 
+  await pool.query(
+    `
+    UPDATE execution_steps
+    SET retry_count = retry_count + 1
+    WHERE execution_id = $1
+    AND step_id = $2
+    `,
+    [
+      executionId,
+      stepId
+    ]
+  );
+
+}
 // -------------------------------------------------------
 // EXECUTION LIFECYCLE METHODS
 // -------------------------------------------------------
@@ -199,6 +217,7 @@ module.exports = {
   markStepSuccess,
   markStepFailed,
   markStepSkipped,
+   incrementRetryCount,
 
   markExecutionComplete,
   markExecutionFailed,

@@ -1,6 +1,14 @@
 const registry = require('../actionRegistry');
 const { buildGraph } = require('./graphBuilder');
 const executionModel = require('../../modules/execution/execution.model');
+const logger =
+  require('../../observability/logger');
+
+const {
+  getRetryDelay,
+  sleep,
+  shouldRetry
+} = require('../../reliability/retryManager');
 
 /**
  * Recursively marks a node and all its descendants as skipped.
@@ -24,6 +32,52 @@ async function skipNodeAndChildren(
   }
 }
 
+
+const MAX_RETRIES = 3;
+
+async function executeStepWithRetry(
+  step,
+  handler,
+  executionId
+) {
+
+  let attempt = 0;
+
+  while (attempt <= MAX_RETRIES) {
+
+    try {
+
+      return await handler(step);
+
+    } catch (err) {
+
+      if (
+        attempt === MAX_RETRIES ||
+        !shouldRetry(err)
+      ) {
+        throw err;
+      }
+
+      await executionModel.incrementRetryCount(
+        executionId,
+        step.id
+      );
+
+      logger.warn({
+        executionId,
+        stepId: step.id,
+        attempt: attempt + 1
+      }, 'Retrying step');
+
+      const delay =
+        getRetryDelay(attempt);
+
+      await sleep(delay);
+
+      attempt++;
+    }
+  }
+}
 /**
  * Executes a workflow defined as a DAG using Kahn's Algorithm.
  * Steps with no dependencies run first (in parallel within a batch).
@@ -97,7 +151,12 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
         try {
           await executionModel.markStepRunning(executionId, nodeId);
 
-          const output = await handler(step);
+          const output =
+  await executeStepWithRetry(
+    step,
+    handler,
+    executionId
+  );
 
           // FIX: Serialize output to JSON string if it's an object,
           // so it doesn't break the SQL query

@@ -24,11 +24,22 @@ async function triggerWorkflow(workflowId, userId) {
   await executionModel.markExecutionQueued(execution.id);
 
   try {
-    await executionQueue.add('execute-workflow', {
-      executionId: execution.id,
-      workflowId: workflow.id,
-      userId,
-    });
+    await executionQueue.add(
+  'execute-workflow',
+  {
+    executionId: execution.id,
+    workflowId: workflow.id,
+    userId
+  },
+  {
+    attempts: 5,
+
+    backoff: {
+      type: 'exponential',
+      delay: 1000
+    }
+  }
+);
   } catch (err) {
     // FIX: If enqueueing fails, mark the execution as failed immediately
     // so it doesn't sit in 'queued' with no worker ever picking it up
