@@ -116,9 +116,12 @@ async function incrementRetryCount(
   );
 
 }
+
+
 // -------------------------------------------------------
 // EXECUTION LIFECYCLE METHODS
 // -------------------------------------------------------
+
 
 async function markExecutionComplete(id) {
   const result = await pool.query(
@@ -209,6 +212,21 @@ async function getExecutionSteps(executionId) {
   return result.rows;
 }
 
+async function markMovedToDLQ(
+  executionId
+) {
+
+  await pool.query(
+    `
+    UPDATE executions
+    SET moved_to_dlq = TRUE
+    WHERE id = $1
+    `,
+    [executionId]
+  );
+
+}
+
 module.exports = {
   createExecution,
 
@@ -223,6 +241,7 @@ module.exports = {
   markExecutionFailed,
   markExecutionQueued,
   markExecutionRunning,
+  markMovedToDLQ,
 
   getExecutionById,
   getExecutionSteps,
