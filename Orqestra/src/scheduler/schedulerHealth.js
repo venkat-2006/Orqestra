@@ -1,5 +1,6 @@
 const Fastify = require('fastify');
 const logger = require('../observability/logger');
+const { readPort } = require('../config/env');
 
 const app = Fastify();
 
@@ -9,9 +10,13 @@ app.get('/scheduler-health', async () => {
   };
 });
 
-const SCHEDULER_HEALTH_PORT = process.env.SCHEDULER_HEALTH_PORT || 4002;
+const SCHEDULER_HEALTH_PORT = readPort('SCHEDULER_HEALTH_PORT', 4002);
 
-app.listen({ port: SCHEDULER_HEALTH_PORT }, () => {
+app.listen({ port: SCHEDULER_HEALTH_PORT }, (err) => {
+  if (err) {
+    logger.error('Scheduler health listener startup failed');
+    process.exit(1);
+  }
   logger.info(`Scheduler health check listening on port ${SCHEDULER_HEALTH_PORT}`);
 });
 

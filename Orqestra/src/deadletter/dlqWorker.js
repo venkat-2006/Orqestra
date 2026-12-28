@@ -1,11 +1,9 @@
+const logger = require('../observability/logger');
 const { Worker } =
   require('bullmq');
 
 const connection =
   require('../queue/redis');
-
-const logger =
-  require('../observability/logger');
 
 const worker =
   new Worker(
@@ -18,10 +16,7 @@ const worker =
           job.data.executionId,
 
         workflowId:
-          job.data.workflowId,
-
-        reason:
-          job.data.reason
+          job.data.workflowId
 
       },
       'Execution moved to DLQ');

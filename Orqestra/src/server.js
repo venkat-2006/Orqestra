@@ -1,12 +1,15 @@
 const Fastify = require('fastify');
+const { readPort } = require('./config/env');
+const PORT = readPort('PORT');
+const logger = require('./observability/logger');
+const { handleError } = require('./utils/httpErrors');
 const authRoutes = require('./modules/auth/auth.routes');
 const workflowRoutes = require('./modules/workflow/workflow.routes');
 const executionRoutes = require('./modules/execution/execution.routes');
 const authPlugin = require('./plugins/auth');
-const { PORT } = require('./config/env');
-const logger = require('./observability/logger');
 
 const app = Fastify();
+app.setErrorHandler(handleError);
 
 async function start() {
   await app.register(authPlugin);
@@ -40,4 +43,7 @@ async function start() {
   logger.info(`Server running on port ${PORT}`);
 }
 
-start();
+start().catch(() => {
+  logger.error('API startup failed');
+  process.exit(1);
+});

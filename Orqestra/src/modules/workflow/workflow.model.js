@@ -61,16 +61,41 @@ async function getWorkflowById(id, userId) {
 }
 
 async function deleteWorkflow(id, userId) {
-  const result = await pool.query(
-    `
-    DELETE FROM workflows
-    WHERE id = $1 AND user_id = $2
-    RETURNING *
-    `,
-    [id, userId]
-  );
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    // Execution inserts take a key-share lock via the workflow foreign key.
+    // Read their state in a new statement after acquiring the workflow lock.
+    const owned = await client.query(
+      'SELECT id FROM workflows WHERE id = $1 AND user_id = $2 FOR UPDATE',
+      [id, userId]
+    );
+    if (!owned.rows.length) {
+      await client.query('COMMIT');
+      return {};
+    }
 
-  return result.rows[0];
+    const unfinished = await client.query(
+      "SELECT 1 FROM executions WHERE workflow_id = $1 AND status NOT IN ('success', 'failed') LIMIT 1",
+      [id]
+    );
+    if (unfinished.rows.length) {
+      await client.query('COMMIT');
+      return { blocked: true };
+    }
+
+    const result = await client.query(
+      'DELETE FROM workflows WHERE id = $1 AND user_id = $2 RETURNING *',
+      [id, userId]
+    );
+    await client.query('COMMIT');
+    return { workflow: result.rows[0] };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 async function getDueCronWorkflows() {
   const result = await pool.query(

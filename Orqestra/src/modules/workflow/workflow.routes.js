@@ -1,5 +1,6 @@
 const controller = require('./workflow.controller');
 const { createWorkflowSchema } = require('./workflow.schema');
+const { idParams } = require('../../utils/httpErrors');
 
 async function routes(fastify) {
   fastify.post(
@@ -19,13 +20,13 @@ async function routes(fastify) {
 
   fastify.get(
     '/:id',
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.authenticate], schema: { params: idParams } },
     controller.getWorkflow
   );
 
   fastify.delete(
     '/:id',
-    { preHandler: [fastify.authenticate] },
+    { preHandler: [fastify.authenticate], schema: { params: idParams } },
     controller.deleteWorkflow
   );
 }

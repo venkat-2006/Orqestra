@@ -1,5 +1,7 @@
-const { Worker } = require('bullmq');
-const connection = require('../queue/redis');
+const { readPort } = require('../config/env');
+readPort('WORKER_HEALTH_PORT', 4001);
+const logger = require('../observability/logger');
+const { Worker, UnrecoverableError } = require('bullmq');
 
 const executionModel = require('../modules/execution/execution.model');
 const workflowModel = require('../modules/workflow/workflow.model');
@@ -7,8 +9,7 @@ const workflowModel = require('../modules/workflow/workflow.model');
 const {
   executeDAGWorkflow
 } = require('../engine/dag/dagExecutor');
-
-const logger = require('../observability/logger');
+const connection = require('../queue/redis');
 
 const worker = new Worker(
   'workflow-execution',
@@ -20,15 +21,16 @@ const worker = new Worker(
       userId
     } = job.data;
 
+    const running = await executionModel.markExecutionRunning(executionId, workflowId, userId);
+    if (!running) {
+      throw new UnrecoverableError('Execution job does not match an owned workflow execution');
+    }
+
     logger.info({
       executionId,
       workflowId,
       userId
     }, 'Execution started');
-
-    await executionModel.markExecutionRunning(
-      executionId
-    );
 
     try {
 
@@ -69,7 +71,7 @@ const worker = new Worker(
         }, 'Execution failed');
       }
 
-    } catch (err) {
+    } catch {
 
       const failed = await executionModel.markExecutionFailed(
         executionId
@@ -77,7 +79,6 @@ const worker = new Worker(
 
       logger.error({
         executionId,
-        error: err.message,
         durationMs: failed ? failed.duration_ms : null
       }, 'Execution failed');
     }

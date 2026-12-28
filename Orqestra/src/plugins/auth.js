@@ -1,17 +1,17 @@
 const fp = require('fastify-plugin');
-const jwt = require('jsonwebtoken');
-const { JWT_SECRET } = require('../config/env');
+const { verifyToken } = require('../utils/jwt');
 
 async function authPlugin(fastify) {
-  fastify.decorate("authenticate", async (req, reply) => {
+  fastify.decorate('authenticate', async (req, reply) => {
     try {
-      const token = req.headers.authorization?.split(' ')[1];
-      if (!token) throw new Error();
-
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const match = /^Bearer[ \t]+(\S+)$/i.exec(req.headers.authorization || '');
+      const decoded = match && verifyToken(match[1]);
+      if (!Number.isInteger(decoded?.id) || decoded.id < 1 || decoded.id > 2147483647) {
+        return reply.code(401).send({ error: 'Unauthorized' });
+      }
       req.user = decoded;
     } catch {
-      reply.status(401).send({ error: "Unauthorized" });
+      return reply.code(401).send({ error: 'Unauthorized' });
     }
   });
 }

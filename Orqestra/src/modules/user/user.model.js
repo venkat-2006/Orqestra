@@ -2,7 +2,9 @@ const pool = require('../../config/db');
 
 async function createUser(email, passwordHash) {
   const result = await pool.query(
-    'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING *',
+    `INSERT INTO users (email, password_hash) VALUES ($1, $2)
+     ON CONFLICT (email) DO NOTHING
+     RETURNING id, email, created_at`,
     [email, passwordHash]
   );
   return result.rows[0];
@@ -10,7 +12,7 @@ async function createUser(email, passwordHash) {
 
 async function findUserByEmail(email) {
   const result = await pool.query(
-    'SELECT * FROM users WHERE email = $1',
+    'SELECT id, email, created_at, password_hash FROM users WHERE email = $1',
     [email]
   );
   return result.rows[0];

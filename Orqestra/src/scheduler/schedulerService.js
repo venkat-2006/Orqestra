@@ -1,10 +1,11 @@
+const { readPort } = require('../config/env');
+readPort('SCHEDULER_HEALTH_PORT', 4002);
+const logger = require('../observability/logger');
 const { CronExpressionParser } = require('cron-parser');
 
 const workflowModel = require('../modules/workflow/workflow.model');
 const executionModel = require('../modules/execution/execution.model');
 const executionQueue = require('../queue/executionQueue');
-
-const logger = require('../observability/logger');
 
 async function pollScheduler() {
   logger.info('Scheduler poll started');
@@ -48,17 +49,18 @@ async function pollScheduler() {
         nextRun
       );
 
-    } catch (err) {
+    } catch {
 
       logger.error({
-        workflowId: workflow.id,
-        error: err.message
+        workflowId: workflow.id
       }, 'Scheduler failed to queue workflow');
     }
   }
 }
 
-setInterval(pollScheduler, 10000);
+setInterval(() => {
+  pollScheduler().catch(() => logger.error('Scheduler poll failed'));
+}, 10000);
 
 logger.info('Scheduler started');
 

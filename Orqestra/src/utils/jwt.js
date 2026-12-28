@@ -1,12 +1,13 @@
 const jwt = require('jsonwebtoken');
-const { JWT_SECRET } = require('../config/env');
+const { getJwtSecret } = require('../config/env');
+const secret = getJwtSecret();
 
 function signToken(payload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '1d' });
+  return jwt.sign(payload, secret, { algorithm: 'HS256', expiresIn: '1d' });
 }
 
 function verifyToken(token) {
-  return jwt.verify(token, JWT_SECRET);
+  return jwt.verify(token, secret, { algorithms: ['HS256'] });
 }
 
 module.exports = { signToken, verifyToken };

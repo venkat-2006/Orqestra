@@ -1,24 +1,26 @@
 const workflowModel = require('./workflow.model');
 const { CronExpressionParser } = require('cron-parser');
+const { HttpError } = require('../../utils/httpErrors');
 
 const {
   validateWorkflowGraph
 } = require('../../engine/dag/graphValidator');
 async function createWorkflow(userId, data) {
 
-  validateWorkflowGraph(data.config);
+  try {
+    validateWorkflowGraph(data.config);
+  } catch {
+    throw new HttpError(400, 'Invalid workflow graph');
+  }
 
   let nextRunAt = null;
 
   if (data.trigger_type === 'cron') {
-
-    const interval =
-      CronExpressionParser.parse(
-        data.cron_expression
-      );
-
-    nextRunAt =
-      interval.next().toDate();
+    try {
+      nextRunAt = CronExpressionParser.parse(data.cron_expression).next().toDate();
+    } catch {
+      throw new HttpError(400, 'Invalid cron expression');
+    }
   }
 
   return workflowModel.createWorkflow(
@@ -39,17 +41,21 @@ async function getWorkflow(id, userId) {
   const workflow = await workflowModel.getWorkflowById(id, userId);
 
   if (!workflow) {
-    throw new Error('Workflow not found');
+    throw new HttpError(404, 'Workflow not found');
   }
 
   return workflow;
 }
 
 async function removeWorkflow(id, userId) {
-  const workflow = await workflowModel.deleteWorkflow(id, userId);
+  const { workflow, blocked } = await workflowModel.deleteWorkflow(id, userId);
+
+  if (blocked) {
+    throw new HttpError(409, 'Workflow has unfinished executions');
+  }
 
   if (!workflow) {
-    throw new Error('Workflow not found');
+    throw new HttpError(404, 'Workflow not found');
   }
 
   return workflow;

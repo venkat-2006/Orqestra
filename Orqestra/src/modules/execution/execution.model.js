@@ -168,7 +168,7 @@ async function markExecutionQueued(id) {
   );
 }
 
-async function markExecutionRunning(id) {
+async function markExecutionRunning(id, workflowId, userId) {
   const result = await pool.query(
     `
     UPDATE executions
@@ -176,9 +176,11 @@ async function markExecutionRunning(id) {
       status = 'running',
       started_at = NOW()
     WHERE id = $1
+      AND workflow_id = $2
+      AND user_id = $3
     RETURNING *
     `,
-    [id]
+    [id, workflowId, userId]
   );
 
   return result.rows[0];

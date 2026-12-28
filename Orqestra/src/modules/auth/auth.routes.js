@@ -1,8 +1,27 @@
 const { signup, login } = require('./auth.controller');
+const { HttpError } = require('../../utils/httpErrors');
+
+const credentials = {
+  body: {
+    type: 'object',
+    required: ['email', 'password'],
+    properties: {
+      email: { type: 'string', format: 'email', maxLength: 254 },
+      password: { type: 'string', minLength: 1, maxLength: 1024 }
+    }
+  }
+};
+
+async function validateCredentialTypes(req) {
+  if (typeof req.body?.email !== 'string' || typeof req.body?.password !== 'string') {
+    throw new HttpError(400, 'Email and password must be strings');
+  }
+}
 
 async function routes(fastify) {
-  fastify.post('/signup', signup);
-  fastify.post('/login', login);
+  const options = { schema: credentials, preValidation: validateCredentialTypes };
+  fastify.post('/signup', options, signup);
+  fastify.post('/login', options, login);
 }
 
 module.exports = routes;

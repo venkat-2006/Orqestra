@@ -1,10 +1,12 @@
 const controller = require('./execution.controller');
+const { idParams } = require('../../utils/httpErrors');
 
 async function routes(fastify) {
   fastify.post(
     '/:id/trigger',
     {
-      preHandler: [fastify.authenticate]
+      preHandler: [fastify.authenticate],
+      schema: { params: idParams }
     },
     controller.triggerWorkflow
   );
@@ -12,7 +14,8 @@ async function routes(fastify) {
   fastify.get(
     '/:id',
     {
-      preHandler: [fastify.authenticate]
+      preHandler: [fastify.authenticate],
+      schema: { params: idParams }
     },
     controller.getExecution
   );

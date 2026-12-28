@@ -1,0 +1,5 @@
+# Local recovery transcripts and credentials
+/ref1.txt
+/ref2.txt
+.env
+.env.*

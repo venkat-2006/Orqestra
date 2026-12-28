@@ -1,8 +1,8 @@
 const { Pool } = require('pg');
-const { DATABASE_URL } = require('./env');
+const { getDatabaseUrl } = require('./env');
 
 const pool = new Pool({
-  connectionString: DATABASE_URL
+  connectionString: getDatabaseUrl()
 });
 
 module.exports = pool;

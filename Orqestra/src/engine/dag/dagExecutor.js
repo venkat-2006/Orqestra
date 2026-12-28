@@ -1,4 +1,5 @@
 const registry = require('../actionRegistry');
+const ActionError = require('../actions/ActionError');
 const { buildGraph } = require('./graphBuilder');
 const executionModel = require('../../modules/execution/execution.model');
 const logger =
@@ -137,7 +138,7 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
           await executionModel.markStepFailed(
             executionId,
             nodeId,
-            `Unknown action type: ${step.type}`
+            'Unknown action type'
           );
 
           const children = adjacencyList[nodeId] ?? [];
@@ -180,7 +181,7 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
           await executionModel.markStepFailed(
             executionId,
             nodeId,
-            err.message
+            err instanceof ActionError ? err.message : 'Step execution failed'
           );
 
           const children = adjacencyList[nodeId] ?? [];

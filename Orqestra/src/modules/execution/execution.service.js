@@ -1,6 +1,7 @@
 const workflowModel = require('../workflow/workflow.model');
 const executionModel = require('./execution.model');
 const executionQueue = require('../../queue/executionQueue');
+const { HttpError } = require('../../utils/httpErrors');
 
 /**
  * Triggers a workflow:
@@ -16,7 +17,7 @@ async function triggerWorkflow(workflowId, userId) {
   const workflow = await workflowModel.getWorkflowById(workflowId, userId);
 
   if (!workflow) {
-    throw new Error('Workflow not found');
+    throw new HttpError(404, 'Workflow not found');
   }
 
   const execution = await executionModel.createExecution(workflow.id, userId);
@@ -40,11 +41,11 @@ async function triggerWorkflow(workflowId, userId) {
     }
   }
 );
-  } catch (err) {
+  } catch {
     // FIX: If enqueueing fails, mark the execution as failed immediately
     // so it doesn't sit in 'queued' with no worker ever picking it up
     await executionModel.markExecutionFailed(execution.id);
-    throw new Error(`Failed to queue workflow execution: ${err.message}`);
+    throw new HttpError(503, 'Failed to queue workflow execution');
   }
 
   return {
@@ -62,7 +63,7 @@ async function getExecution(id, userId) {
   const execution = await executionModel.getExecutionById(id, userId);
 
   if (!execution) {
-    throw new Error('Execution not found');
+    throw new HttpError(404, 'Execution not found');
   }
 
   const steps = await executionModel.getExecutionSteps(execution.id);
