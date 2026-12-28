@@ -107,6 +107,7 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
         processor = fn;
         workerOptions = options;
       }
+      on() {}
     }
     require.cache[require.resolve('bullmq')] = { exports: { ...require('bullmq'), Worker, UnrecoverableError } };
     require.cache[require.resolve('../src/queue/redis')] = { exports: {} };
@@ -115,14 +116,16 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
       exports: { executeDAGWorkflow: async () => { calls++; return { success:true }; } }
     };
     require('../src/workers/executionWorker');
-    assert.equal(workerOptions.maxStalledCount, 0);
-    assert.equal(workerOptions.maxStartedAttempts, 1);
+    assert.equal(workerOptions.maxStalledCount, 1);
+    assert.equal(workerOptions.maxStartedAttempts, 5);
+    await assert.rejects(processor({ data:{ executionId:id, workflowId:workflow, userId:owner },
+      attemptsStarted:2, discard() { discards++; } }), /legacy_replay_disabled/);
     for (const data of [{ executionId:id, workflowId:workflow, userId:other },
       { executionId:id, workflowId:workflow+10, userId:owner }]) {
       await assert.rejects(processor({ data, discard() { discards++; } }), UnrecoverableError);
     }
     assert.equal(calls,0);
-    assert.equal(discards,2);
+    assert.equal(discards,3);
     assert.equal((await executionModel.getExecutionById(id,owner)).status,'pending');
     await processor({ data:{ executionId:id, workflowId:workflow, userId:owner }, discard() {} });
     assert.equal(calls,1);

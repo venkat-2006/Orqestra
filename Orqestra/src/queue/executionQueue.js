@@ -1,6 +1,7 @@
 const Redis = require('ioredis');
 const { Queue } = require('bullmq');
 const logger = require('../observability/logger');
+const { MAX_JOB_ATTEMPTS, JOB_BACKOFF } = require('../reliability/failurePolicy');
 
 const executionQueueName = 'workflow-execution';
 
@@ -25,8 +26,8 @@ function createExecutionPublisher(redisOptions = { host: '127.0.0.1', port: 6380
           connection,
           prefix,
           defaultJobOptions: {
-            attempts: 5,
-            backoff: { type: 'exponential', delay: 1000 },
+            attempts: MAX_JOB_ATTEMPTS,
+            backoff: JOB_BACKOFF,
             removeOnComplete: false,
             removeOnFail: false
           }

@@ -4,6 +4,7 @@ const ActionError = require('../actions/ActionError');
 const { validateWorkflowGraph } = require('./graphValidator');
 const { MAX_STEP_RETRIES, getRetryDelay, sleep, shouldRetry } = require('../../reliability/retryManager');
 const store = require('../../modules/execution/checkpoint.model');
+const { MAX_JOB_ATTEMPTS, ExecutionError, classifyFailure } = require('../../reliability/failurePolicy');
 
 const unfinished = new Set(['pending', 'running']);
 
@@ -17,18 +18,18 @@ function requireValidSnapshot(snapshot) {
 }
 
 function canReplayHttp(state, policy) {
-  return policy?.idempotent && state.action_idempotency_key &&
+  return policy?.contractId && state.action_contract_id === policy.contractId && state.action_idempotency_key &&
     state.action_replay_until.getTime() > Date.now() + 30000;
 }
 
-async function runStep(claim, step, checkpoint, assertHealthy) {
+async function runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy) {
   const external = step.type === 'http';
   const handler = Object.hasOwn(registry, step.type) ? registry[step.type] : undefined;
 
   async function save(status, fields) {
     assertHealthy();
     await store.recordStep(claim, step.id, status, fields);
-    return status;
+    return { status, output: fields?.output ?? null };
   }
   const uncertain = () => save('uncertain', { message: 'External action outcome requires review' });
 
@@ -53,14 +54,14 @@ async function runStep(claim, step, checkpoint, assertHealthy) {
     }
 
     assertHealthy();
-    state = await store.startAction(claim, step.id, Boolean(policy?.idempotent));
+    state = await store.startAction(claim, step.id, policy?.contractId);
     if (!state) return external ? uncertain() : save('failed', { message: 'Step retry budget exhausted' });
     assertHealthy();
     if (state.action_idempotency_key && !canReplayHttp(state, policy)) return uncertain();
 
     let output;
     try {
-      output = await handler(step, { idempotencyKey: state.action_idempotency_key });
+      output = await handler(step, { idempotencyKey: state.action_idempotency_key, dependencyOutputs });
     } catch (error) {
       if (external && (!canReplayHttp(state, policy) || state.retry_count >= MAX_STEP_RETRIES || !shouldRetry(error))) {
         return uncertain();
@@ -76,16 +77,39 @@ async function runStep(claim, step, checkpoint, assertHealthy) {
   }
 }
 
-async function executeManagedJob(job) {
-  const claim = await store.claimExecution(job.data, job.id);
-  if (!claim) throw new store.LostClaimError();
+async function acquireDelivery(job) {
+  if (![job.data?.executionId, job.data?.workflowId, job.data?.userId]
+    .every(id => Number.isInteger(id) && id > 0 && id <= 2147483647)) {
+    throw new ExecutionError('invalid_execution', 'invalid');
+  }
+  const deadline = performance.now() + 31000;
+  for (;;) {
+    const claim = await store.claimExecution(job.data, job.id);
+    if (claim) return { claim };
+    const row = await store.inspectDelivery(job.data, job.id);
+    if (!row) throw new ExecutionError('invalid_execution', 'invalid');
+    if (row.status === 'success' || row.status === 'failed') {
+      return { outcome: { success: row.status === 'success', failureCode: row.failure_code } };
+    }
+    if (row.status === 'running' && row.wait_ms === null) {
+      throw new ExecutionError('invalid_execution', 'invalid');
+    }
+    const timeLeft = deadline - performance.now();
+    if (timeLeft <= 0) throw new ExecutionError('execution_claim_busy', 'retry');
+    await sleep(Math.min(Math.max(Number(row.wait_ms) + 5, 25), timeLeft));
+  }
+}
+
+async function executeManagedJob(job, { finalDelivery = false } = {}) {
+  const { claim, outcome } = await acquireDelivery(job);
+  if (outcome) return outcome;
 
   let heartbeat;
   let unhealthy;
   const timer = setInterval(() => {
     if (heartbeat || unhealthy) return;
-    heartbeat = store.renewClaim(claim).catch(() => {
-      unhealthy = new store.LostClaimError();
+    heartbeat = store.renewClaim(claim).catch(error => {
+      unhealthy = classifyFailure(error);
     }).finally(() => {
       heartbeat = null;
     });
@@ -128,7 +152,10 @@ async function executeManagedJob(job) {
       }
       const results = await Promise.allSettled(ready.map(async step => {
         const checkpoint = checkpoints.get(step.id);
-        checkpoint.status = await runStep(claim, step, checkpoint, assertHealthy);
+        const dependencyOutputs = Object.fromEntries(
+          (step.depends_on || []).map(id => [id, checkpoints.get(id).output])
+        );
+        Object.assign(checkpoint, await runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy));
         remaining.delete(step.id);
       }));
       const rejected = results.find(result => result.status === 'rejected');
@@ -137,6 +164,17 @@ async function executeManagedJob(job) {
 
     assertHealthy();
     return await store.finishExecution(claim, steps.length);
+  } catch (error) {
+    const failure = classifyFailure(error);
+    if (failure.kind !== 'fencing') {
+      // Finalization may have committed or PostgreSQL may still be unavailable.
+      // Keep the original classification for BullMQ and never write without the fence.
+      await store.recordAttemptFailure(claim, failure, finalDelivery).catch(() => {});
+    }
+    if (failure.kind === 'retry' && claim.attempts_started >= MAX_JOB_ATTEMPTS) {
+      throw new ExecutionError('infrastructure_retry_exhausted', 'exhausted', { cause: failure });
+    }
+    throw failure;
   } finally {
     clearInterval(timer);
     await heartbeat;

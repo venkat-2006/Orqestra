@@ -1,6 +1,6 @@
 # Orqestra development roadmap
 
-Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phases 7.3.1, 7.3.2, and 7.3.3 are at `ebbbe02`, `43a6e36`, and `a0a2dc6` respectively. Phase 7.3.4 adds worker checkpoints and replay protection. Phase 7.3.5 is the next implementation gate.
+Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.4 is at `0dffaaa`. Phase 7.3.5 adds failure classification and bounded infrastructure recovery for review. Phase 7.3.6 is the next implementation gate.
 
 The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
 
@@ -55,6 +55,7 @@ Status uses a read-only transaction and does not initialize migration tracking. 
 - `0001_recovered_baseline.sql` creates the four application tables on a fresh database and verifies the recovered PostgreSQL 16 column types, defaults, nullability, and keys when adopting existing tables. Extra columns are preserved. Incompatible definitions stop the migration for review.
 - `0002_execution_reliability_foundation.sql` adds nullable execution identity, snapshot, claim, and checkpoint fields, and partial unique indexes for managed jobs, cron occurrences, and step checkpoints. An outbox and failure ledger provide storage for later subphases. The ledger and outbox keep their execution references if legacy workflow deletion cascades through execution history. There is no execution backfill, automatic dispatch, or replay.
 - `0003_checkpoint_idempotency.sql` adds a nullable stable HTTP key and replay deadline to step checkpoints. The constraint requires both or neither. Existing rows retain null values.
+- `0004_http_replay_contract.sql` adds a nullable contract fingerprint to checkpoints. A keyed checkpoint created before this migration cannot prove its original contract revision and is ineligible for replay. The migration leaves existing evidence intact.
 
 Applying migrations to the recovered database requires separate approval. Application startup does not run migrations.
 
@@ -64,15 +65,33 @@ The manual trigger returns HTTP 202 with the execution ID and `pending` status a
 
 Run `npm run dispatch` as a separate process after the migrations are applied to the approved target. Dispatchers use expiring 30-second PostgreSQL leases and row locks to claim work. Redis failures leave the execution and intent intact and make the intent eligible again after five seconds. After Redis accepts the deterministic ID, acknowledgment advances only a still-pending execution and only with the current lease token. Completed and failed BullMQ jobs are retained so an abandoned acknowledgment can be recovered without creating a second job while the Redis evidence exists.
 
-Manual and scheduled jobs share five configured attempts and a one-second exponential backoff. **Automatic processor retries and stalled-job replay remain disabled pending failure classification and reconciliation.** Existing unmanaged executions receive no new intents and are excluded from outbox dispatch. Enable the new producers, dispatcher, and compatible worker together during a separately approved cutover.
+Manual and scheduled jobs share five configured attempts and a one-second exponential backoff. Existing unmanaged executions receive no new intents and are excluded from outbox dispatch. Enable the new producers, dispatcher, and compatible worker together during a separately approved cutover.
 
 ## Worker checkpoints and external replay
 
 Managed workers claim the execution by its job ID, workflow, and owner. The PostgreSQL lease lasts 30 seconds and renews every 10 seconds. Each checkpoint write locks the execution row and verifies the current token and lease. A controlled redelivery can claim an expired managed lease, rebuild the DAG from the stored snapshot, and resume without calling handlers for already successful steps. Completed outputs, retry counts, and first start times remain in PostgreSQL. Workflow success requires every checkpoint to be terminal and successful. Independent branches finish even if another branch fails or needs review.
 
-Before invoking an action, the worker commits its start evidence. An HTTP outcome without confirmed completion is marked `uncertain` and fails the execution with `external_outcome_uncertain` unless a valid downstream idempotency contract allows the same action to resume. Configure `HTTP_IDEMPOTENT_ENDPOINTS` as comma-separated exact method and HTTPS URL pairs, such as `POST https://api.example.com/actions`. Endpoints must also be in `HTTP_ALLOWED_ORIGINS`. Configure only endpoints whose upstream contract guarantees the same outcome for a repeated `Idempotency-Key` and retains that key for at least 24 hours. An empty setting opts out. The key must have been persisted before the first attempt, and recovery also checks the current contract and stored deadline. No HTTP method is inferred safe by default.
+Before invoking an action, the worker commits its start evidence. An HTTP outcome without confirmed completion is marked `uncertain` and fails the execution with `external_outcome_uncertain` unless a valid downstream idempotency contract allows the same action to resume. Configure `HTTP_IDEMPOTENT_ENDPOINTS` as comma-separated exact method and HTTPS URL entries with an optional contract revision, such as `POST https://api.example.com/actions v2`. The default revision is `v1`. Endpoints must also be in `HTTP_ALLOWED_ORIGINS`. Configure only endpoints whose upstream contract guarantees the same outcome for a repeated `Idempotency-Key` and retains that key for at least 24 hours. Remove the entry or change its revision if the upstream contract changes. Recovery requires the original key, a matching method/URL/revision fingerprint, and time remaining in the stored replay window. No HTTP method is inferred safe by default.
 
 Lease checks fence database writes. An external call already in progress may still finish after ownership changes, so recovery relies on the recorded action evidence and the downstream contract. Runs from before checkpoint deployment that have no lease are left for reconciliation. No historical replay or durable DLQ handoff is enabled.
+
+## Failure classification and retry limits
+
+| Category | Outcome |
+|---|---|
+| Transient infrastructure | Retry known PostgreSQL connection, lock, and serialization failures. Release the fenced claim and return the execution to `queued` if PostgreSQL is reachable. |
+| Permanent workflow or exhausted step | Record the failed step and skip its dependents. Finish independent branches, then fail the workflow and BullMQ job without a full-workflow retry. |
+| Invalid or unsupported data | Fail permanently. Invalid ownership/job identity causes no execution write. Invalid snapshots and unsupported actions are recorded when the worker owns the execution. |
+| Uncertain external outcome | Record `external_outcome_uncertain`, block dependents, and stop automatic replay. |
+| Lost fencing token or active claim | A superseded worker cannot write or renew. A retry delivery can wait up to 31 seconds for an existing lease to expire within that delivery. |
+| Terminal duplicate | Acknowledge recorded success or return a terminal failure based on PostgreSQL. Never invoke a handler again. |
+| Unexpected internal error | Fail closed with a sanitized classification. Preserve the cause internally and write terminal evidence only with a valid claim. |
+
+BullMQ 5.77.3 increments `attemptsStarted` on reservation and `attemptsMade` on completed or failed processor outcomes. A crash recovered as stalled can consume a start without incrementing `attemptsMade`. The queue allows at most five configured attempts with exponential delays of 1, 2, 4, and 8 seconds and one stalled-job recovery. The worker rejects any further reservation before processing, and PostgreSQL atomically caps admitted claims at five even if Redis attempt evidence is lost. The queue-wide stall detector may reserve a legacy delivery again, but the worker rejects it before reading or modifying execution state.
+
+Managed state progresses from `pending` to `queued` to `running`. A retryable failure can return it to `queued` under the same fence. Crash recovery reclaims an expired `running` lease. PostgreSQL finalizes success or failure without changing resolved checkpoint rows. Successful outputs are available to dependent handlers through the execution context, including on recovery. Each step keeps its existing retry budget and exponential delays. A new BullMQ attempt does not replenish that budget. A permanent HTTP rejection is not retried as transient, and an unconfirmed external outcome is kept uncertain.
+
+On exhaustion, the worker records a sanitized failure code, clears the lease, and preserves the snapshot and checkpoints if it can safely write to PostgreSQL. If the final write is unavailable or BullMQ stops a stalled delivery before the processor runs, PostgreSQL can remain nonterminal. The retained failed BullMQ job and last durable execution state provide evidence for Phase 7.3.6. That phase owns terminal reconciliation and durable DLQ handoff.
 
 ## Automated tests
 

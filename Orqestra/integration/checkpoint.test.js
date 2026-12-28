@@ -36,7 +36,7 @@ test('managed checkpoint recovery with disposable PostgreSQL', { timeout: 20000 
     const expire = job => pool.query("UPDATE executions SET claim_expires_at=NOW()-INTERVAL '1 second' WHERE id=$1",
       [job.data.executionId]);
 
-    function crashDuring(job, stepType, stepId) {
+    function crashDuring(job, stepType, stepId, contract = process.env.HTTP_IDEMPOTENT_ENDPOINTS) {
       const script = [
         "const root=process.env.CHECKPOINT_SRC;",
         "const registry=require(root+'/engine/actionRegistry');",
@@ -52,7 +52,7 @@ test('managed checkpoint recovery with disposable PostgreSQL', { timeout: 20000 
         "require(root+'/engine/dag/managedExecutor').executeManagedJob(job).then(()=>process.exit(7),()=>process.exit(9));"
       ].join('\n');
       const child = spawnSync(process.execPath, ['-e', script], {
-        env: { ...process.env, CHECKPOINT_SRC: resolve(__dirname, '../src'),
+        env: { ...process.env, HTTP_IDEMPOTENT_ENDPOINTS: contract, CHECKPOINT_SRC: resolve(__dirname, '../src'),
           FIXTURE_JOB: JSON.stringify(job), CRASH_TYPE: stepType, CRASH_STEP: stepId },
         timeout: 8000
       });
@@ -164,6 +164,20 @@ test('managed checkpoint recovery with disposable PostgreSQL', { timeout: 20000 
       await model.startAction(firstClaim, 'previously-unkeyed', false);
       await expire(unkeyed);
       assert.equal((await executeManagedJob(unkeyed)).failureCode, 'external_outcome_uncertain');
+      assert.equal(unexpectedCalls, 0);
+
+      const changed = await fixture([{ id: 'changed', type: 'http', method: 'POST', url: 'https://service.example/stable' }]);
+      crashDuring(changed, 'http', 'changed', 'POST https://service.example/stable previous-revision');
+      await expire(changed);
+      assert.equal((await executeManagedJob(changed)).failureCode, 'external_outcome_uncertain');
+      assert.equal(unexpectedCalls, 0);
+
+      const preRevision = await fixture([{ id: 'old-key', type: 'http', method: 'POST', url: 'https://service.example/stable' }]);
+      crashDuring(preRevision, 'http', 'old-key');
+      await pool.query('UPDATE execution_steps SET action_contract_id=NULL WHERE execution_id=$1',
+        [preRevision.data.executionId]);
+      await expire(preRevision);
+      assert.equal((await executeManagedJob(preRevision)).failureCode, 'external_outcome_uncertain');
       assert.equal(unexpectedCalls, 0);
     } finally {
       await appPool.end();

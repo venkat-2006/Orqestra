@@ -1,6 +1,7 @@
 const axios = require('axios');
 const http = require('node:http');
 const https = require('node:https');
+const { createHash } = require('node:crypto');
 const ActionError = require('./ActionError');
 const { allowedUrl, lookupPublicAddress } = require('./httpPolicy');
 
@@ -9,15 +10,18 @@ const httpsAgent = new https.Agent({ keepAlive: false, rejectUnauthorized: true 
 const methods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 const maxBodyBytes = 1024 * 1024;
 
-const idempotentEndpoints = new Set();
+const idempotentEndpoints = new Map();
 for (const entry of (process.env.HTTP_IDEMPOTENT_ENDPOINTS || '').split(',')) {
   if (!entry.trim()) continue;
-  const match = /^(\S+)\s+(\S+)$/.exec(entry.trim());
+  const match = /^(\S+)\s+(\S+)(?:\s+([A-Za-z0-9._-]{1,64}))?$/.exec(entry.trim());
   try {
     const method = match?.[1].toUpperCase();
     const url = allowedUrl(match?.[2]);
     if (!methods.has(method) || url.protocol !== 'https:' || url.search || url.hash) throw new Error();
-    idempotentEndpoints.add(`${method} ${url.href}`);
+    const endpoint = `${method} ${url.href}`;
+    if (idempotentEndpoints.has(endpoint)) throw new Error();
+    const revision = match[3] || 'v1';
+    idempotentEndpoints.set(endpoint, createHash('sha256').update(endpoint + '\n' + revision).digest('hex'));
   } catch {
     throw new Error('HTTP_IDEMPOTENT_ENDPOINTS must contain approved HTTPS methods and URLs without queries or fragments');
   }
@@ -31,12 +35,12 @@ function prepare(step) {
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) {
     throw new ActionError('HTTP timeout must be between 1 and 30000 milliseconds');
   }
-  return { url, method, timeout, idempotent: idempotentEndpoints.has(`${method} ${url.href}`) };
+  return { url, method, timeout, contractId: idempotentEndpoints.get(`${method} ${url.href}`) };
 }
 
 async function httpAction(step, { idempotencyKey } = {}) {
-  const { url, method, timeout, idempotent } = prepare(step);
-  if (idempotencyKey && !idempotent) {
+  const { url, method, timeout, contractId } = prepare(step);
+  if (idempotencyKey && !contractId) {
     throw new ActionError('HTTP idempotency contract is unavailable');
   }
 
@@ -64,12 +68,14 @@ async function httpAction(step, { idempotencyKey } = {}) {
     if (err.cause instanceof ActionError) throw err.cause;
     const status = err.response?.status;
     if (Number.isInteger(status)) {
-      throw new ActionError(`HTTP request returned status ${status}`);
+      const failure = new ActionError(`HTTP request returned status ${status}`, { cause: err });
+      failure.retryable = [408, 425, 429].includes(status) || status >= 500;
+      throw failure;
     }
     if (['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'].includes(err.code)) {
-      throw new ActionError('HTTP request timed out');
+      throw new ActionError('HTTP request timed out', { cause: err });
     }
-    throw new ActionError('HTTP request failed');
+    throw new ActionError('HTTP request failed', { cause: err });
   }
 }
 

@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/config.test.js test/http-action.test.js test/secret-scan.test.js",
+    "test": "node --test test/config.test.js test/http-action.test.js test/secret-scan.test.js test/failure-policy.test.js",
     "test:integration": "node scripts/test-integration.js",
     "secrets:scan": "node scripts/scan-secrets.js",
     "dispatch": "node src/queue/outboxDispatcher.js",

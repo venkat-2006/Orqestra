@@ -19,7 +19,7 @@ function sleep(ms) {
 
 function shouldRetry(error) {
 
-  return true;
+  return error?.retryable !== false;
 
 }
 
