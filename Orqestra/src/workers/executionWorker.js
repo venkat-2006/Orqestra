@@ -1,7 +1,8 @@
 const { readPort } = require('../config/env');
 readPort('WORKER_HEALTH_PORT', 4001);
 const logger = require('../observability/logger');
-const { Worker, UnrecoverableError } = require('bullmq');
+const { UnrecoverableError } = require('bullmq');
+const { QueueWorker } = require('../queue/worker');
 
 const executionModel = require('../modules/execution/execution.model');
 const workflowModel = require('../modules/workflow/workflow.model');
@@ -48,7 +49,7 @@ async function processExecution(job) {
   throw new UnrecoverableError('legacy_execution_failed');
 }
 
-const worker = new Worker(executionQueueName, processExecution, {
+const worker = new QueueWorker(executionQueueName, processExecution, {
   connection,
   prefix,
   stalledInterval,

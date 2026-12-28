@@ -1,4 +1,5 @@
-const { Worker, UnrecoverableError } = require('bullmq');
+const { UnrecoverableError } = require('bullmq');
+const { QueueWorker } = require('../queue/worker');
 const logger = require('../observability/logger');
 const { deadLetterQueueName, matchesNotice } = require('./deadLetterQueue');
 const { receiveFailure } = require('./failure.model');
@@ -24,7 +25,7 @@ async function consumeNotice(job) {
 if (require.main === module) {
   const connection = require('../queue/redis');
   const prefix = require('../queue/redisConfig').redisPrefix();
-  const worker = new Worker(deadLetterQueueName, consumeNotice, { connection, prefix, maxStalledCount: 1, maxStartedAttempts: 5 });
+  const worker = new QueueWorker(deadLetterQueueName, consumeNotice, { connection, prefix, maxStalledCount: 1, maxStartedAttempts: 5 });
   worker.on('error', () => logger.error('DLQ worker error'));
   require('../config/shutdown').onShutdown(async () => {
     try {

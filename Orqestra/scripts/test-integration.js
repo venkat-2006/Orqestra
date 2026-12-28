@@ -26,7 +26,58 @@ function runTool(name, args) {
   const result = spawnSync(pgTool(name), args, {
     env: isolatedEnv, stdio: 'ignore', windowsHide: true, timeout: 30000
   });
-  if (result.status !== 0) throw new Error(name + ' failed in the disposable PostgreSQL cluster');
+  if (result.status !== 0) {
+    const outcome = result.error?.code || result.signal || result.status;
+    throw new Error(`${name} failed in the disposable PostgreSQL cluster (${outcome})`);
+  }
+}
+
+function observeExit(child) {
+  return new Promise(resolve => {
+    child.once('error', error => resolve({ error: error.code || 'spawn failure' }));
+    child.once('exit', (code, signal) => resolve({ code, signal }));
+  });
+}
+
+async function confirmExit(exited, name, timeout) {
+  const controller = new AbortController();
+  try {
+    const result = await Promise.race([exited, delay(timeout, null, { signal: controller.signal })]);
+    if (!result) throw new Error(`${name} shutdown was not confirmed`);
+    if (result.code !== 0) throw new Error(`${name} exited during teardown (${result.error || result.signal || result.code})`);
+  } finally {
+    controller.abort();
+  }
+}
+
+async function stopPostgres(child, exited, cluster, port) {
+  const marker = path.join(cluster, 'postmaster.pid');
+  const started = performance.now();
+  if (child.exitCode === null && child.signalCode === null && fs.existsSync(marker)) {
+    const [pid, dataDirectory, , serverPort] = fs.readFileSync(marker, 'utf8').split('\n').map(value => value.trim());
+    if (Number(pid) !== child.pid || path.resolve(dataDirectory) !== path.resolve(cluster) || Number(serverPort) !== port) {
+      throw new Error('Unexpected disposable PostgreSQL identity');
+    }
+    // Signal only the recorded child. Let Node observe its actual exit before inspecting the marker.
+    runTool('pg_ctl', ['stop', '-W', '-m', 'fast', '-D', cluster]);
+  }
+  exited.then(() => console.log(`Disposable PostgreSQL exited after ${Math.round(performance.now() - started)} ms`));
+  // A full restored-schema rehearsal measured 13.5 s in the Windows shutdown
+  // checkpoint alone. Leave bounded headroom while still requiring a clean exit.
+  await confirmExit(exited, 'Disposable PostgreSQL', 30000);
+  if (fs.existsSync(marker)) throw new Error('Disposable PostgreSQL left its PID marker after exit');
+}
+
+async function stopRedis(exited, port, password) {
+  const client = redisClient(port, password);
+  try {
+    await client.connect().catch(() => {});
+    // SHUTDOWN normally disconnects without a response. Require the server process to exit successfully.
+    if (client.status === 'ready') await client.shutdown('NOSAVE').catch(() => {});
+  } finally {
+    client.disconnect();
+  }
+  await confirmExit(exited, 'Disposable Redis', 2000);
 }
 
 async function freePort() {
@@ -60,7 +111,7 @@ function postgresPool(connectionString) {
 function redisClient(port, password) {
   const client = new Redis({
     host: '127.0.0.1', port, password, lazyConnect: true,
-    connectTimeout: 500, maxRetriesPerRequest: 0, retryStrategy: () => null
+    connectTimeout: 500, commandTimeout: 2000, maxRetriesPerRequest: 0, retryStrategy: () => null
   });
   client.on('error', () => {});
   return client;
@@ -85,17 +136,18 @@ async function main() {
   const testUrl = new URL(adminUrl);
   testUrl.pathname = '/' + database;
   let postgres;
+  let postgresExited;
   let redis;
+  let redisExited;
   let tests;
+  let cancelled = false;
   const interrupted = () => {
-    if (tests) tests.kill();
-    else {
-      postgres?.kill();
-      redis?.kill();
-    }
+    if (cancelled) return;
+    cancelled = true;
+    tests?.kill();
   };
-  process.once('SIGINT', interrupted);
-  process.once('SIGTERM', interrupted);
+  process.on('SIGINT', interrupted);
+  process.on('SIGTERM', interrupted);
 
   try {
     const pwFile = path.join(dir, 'password');
@@ -105,9 +157,14 @@ async function main() {
     fs.unlinkSync(pwFile);
 
     postgres = spawn(pgTool('postgres'), ['-D', cluster, '-h', '127.0.0.1', '-p', String(pgPort)], {
-      env: isolatedEnv, cwd: dir, windowsHide: true, stdio: 'ignore'
+      env: isolatedEnv, cwd: dir, windowsHide: true, stdio: ['ignore','ignore','pipe']
     });
-    postgres.on('error', () => {});
+    require('node:readline').createInterface({ input: postgres.stderr }).on('line', line => {
+      const checkpoint = /checkpoint complete:.*total=([\d.]+) s/.exec(line);
+      if (checkpoint) console.log(`Disposable PostgreSQL checkpoint completed in ${checkpoint[1]} seconds`);
+      else if (line.includes('received fast shutdown request')) console.log('Disposable PostgreSQL received fast shutdown');
+    });
+    postgresExited = observeExit(postgres);
     const admin = postgresPool(adminUrl.href);
     try {
       await waitUntilReady(postgres, () => admin.query('SELECT 1'), 'PostgreSQL');
@@ -120,7 +177,7 @@ async function main() {
     const command = redisDistro ? 'wsl.exe' : redisBin;
     const args = redisDistro ? ['-d', redisDistro, '--exec', 'redis-server', '-'] : ['-'];
     redis = spawn(command, args, { env: isolatedEnv, cwd: dir, windowsHide: true, stdio: ['pipe','ignore','ignore'] });
-    redis.on('error', () => {});
+    redisExited = observeExit(redis);
     redis.stdin.on('error', () => {});
     redis.stdin.end('bind 127.0.0.1\nprotected-mode yes\ndaemonize no\nsave ""\nappendonly no\n' +
       'port ' + redisPort + '\nrequirepass ' + redisPassword + '\ndbfilename ' + database + '.rdb\n');
@@ -135,11 +192,15 @@ async function main() {
       }
     }, 'Redis');
 
-    const testFiles = ['security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js',
-      'checkpoint.test.js', 'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js']
-      .map(file => path.join(__dirname, '../integration', file));
+    if (cancelled) throw new Error('Isolated integration run interrupted');
+    const cases = process.argv[2] === 'shutdown' ? ['shutdown.test.js'] : [
+      'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
+      'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js'
+    ];
+    const testFiles = cases.map(file => path.join(__dirname, '../integration', file));
     // The temporary working directory also keeps dotenv away from the application's .env.
-    tests = spawn(process.execPath, ['--test', ...testFiles], {
+    // Test files launch their own processes and concurrent workers. Limit file-level fan-out.
+    tests = spawn(process.execPath, ['--test', '--test-concurrency=3', ...testFiles], {
       cwd: dir, windowsHide: true, stdio: 'inherit',
       env: {
         ...isolatedEnv,
@@ -158,42 +219,25 @@ async function main() {
       tests.once('error', reject);
       tests.once('exit', resolve);
     });
-    if (code !== 0) process.exitCode = 1;
+    if (code !== 0 || cancelled) process.exitCode = 1;
   } finally {
-    if (redis) {
-      const client = redisClient(redisPort, redisPassword);
-      try {
-        // Only the disposable server has this random password.
-        await client.connect();
-        const exited = redis.exitCode === null
-          ? new Promise(resolve => redis.once('exit', resolve))
-          : Promise.resolve();
-        await client.shutdown('NOSAVE').catch(() => {});
-        await Promise.race([exited, delay(2000)]);
-      } catch {
-        // The test server may have exited before accepting connections.
-      } finally {
-        client.disconnect();
-        if (redis.exitCode === null) redis.kill();
-      }
-    }
-    try {
-      if (postgres && postgres.exitCode === null && fs.existsSync(path.join(cluster, 'postmaster.pid'))) {
-        const pid = fs.readFileSync(path.join(cluster, 'postmaster.pid'), 'utf8').split('\n')[0].trim();
-        if (Number(pid) !== postgres.pid) throw new Error('Unexpected disposable PostgreSQL PID');
-        runTool('pg_ctl', ['stop', '-w', '-t', '15', '-m', 'fast', '-D', cluster]);
-      }
-    } finally {
-      process.removeListener('SIGINT', interrupted);
-      process.removeListener('SIGTERM', interrupted);
+    const outcomes = await Promise.allSettled([
+      postgres && stopPostgres(postgres, postgresExited, cluster, pgPort),
+      redis && stopRedis(redisExited, redisPort, redisPassword)
+    ]);
+    process.removeListener('SIGINT', interrupted);
+    process.removeListener('SIGTERM', interrupted);
+    const failures = outcomes.filter(outcome => outcome.status === 'rejected');
+    if (failures.length) {
+      for (const { reason } of failures) console.error(reason.message);
+      throw new Error('Disposable services require cleanup verification before removing the test directory');
+    } else {
       const resolved = fs.realpathSync(dir);
       if (path.dirname(resolved) !== tmp || !path.basename(resolved).startsWith('orqestra-integration-')) {
         throw new Error('Unexpected disposable test directory');
       }
-      if (fs.existsSync(path.join(cluster, 'postmaster.pid'))) {
-        throw new Error('Disposable PostgreSQL cluster was left in place because shutdown was not confirmed');
-      }
       fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      console.log('Confirmed disposable service exit and removed the test directory');
     }
   }
 }

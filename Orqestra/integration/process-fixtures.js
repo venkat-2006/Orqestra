@@ -64,9 +64,9 @@ async function allocatePorts(count) {
 function services(env) {
   const live = new Set();
   const exits = new Map();
-  function start(entry, overrides = {}) {
+  function start(entry, overrides = {}, execArgv = []) {
     const child = fork(resolve(__dirname, '../src', entry), [], {
-      cwd: process.cwd(), execArgv: [], env: { ...env, ...overrides },
+      cwd: process.cwd(), execArgv, env: { ...env, ...overrides },
       windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc']
     });
     live.add(child);
@@ -87,7 +87,7 @@ function services(env) {
     const timer = setTimeout(() => child.kill(), 12000);
     try {
       const result = await exits.get(child);
-      if (!abrupt) assert.equal(result.code, 0, 'Service should stop cleanly');
+      if (!abrupt) assert.equal(result.code, 0, 'Service should stop cleanly: ' + child.spawnargs.at(-1));
     } finally {
       clearTimeout(timer);
     }

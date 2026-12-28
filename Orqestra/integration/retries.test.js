@@ -69,20 +69,30 @@ test('managed infrastructure retries and stalls on disposable BullMQ and Postgre
         "const {processManagedDelivery}=require(root+'/workers/managedDelivery');",
         "actions.log=async step=>{if(step.id==='crash')process.exit(23);return {stable:step.id};};",
         "const worker=new Worker(process.env.RETRY_QUEUE,processManagedDelivery,JSON.parse(process.env.RETRY_OPTIONS));",
+        "worker.on('active',()=>process.send('active'));",
+        "worker.waitUntilReady().then(()=>process.send('ready'),()=>process.exit(8));",
         "worker.on('error',()=>process.exit(8));"
       ].join('\n');
       const child = spawn(process.execPath, ['-e', script], {
         env: { ...process.env, RETRY_SRC: resolve(__dirname, '../src'), RETRY_QUEUE: name,
           RETRY_BULLMQ: require.resolve('bullmq'), RETRY_OPTIONS: JSON.stringify(options) },
-        windowsHide: true, stdio: 'ignore'
+        windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc']
       });
+      const milestones = [];
+      child.on('message', message => milestones.push(message));
       const exited = new Promise((resolveExit, reject) => {
         child.once('error', reject);
         child.once('exit', resolveExit);
       });
       const timer = setTimeout(() => child.kill(), 7000);
       try {
-        assert.equal(await exited, 23);
+        const code = await exited;
+        if (code !== 23) {
+          const observed = await queue.getJob(run.id);
+          assert.equal(code, 23, JSON.stringify({ milestones, state: await observed.getState(),
+            starts: observed.attemptsStarted, outcomes: observed.attemptsMade,
+            processorStarts: (await readState(run)).attempts_started }));
+        }
       } finally {
         clearTimeout(timer);
       }
