@@ -30,6 +30,12 @@ Keep the original rows and archived evidence available for review. An operator c
 
 The original Redis is local and accessible to processes on the laptop. Preserve loopback binding and review access before exposing any endpoint. A hidden WSL keepalive keeps the existing Redis service reachable between Windows commands. It does not configure automatic startup after a reboot. The legacy application processes have exited.
 
+## Phase 7.4 API idempotency rollout
+
+Migration `0006_api_idempotency.sql` adds a PostgreSQL acceptance receipt table with no backfill. Quiesce intake and drain jobs before taking fresh PostgreSQL and Redis backups. Verify the archives in disposable services before migrating the recovered database. Start the matched API and workers with scheduler polling explicitly disabled. Send concurrent log-only triggers with one key and confirm that they return the same execution ID, create one receipt and one published outbox intent, and retain a matching successful checkpoint. Try the same key on a different workflow path and confirm `409`. Check original full-row digests and retained queue evidence before reopening normal intake. [API usage](README.md#idempotent-manual-execution)
+
+Accepted receipts do not expire and can outlive execution details. Keep the receipt table in backups and recovery evidence. A restore that omits accepted receipts can re-admit old requests, so keep intake closed until the missing write interval has been reconciled. Older API binaries ignore the header. If rolling back API code after clients have sent keys, keep trigger intake closed until a compatible release is ready. Measure receipt growth and plan capacity before considering any change to retention.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.
@@ -103,7 +109,7 @@ Use Ctrl+C in each foreground console for graceful stop. Stop scheduling and int
 ## Audit and test coverage
 
 - Authentication rejects untrusted IDs and wrong owners. Workflow and execution reads are owner scoped. Active-workflow deletion takes a lock and checks unfinished rows. Rate limiting is a later phase.
-- Manual and cron dispatch share the database transaction and outbox. Cron compares the exact locked occurrence; duplicate HTTP requests can still intentionally create distinct manual executions until request idempotency is added.
+- Manual and cron dispatch share the database transaction and outbox. Cron compares the exact locked occurrence. Keyed manual requests deduplicate at PostgreSQL acceptance. Requests without keys can still create separate manual executions.
 - Admission, renewal, checkpoints and terminal writes are fenced. Success is preserved under contradictory Redis evidence. External replay requires the original persisted key, the same contract revision, and a valid replay window. A local lease cannot stop an already in-flight external request.
 - The service rehearsal uses actual API, worker, scheduler, dispatcher and consumer processes. It verifies auth and cross-user rejection, manual and concurrent scheduler dispatch, parallel roots plus dependent output, status reads, transport interruptions, real worker termination and checkpoint resume, durable notice receipt, service restart, and preservation of unmanaged rows. It uses harmless local fixture workflows. The HTTP safety tests use synthetic DNS and a loopback fixture without external calls.
 - The reliability suite separately verifies duplicate dispatch and terminal delivery, stale fences, step and processor budgets, terminal stalls, uncertainty, missed events, concurrent dispatch/reconciliation, missing notices, duplicate receipts, and migration rollback. The stress case uses 34 managed records, holds a row lock, changes queue evidence mid-observation, and changes PostgreSQL ownership mid-pass.

@@ -195,7 +195,8 @@ async function main() {
     if (cancelled) throw new Error('Isolated integration run interrupted');
     const cases = process.argv[2] === 'shutdown' ? ['shutdown.test.js'] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
-      'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js'
+      'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js',
+      'api-idempotency.test.js'
     ];
     const testFiles = cases.map(file => path.join(__dirname, '../integration', file));
     // The temporary working directory also keeps dotenv away from the application's .env.

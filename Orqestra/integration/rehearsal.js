@@ -26,7 +26,8 @@ async function prepareRehearsal(pool, url, note) {
   assert.deepEqual(before, manifest.evidence, 'The restore must reproduce the backup snapshot');
   const indexes = ['executions_queue_job_id_key', 'executions_cron_occurrence_key',
     'execution_steps_checkpoint_key', 'execution_outbox_ready_idx',
-    'executions_managed_reconcile_idx', 'execution_failures_unreceived_idx'];
+    'executions_managed_reconcile_idx', 'execution_failures_unreceived_idx', 'api_idempotency_pkey',
+    'api_idempotency_execution_id_key'];
   const keys = ['users_email_key', 'workflows_user_id_fkey', 'executions_workflow_id_fkey',
     'executions_user_id_fkey', 'execution_steps_execution_id_fkey'];
   const originalKeys = () => pool.query(
@@ -36,7 +37,7 @@ async function prepareRehearsal(pool, url, note) {
   const beforeKeys = (await originalKeys()).rows;
   assert.equal(beforeKeys.length, keys.length);
   const apply = await runMigrations(pool, { apply: true });
-  assert.equal(apply.added.length, 5);
+  assert.equal(apply.added.length, 6);
   assert.deepEqual(await baselineEvidence(pool), before, 'All original projected rows must survive migration');
   assert.deepEqual((await originalKeys()).rows, beforeKeys);
   const { rows: installedIndexes } = await pool.query(`
@@ -45,7 +46,7 @@ async function prepareRehearsal(pool, url, note) {
     WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY($1)
   `, [indexes]);
   assert.equal(installedIndexes.length, indexes.length);
-  assert.ok(installedIndexes.every(row => row.indisvalid && (!row.relname.endsWith('_key') || row.indisunique)));
+  assert.ok(installedIndexes.every(row => row.indisvalid && (!/(?:_key|_pkey)$/.test(row.relname) || row.indisunique)));
   const repeat = await runMigrations(pool, { apply: true });
   assert.equal(repeat.added.length, 0);
   assert.deepEqual(repeat.applied, apply.added);
@@ -59,8 +60,8 @@ async function prepareRehearsal(pool, url, note) {
   const table = 'rollback_probe_' + randomBytes(4).toString('hex');
   try {
     for (const file of fs.readdirSync(migrations)) fs.copyFileSync(path.join(migrations, file), path.join(scratch, file));
-    fs.writeFileSync(path.join(scratch, '0006_rollback_probe.sql'), 'CREATE TABLE public.' + table + ' (id int); SELECT 1/0;');
-    await assert.rejects(runMigrations(pool, { apply: true, directory: scratch }), /0006_rollback_probe.sql/);
+    fs.writeFileSync(path.join(scratch, '0007_rollback_probe.sql'), 'CREATE TABLE public.' + table + ' (id int); SELECT 1/0;');
+    await assert.rejects(runMigrations(pool, { apply: true, directory: scratch }), /0007_rollback_probe.sql/);
     assert.equal((await pool.query('SELECT to_regclass($1) AS relation', ['public.' + table])).rows[0].relation, null);
     assert.deepEqual((await runMigrations(pool)).applied, apply.added);
     assert.deepEqual(await baselineEvidence(pool), before);

@@ -2,8 +2,13 @@ const executionModel = require('./execution.model');
 const { acceptManual } = require('./executionDispatch');
 const { HttpError } = require('../../utils/httpErrors');
 
-async function triggerWorkflow(workflowId, userId) {
-  const id = await acceptManual(workflowId, userId);
+async function triggerWorkflow(workflowId, userId, key) {
+  const id = await acceptManual(workflowId, userId, key).catch(error => {
+    if (key !== undefined && error.code === '55P03') {
+      throw new HttpError(503, 'Manual trigger is busy. Retry with the same Idempotency-Key');
+    }
+    throw error;
+  });
   if (id === null) throw new HttpError(404, 'Workflow not found');
 
   return {

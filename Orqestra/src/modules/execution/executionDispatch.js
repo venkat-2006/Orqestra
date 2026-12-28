@@ -1,5 +1,7 @@
 const { CronExpressionParser } = require('cron-parser');
 const transaction = require('../../config/transaction');
+const { HttpError } = require('../../utils/httpErrors');
+const { MANUAL_TRIGGER_OPERATION, describeManualRequest } = require('./manualIdempotency');
 
 async function insertIntent(client, workflow, occurrence = null) {
   const { rows: [execution] } = await client.query(
@@ -15,13 +17,42 @@ async function insertIntent(client, workflow, occurrence = null) {
   return execution.id;
 }
 
-function acceptManual(workflowId, userId) {
+function acceptManual(workflowId, userId, key) {
   return transaction(async client => {
+    let scope;
+    let fingerprint;
+    if (key !== undefined) {
+      const request = describeManualRequest(workflowId, key);
+      scope = [userId, MANUAL_TRIGGER_OPERATION, request.keyDigest];
+      fingerprint = request.fingerprint;
+      // Lock even on a miss. The next statement gets a fresh READ COMMITTED snapshot.
+      // A hash collision can delay a request, but the exact scope below decides identity.
+      await client.query("SET LOCAL lock_timeout = '5s'");
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [JSON.stringify([userId, MANUAL_TRIGGER_OPERATION, request.keyDigest.toString('hex')])]);
+      const { rows: [receipt] } = await client.query(
+        `SELECT request_fingerprint, execution_id FROM public.api_idempotency
+         WHERE user_id = $1 AND operation = $2 AND key_digest = $3`, scope
+      );
+      if (receipt) {
+        if (!receipt.request_fingerprint.equals(fingerprint)) {
+          throw new HttpError(409, 'Idempotency-Key already used for a different request');
+        }
+        return receipt.execution_id;
+      }
+    }
     const { rows: [workflow] } = await client.query(
       'SELECT id, user_id, config FROM workflows WHERE id = $1 AND user_id = $2 FOR KEY SHARE',
       [workflowId, userId]
     );
-    return workflow ? insertIntent(client, workflow) : null;
+    if (!workflow) return null;
+    const executionId = await insertIntent(client, workflow);
+    if (scope) {
+      await client.query(`INSERT INTO public.api_idempotency
+        (user_id, operation, key_digest, request_fingerprint, execution_id) VALUES ($1, $2, $3, $4, $5)`,
+      [...scope, fingerprint, executionId]);
+    }
+    return executionId;
   });
 }
 

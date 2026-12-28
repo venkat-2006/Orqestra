@@ -12,6 +12,8 @@ const foundation = '0002_execution_reliability_foundation.sql';
 const checkpoints = '0003_checkpoint_idempotency.sql';
 const contracts = '0004_http_replay_contract.sql';
 const failures = '0005_durable_failure_evidence.sql';
+const idempotency = '0006_api_idempotency.sql';
+const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency];
 const cli = join(__dirname, '../scripts/migrate.js');
 
 test('fresh database supports read-only status, concurrent apply, and idempotent rerun', () =>
@@ -27,9 +29,9 @@ test('fresh database supports read-only status, concurrent apply, and idempotent
     const results = await Promise.all([
       runMigrations(pool, { apply: true }), runMigrations(pool, { apply: true })
     ]);
-    assert.deepEqual(results.map(result => result.added.length).sort(), [0, 5]);
-    assert.deepEqual(await runMigrations(pool), { applied: [baseline, foundation, checkpoints, contracts, failures], added: [], pending: [] });
-    assert.equal((await pool.query('SELECT count(*) AS count FROM orqestra_schema_migrations')).rows[0].count, '5');
+    assert.deepEqual(results.map(result => result.added.length).sort(), [0, migrations.length]);
+    assert.deepEqual(await runMigrations(pool), { applied: migrations, added: [], pending: [] });
+    assert.equal((await pool.query('SELECT count(*)::int AS count FROM orqestra_schema_migrations')).rows[0].count, migrations.length);
   })
 );
 
@@ -50,7 +52,7 @@ test('recovered-schema adoption preserves queued executions, duplicate legacy st
       env: { ...process.env, MIGRATION_DATABASE_URL: url }, encoding: 'utf8', timeout: 5000
     });
     assert.equal(cliApply.status, 0);
-    assert.deepEqual((await runMigrations(pool)).applied, [baseline, foundation, checkpoints, contracts, failures]);
+    assert.deepEqual((await runMigrations(pool)).applied, migrations);
     assert.equal((await pool.query('SELECT count(*) AS count FROM execution_steps WHERE action_idempotency_key IS NOT NULL OR action_replay_until IS NOT NULL')).rows[0].count, '0');
     assert.deepEqual((await pool.query(
       'SELECT status, execution_version, queue_job_id, workflow_snapshot FROM executions'
