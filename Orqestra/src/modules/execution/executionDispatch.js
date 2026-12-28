@@ -17,7 +17,7 @@ async function insertIntent(client, workflow, occurrence = null) {
   return execution.id;
 }
 
-function acceptManual(workflowId, userId, key) {
+function acceptManual(workflowId, userId, key, admit) {
   return transaction(async client => {
     let scope;
     let fingerprint;
@@ -52,6 +52,8 @@ function acceptManual(workflowId, userId, key) {
         (user_id, operation, key_digest, request_fingerprint, execution_id) VALUES ($1, $2, $3, $4, $5)`,
       [...scope, fingerprint, executionId]);
     }
+    // Gate only new executions, while a denial can still roll back every database write.
+    if (admit) await admit();
     return executionId;
   });
 }

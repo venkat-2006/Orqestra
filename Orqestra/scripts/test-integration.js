@@ -62,9 +62,9 @@ async function stopPostgres(child, exited, cluster, port) {
     runTool('pg_ctl', ['stop', '-W', '-m', 'fast', '-D', cluster]);
   }
   exited.then(() => console.log(`Disposable PostgreSQL exited after ${Math.round(performance.now() - started)} ms`));
-  // A full restored-schema rehearsal measured 13.5 s in the Windows shutdown
-  // checkpoint alone. Leave bounded headroom while still requiring a clean exit.
-  await confirmExit(exited, 'Disposable PostgreSQL', 30000);
+  // A full restored-schema rehearsal measured 31.6 s in the Windows teardown
+  // checkpoint. Keep a bounded wait for a confirmed clean exit and PID-file removal.
+  await confirmExit(exited, 'Disposable PostgreSQL', 45000);
   if (fs.existsSync(marker)) throw new Error('Disposable PostgreSQL left its PID marker after exit');
 }
 
@@ -196,7 +196,7 @@ async function main() {
     const cases = process.argv[2] === 'shutdown' ? ['shutdown.test.js'] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
       'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js',
-      'api-idempotency.test.js'
+      'api-idempotency.test.js', 'api-rate-limit.test.js'
     ];
     const testFiles = cases.map(file => path.join(__dirname, '../integration', file));
     // The temporary working directory also keeps dotenv away from the application's .env.
@@ -211,6 +211,10 @@ async function main() {
         JWT_SECRET: randomBytes(32).toString('hex'),
         LOG_LEVEL: 'silent',
         HTTP_ALLOWED_ORIGINS: '',
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: String(redisPort),
+        REDIS_PASSWORD: redisPassword,
+        REDIS_PREFIX: 'integration-' + id,
         ORQESTRA_TEST_ID: id,
         ORQESTRA_TEST_REDIS_PORT: String(redisPort),
         ORQESTRA_TEST_REDIS_PASSWORD: redisPassword

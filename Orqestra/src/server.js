@@ -1,51 +1,13 @@
-const Fastify = require('fastify');
-const { readPort } = require('./config/env');
+const { readPort, getJwtSecret } = require('./config/env');
 const PORT = readPort('PORT');
+getJwtSecret();
 const logger = require('./observability/logger');
-const { handleError } = require('./utils/httpErrors');
-const authRoutes = require('./modules/auth/auth.routes');
-const workflowRoutes = require('./modules/workflow/workflow.routes');
-const executionRoutes = require('./modules/execution/execution.routes');
-const authPlugin = require('./plugins/auth');
+const { createApi } = require('./api');
 const { onShutdown } = require('./config/shutdown');
 const pool = require('./config/db');
 
-const app = Fastify();
-app.setErrorHandler(handleError);
-
-async function start() {
-  await app.register(authPlugin);
-  await app.register(authRoutes, { prefix: '/auth' });
-  await app.register(workflowRoutes, { prefix: '/workflows' });
-  app.register(executionRoutes, { prefix: '/executions' });
-
-  app.get(
-    '/health',
-    async () => {
-      return {
-        status: 'healthy'
-      };
-    }
-  );
-
-  app.get(
-    '/protected',
-    {
-      preHandler: app.authenticate
-    },
-    async (req, reply) => {
-      return {
-        message: 'You are authenticated',
-        user: req.user
-      };
-    }
-  );
-
-  await app.listen({ port: PORT });
-  logger.info(`Server running on port ${PORT}`);
-}
-
-const startup = start();
+const app = createApi();
+const startup = app.listen({ port: PORT }).then(() => logger.info(`Server running on port ${PORT}`));
 onShutdown(async () => {
   await startup;
   try {

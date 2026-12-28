@@ -28,6 +28,28 @@ Keys are case-sensitive and allow 1–128 characters from `A–Z`, `a–z`, `0�
 
 PostgreSQL retains accepted receipts without automatic expiration, including after workflow deletion. A replay can therefore return an execution ID whose details have been deleted. Unsuccessful validation, authorization, workflow lookup, or an uncommitted transaction does not reserve a key. Store the key before sending the request and reuse it after a lost response or timeout. The key is scoped to the authenticated user and this API operation, and should contain no credentials or personal data. This feature governs inbound API acceptance. BullMQ delivery identity and downstream HTTP replay have separate guarantees.
 
+## API rate limits
+
+| Policy | Default | Counter scope |
+|---|---:|---|
+| `IP` | 120/min | Socket IP across general API requests |
+| `USER` | 240/min | Authenticated user across protected routes |
+| `LOGIN_IP` | 5/min | Socket IP before login body processing |
+| `LOGIN_ACCOUNT` | 5/min | Normalized login email across IPs, even for unknown accounts |
+| `SIGNUP_IP` | 5/hour | Socket IP |
+| `WORKFLOW_READ` | 120/min | User across workflow reads |
+| `WORKFLOW_WRITE` | 30/min | User across workflow creation and deletion |
+| `TRIGGER_REQUEST` | 60/min | User across trigger requests, including receipt replays |
+| `TRIGGER_ADMISSION` | 20/min | User across new manual executions |
+| `EXECUTION_READ` | 120/min | User across execution status reads |
+| `HEALTH` | 60/min | Socket IP per API process |
+
+Set `API_RATE_<POLICY>_MAX` and `API_RATE_<POLICY>_WINDOW_MS` for each override. Use counts from 1 to 100,000 and windows from 1,000 to 86,400,000 milliseconds. Keep settings consistent across instances. Windows begin on the first counted request for a key and expire in Redis. Rejected requests do not extend the window.
+
+The response reports `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` for the last evaluated policy or the policy that blocked the request. Reset is in seconds. A `429` includes `Retry-After` in seconds. An accepted receipt replay uses request budgets and leaves the new-execution allowance unchanged. Retry with the same `Idempotency-Key` after a `429`, `503`, timeout, or lost response. The 60-request budget leaves room to retry while the separate 20-admission budget limits new work.
+
+The API returns `503` with `Retry-After` when it cannot enforce a Redis-backed policy. No new execution is accepted on that path. `/health` stays independent of the Redis counters and reports `rate_limit_redis` as `available` or `unavailable`. Its per-process counter keeps diagnostics usable during an outage. Forwarded IP headers are ignored in the current deployment. See [proxy and operations guidance](OPERATIONS.md#phase-75-api-rate-limiting).
+
 ## ✨ Vision
 A self-hostable, developer-first automation engine.
 

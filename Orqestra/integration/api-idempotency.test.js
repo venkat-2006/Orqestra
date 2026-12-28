@@ -61,9 +61,12 @@ test('manual idempotency survives API concurrency, rollback, lost responses, res
       });
     }
     async function startApi(port) {
-      const process = group.start('server.js', { PORT: String(port) });
+      const process = group.start('server.js', { PORT: String(port), REDIS_PORT: String(redisPort) });
       await waitFor(async () => {
-        try { return (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) })).ok; }
+        try {
+          const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1500) });
+          return response.ok && (await response.json()).rate_limit_redis === 'available';
+        }
         catch { return false; }
       }, 'API health');
       return process;

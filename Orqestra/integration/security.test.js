@@ -1,13 +1,14 @@
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { test } = require('node:test');
-const Fastify = require('fastify');
 const { testDatabase } = require('./environment');
 const { runMigrations } = require('../src/config/migrations');
 const database = testDatabase().pathname.slice(1);
 const pool = require('../src/config/db');
 
-const { handleError } = require('../src/utils/httpErrors');
+const { createApi } = require('../src/api');
+const { readApiRateLimits } = require('../src/config/apiRateLimits');
+const { waitFor } = require('./process-fixtures');
 const { signToken } = require('../src/utils/jwt');
 
 test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
@@ -17,13 +18,13 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
 
   await runMigrations(pool, { apply: true });
 
-  const app = Fastify();
+  // This fixture exercises malformed requests repeatedly. The separate rate-limit
+  // integration suite covers the signup and login quota responses.
+  const app = createApi(readApiRateLimits({ API_RATE_LOGIN_IP_MAX: '25', API_RATE_LOGIN_ACCOUNT_MAX: '25',
+    API_RATE_SIGNUP_IP_MAX: '25' }));
   t.after(() => app.close());
-  app.setErrorHandler(handleError);
-  await app.register(require('../src/plugins/auth'));
-  await app.register(require('../src/modules/auth/auth.routes'), { prefix: '/auth' });
-  await app.register(require('../src/modules/workflow/workflow.routes'), { prefix: '/workflows' });
-  await app.register(require('../src/modules/execution/execution.routes'), { prefix: '/executions' });
+  await app.ready();
+  await waitFor(async () => (await app.inject('/health')).json().rate_limit_redis === 'available', 'API rate-limit Redis');
 
   const credentials = { email: 'phase731@example.test', password: randomBytes(24).toString('hex') };
   const auth = (url, payload = credentials) => app.inject({ method: 'POST', url, payload });

@@ -1,7 +1,10 @@
+const { randomBytes } = require('node:crypto');
 const { createUser, findUserByEmail } = require('../user/user.model');
 const { hashPassword, comparePassword } = require('../../utils/hash');
 const { signToken } = require('../../utils/jwt');
 const { HttpError } = require('../../utils/httpErrors');
+
+const missingUserHash = hashPassword(randomBytes(32).toString('hex'));
 
 function authResult({ id, email, created_at }) {
   return { user: { id, email, created_at }, token: signToken({ id, email }) };
@@ -20,7 +23,8 @@ async function signup(email, password) {
 
 async function login(email, password) {
   const user = await findUserByEmail(email);
-  if (!user || !await comparePassword(password, user.password_hash)) {
+  const matches = await comparePassword(password, user?.password_hash ?? await missingUserHash);
+  if (!user || !matches) {
     throw new HttpError(401, 'Invalid credentials');
   }
   return authResult(user);

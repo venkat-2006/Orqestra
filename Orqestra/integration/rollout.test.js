@@ -42,7 +42,7 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
     const healthy = async (port, path) => waitFor(async () => {
       try {
         const response = await fetch('http://localhost:' + port + path, { signal: AbortSignal.timeout(1000) });
-        return response.ok;
+        return response.ok && (path !== '/health' || (await response.json()).rate_limit_redis === 'available');
       } catch {
         return false;
       }
@@ -54,7 +54,7 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       'SELECT step_id,status,output,retry_count,started_at FROM execution_steps WHERE execution_id=$1 ORDER BY step_id',[id]
     )).rows;
     try {
-      const api = group.start('server.js');
+      const api = group.start('server.js', { REDIS_PORT: String(redisPort) });
       let worker = group.start('workers/executionWorker.js');
       const secondWorker = group.start('workers/executionWorker.js', { WORKER_HEALTH_PORT: String(secondWorkerPort) });
       let scheduler = group.start('scheduler/schedulerService.js');

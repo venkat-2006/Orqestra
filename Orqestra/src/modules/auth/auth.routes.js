@@ -20,8 +20,9 @@ async function validateCredentialTypes(req) {
 
 async function routes(fastify) {
   const options = { schema: credentials, preValidation: validateCredentialTypes };
-  fastify.post('/signup', options, signup);
-  fastify.post('/login', options, login);
+  fastify.post('/signup', { ...options, onRequest: fastify.apiLimits.signup }, signup);
+  fastify.post('/login', { ...options, onRequest: fastify.apiLimits.loginIp,
+    preHandler: fastify.apiLimits.loginAccount }, login);
 }
 
 module.exports = routes;

@@ -32,6 +32,7 @@ At the baseline, manual jobs request five attempts, scheduled jobs have no retry
 | 7.3.7B · Controlled live rollout | Account for old jobs and obtain explicit approval before migrating or restarting the recovered environment. |
 | 7.3.8 · Historical review and documentation | Dry-run a comparison of the 184 historical queued executions with available queue evidence. Preserve source records and require explicit approval for any disposition or replay. Document startup and recovery procedures. |
 | 7.4 · Manual API idempotency | Persist a receipt with the execution, snapshot and outbox intent. Verify retry and conflict behaviour across API processes, and rehearse the additive migration against a restored backup. |
+| 7.5 · Distributed API rate limiting | Use Redis-backed Fastify limits for IPs, users, and endpoints. Keep manual request protection separate from new-execution admission and verify fail-closed behaviour without involving workers or the scheduler. |
 
 PostgreSQL owns workflow and execution outcomes. BullMQ owns delivery, retry timing, and stall detection. A stable queue ID protects delivery of one execution. API idempotency governs which intentional requests create executions.
 
@@ -70,6 +71,8 @@ Applying migrations to the recovered database requires separate approval. Applic
 The manual trigger returns HTTP 202 with the execution ID and `pending` status after PostgreSQL commits. Manual and scheduled triggers both save the execution, action configuration snapshot, deterministic `execution-<id>` job ID, and outbox intent in one transaction. The scheduler also claims the exact due occurrence and advances its schedule in that transaction. It advances to the next future occurrence after claiming an overdue one.
 
 An optional `Idempotency-Key` gives the manual trigger a durable acceptance receipt in that same transaction. A transaction-scoped PostgreSQL lock serializes the authenticated user, operation, and key. The table enforces uniqueness on the exact scope, stores only a digest of the key, and fingerprints the normalized workflow ID. Retries return the original acceptance. Distinct workflow IDs conflict under a reused key. Accepted receipts have no automatic expiry and survive execution deletion. See the [API example](README.md#idempotent-manual-execution).
+
+The API combines a global IP policy, authenticated-user policies, and shared endpoint budgets. For manual triggers, it checks new-execution admission inside the PostgreSQL transaction after receipt lookup and ownership validation. A denied admission rolls back acceptance. A replay never checks the admission counter. See [API limits and defaults](README.md#api-rate-limits).
 
 Run `npm run dispatch` as a separate process after the migrations are applied to the approved target. Dispatchers use expiring 30-second PostgreSQL leases and row locks to claim work. Redis failures leave the execution and intent intact and make the intent eligible again after five seconds. After Redis accepts the deterministic ID, acknowledgment advances only a still-pending execution and only with the current lease token. Completed and failed BullMQ jobs are retained so an abandoned acknowledgment can be recovered without creating a second job while the Redis evidence exists.
 

@@ -3,10 +3,13 @@ const { createWorkflowSchema } = require('./workflow.schema');
 const { idParams } = require('../../utils/httpErrors');
 
 async function routes(fastify) {
+  const { user, workflowRead, workflowWrite } = fastify.apiLimits;
+  const read = [fastify.authenticate, user, workflowRead];
+  const write = [fastify.authenticate, user, workflowWrite];
   fastify.post(
     '/',
     {
-      preHandler: [fastify.authenticate],
+      preHandler: write,
       schema: createWorkflowSchema
     },
     controller.createWorkflow
@@ -14,19 +17,19 @@ async function routes(fastify) {
 
   fastify.get(
     '/',
-    { preHandler: [fastify.authenticate] },
+    { preHandler: read },
     controller.getWorkflows
   );
 
   fastify.get(
     '/:id',
-    { preHandler: [fastify.authenticate], schema: { params: idParams } },
+    { preHandler: read, schema: { params: idParams } },
     controller.getWorkflow
   );
 
   fastify.delete(
     '/:id',
-    { preHandler: [fastify.authenticate], schema: { params: idParams } },
+    { preHandler: write, schema: { params: idParams } },
     controller.deleteWorkflow
   );
 }
