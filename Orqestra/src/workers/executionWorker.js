@@ -10,10 +10,13 @@ const {
   executeDAGWorkflow
 } = require('../engine/dag/dagExecutor');
 const connection = require('../queue/redis');
+const { executionQueueName } = require('../queue/executionQueue');
 
 const worker = new Worker(
-  'workflow-execution',
+  executionQueueName,
   async (job) => {
+    // Checkpointing is needed before a failed or stalled job may run again.
+    job.discard();
 
     const {
       executionId,
@@ -21,7 +24,7 @@ const worker = new Worker(
       userId
     } = job.data;
 
-    const running = await executionModel.markExecutionRunning(executionId, workflowId, userId);
+    const running = await executionModel.markExecutionRunning(executionId, workflowId, userId, job.id);
     if (!running) {
       throw new UnrecoverableError('Execution job does not match an owned workflow execution');
     }
@@ -34,14 +37,12 @@ const worker = new Worker(
 
     try {
 
-      const workflow =
-        await workflowModel.getWorkflowById(
-          workflowId,
-          userId
-        );
+      const config = running.execution_version === 1
+        ? running.workflow_snapshot
+        : (await workflowModel.getWorkflowById(workflowId, userId)).config;
 
       const result = await executeDAGWorkflow(
-        workflow.config,
+        config,
         executionId
       );
 
@@ -85,7 +86,9 @@ const worker = new Worker(
   },
   {
     connection,
-    concurrency: 5
+    concurrency: 5,
+    maxStalledCount: 0,
+    maxStartedAttempts: 1
   }
 );
 

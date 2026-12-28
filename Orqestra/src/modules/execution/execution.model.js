@@ -157,18 +157,7 @@ async function markExecutionFailed(id) {
   return result.rows[0];
 }
 
-async function markExecutionQueued(id) {
-  await pool.query(
-    `
-    UPDATE executions
-    SET status = 'queued'
-    WHERE id = $1
-    `,
-    [id]
-  );
-}
-
-async function markExecutionRunning(id, workflowId, userId) {
+async function markExecutionRunning(id, workflowId, userId, jobId) {
   const result = await pool.query(
     `
     UPDATE executions
@@ -178,9 +167,11 @@ async function markExecutionRunning(id, workflowId, userId) {
     WHERE id = $1
       AND workflow_id = $2
       AND user_id = $3
+      AND status IN ('pending', 'queued')
+      AND (execution_version IS NULL OR (execution_version = 1 AND queue_job_id = $4))
     RETURNING *
     `,
-    [id, workflowId, userId]
+    [id, workflowId, userId, jobId]
   );
 
   return result.rows[0];
@@ -189,7 +180,8 @@ async function markExecutionRunning(id, workflowId, userId) {
 async function getExecutionById(id, userId) {
   const result = await pool.query(
     `
-    SELECT *
+    SELECT id, workflow_id, user_id, status, started_at, finished_at,
+           duration_ms, moved_to_dlq, final_failure_reason
     FROM executions
     WHERE id = $1
       AND user_id = $2
@@ -241,7 +233,6 @@ module.exports = {
 
   markExecutionComplete,
   markExecutionFailed,
-  markExecutionQueued,
   markExecutionRunning,
   markMovedToDLQ,
 

@@ -9,3 +9,4 @@ The Git root contains the project documentation. The CommonJS Node.js package is
 - Preserve existing records, including the historical queued executions. Any historical disposition or replay requires explicit approval.
 - Keep `.env` files, credentials, and the local reference transcripts out of Git. Check the diff and report verification limits before handing off a subphase.
 - Complete one Phase 7.3 subphase at a time and wait for approval before beginning the next.
+- For each approved subphase, review the changes, run all tests, and check staged files for secrets and unintended content. Create a descriptive local commit, push the development branch to GitHub, and verify that the remote ref matches the local commit. Never force-push or merge into `main` without explicit user approval.

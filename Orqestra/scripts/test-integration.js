@@ -128,7 +128,7 @@ async function main() {
       }
     }, 'Redis');
 
-    const testFiles = ['security.test.js', 'migrations.test.js', 'redis.test.js']
+    const testFiles = ['security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js']
       .map(file => path.join(__dirname, '../integration', file));
     // The temporary working directory also keeps dotenv away from the application's .env.
     tests = spawn(process.execPath, ['--test', ...testFiles], {

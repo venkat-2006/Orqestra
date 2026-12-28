@@ -1,6 +1,6 @@
 # Orqestra development roadmap
 
-Phase 7.3 starts at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.1 is committed locally at `ebbbe02`. Phase 7.3.2 adds the migration and test foundation. Phase 7.3.3 is the next implementation gate.
+Phase 7.3 starts at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.1 is committed at `ebbbe02` and Phase 7.3.2 at `43a6e36`. Phase 7.3.3 implements transactional dispatch. Phase 7.3.4 is the next implementation gate.
 
 ## Baseline architecture
 
@@ -55,11 +55,19 @@ Status uses a read-only transaction and does not initialize migration tracking. 
 
 Applying migrations to the recovered database requires separate approval. Application startup does not run migrations.
 
+## Transactional dispatch
+
+The manual trigger returns HTTP 202 with the execution ID and `pending` status after PostgreSQL commits. Manual and scheduled triggers both save the execution, action configuration snapshot, deterministic `execution-<id>` job ID, and outbox intent in one transaction. The scheduler also claims the exact due occurrence and advances its schedule in that transaction. It advances to the next future occurrence after claiming an overdue one.
+
+Run `npm run dispatch` as a separate process after the migrations are applied to the approved target. Dispatchers use expiring 30-second PostgreSQL leases and row locks to claim work. Redis failures leave the execution and intent intact and make the intent eligible again after five seconds. After Redis accepts the deterministic ID, acknowledgment advances only a still-pending execution and only with the current lease token. Completed and failed BullMQ jobs are retained so an abandoned acknowledgment can be recovered without creating a second job while the Redis evidence exists.
+
+Manual and scheduled jobs share five configured attempts and a one-second exponential backoff. **The worker suppresses processor retry and stalled-job replay until checkpointing and failure classification are ready.** It checks the managed job ID, claims only pending or queued executions, and uses the stored snapshot. Existing unmanaged executions receive no new intents and are excluded from outbox dispatch. Enable the new producers, dispatcher, and compatible worker together during a separately approved cutover. Redis data loss and terminal job reconciliation remain follow-up work.
+
 ## Automated tests
 
 `npm test` runs the Node test runner's configuration and outbound HTTP checks with a loopback fixture and synthetic DNS. No PostgreSQL or Redis instance is required.
 
-`npm run test:integration` provisions a temporary PostgreSQL cluster and a separate authenticated, nonpersistent Redis process on unused loopback ports. It runs the migration, auth, workflow ownership, deletion race, and BullMQ delivery checks, then stops the disposable servers. It does not consume the development PostgreSQL or Redis connection settings.
+`npm run test:integration` provisions a temporary PostgreSQL cluster and a separate authenticated, nonpersistent Redis process on unused loopback ports. It also tests dispatch rollback, Redis unavailability, concurrent publishers and cron polls, and dispatcher termination after publication. It stops the disposable servers after testing and does not consume the development PostgreSQL or Redis connection settings.
 
 Use PostgreSQL 16 binaries on `PATH`, or set `TEST_PG_BIN` to the directory containing `initdb`, `postgres`, and `pg_ctl`. Redis 7 can come from `PATH`, `TEST_REDIS_BIN`, or an existing WSL distribution. On the recovered Windows development machine, use PowerShell from `Orqestra/`:
 

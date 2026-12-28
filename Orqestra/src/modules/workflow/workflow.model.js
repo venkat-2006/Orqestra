@@ -100,7 +100,7 @@ async function deleteWorkflow(id, userId) {
 async function getDueCronWorkflows() {
   const result = await pool.query(
     `
-    SELECT *
+    SELECT id, next_run_at::text AS occurrence
     FROM workflows
     WHERE trigger_type='cron'
     AND next_run_at <= NOW()
@@ -109,23 +109,10 @@ async function getDueCronWorkflows() {
 
   return result.rows;
 }
-async function updateNextRun(workflowId, nextRunAt) {
-  await pool.query(
-    `
-    UPDATE workflows
-    SET
-      last_run_at = NOW(),
-      next_run_at = $2
-    WHERE id = $1
-    `,
-    [workflowId, nextRunAt]
-  );
-}
 module.exports = {
   createWorkflow,
   getWorkflowsByUser,
   getWorkflowById,
   deleteWorkflow,
-  getDueCronWorkflows,
-  updateNextRun
+  getDueCronWorkflows
 };

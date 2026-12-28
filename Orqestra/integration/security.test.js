@@ -6,10 +6,6 @@ const { runMigrations } = require('../src/config/migrations');
 const database = testDatabase().pathname.slice(1);
 const pool = require('../src/config/db');
 
-let enqueues = 0;
-const queue = { add: async () => { enqueues++; throw new Error('isolated-queue-detail'); } };
-require.cache[require.resolve('../src/queue/executionQueue')] = { exports: queue };
-
 const { handleError } = require('../src/utils/httpErrors');
 const { signToken } = require('../src/utils/jwt');
 
@@ -89,13 +85,11 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
 
     const trigger = '/executions/'+workflow+'/trigger';
     assert.equal((await app.inject({ method:'POST', url:trigger, headers:otherHeaders })).statusCode, 404);
-    assert.equal(enqueues, 0);
-    const failed = await app.inject({ method:'POST', url:trigger, headers });
-    assert.equal(failed.statusCode, 503);
-    assert.deepEqual(failed.json(), { error:'Failed to queue workflow execution' });
-    assert.equal(enqueues, 1);
+    const accepted = await app.inject({ method:'POST', url:trigger, headers });
+    assert.equal(accepted.statusCode, 202);
+    assert.equal(accepted.json().status, 'pending');
     const executed = (await pool.query("SELECT id,status FROM executions WHERE workflow_id=$1",[workflow])).rows[0];
-    assert.equal(executed.status,'failed');
+    assert.equal(executed.status,'pending');
     assert.equal((await app.inject({ url:'/executions/'+executed.id, headers:otherHeaders })).statusCode, 404);
   });
 
@@ -103,23 +97,33 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
     const executionModel = require('../src/modules/execution/execution.model');
     const id = (await executionModel.createExecution(workflow, owner)).id;
     let processor;
+    let workerOptions;
+    let discards = 0;
     let calls = 0;
     class UnrecoverableError extends Error {}
-    class Worker { constructor(_name, fn) { processor = fn; } }
-    require.cache[require.resolve('bullmq')] = { exports: { Worker, UnrecoverableError } };
+    class Worker {
+      constructor(_name, fn, options) {
+        processor = fn;
+        workerOptions = options;
+      }
+    }
+    require.cache[require.resolve('bullmq')] = { exports: { ...require('bullmq'), Worker, UnrecoverableError } };
     require.cache[require.resolve('../src/queue/redis')] = { exports: {} };
     require.cache[require.resolve('../src/workers/workerHealth')] = { exports: {} };
     require.cache[require.resolve('../src/engine/dag/dagExecutor')] = {
       exports: { executeDAGWorkflow: async () => { calls++; return { success:true }; } }
     };
     require('../src/workers/executionWorker');
+    assert.equal(workerOptions.maxStalledCount, 0);
+    assert.equal(workerOptions.maxStartedAttempts, 1);
     for (const data of [{ executionId:id, workflowId:workflow, userId:other },
       { executionId:id, workflowId:workflow+10, userId:owner }]) {
-      await assert.rejects(processor({ data }), UnrecoverableError);
+      await assert.rejects(processor({ data, discard() { discards++; } }), UnrecoverableError);
     }
     assert.equal(calls,0);
+    assert.equal(discards,2);
     assert.equal((await executionModel.getExecutionById(id,owner)).status,'pending');
-    await processor({ data:{ executionId:id, workflowId:workflow, userId:owner } });
+    await processor({ data:{ executionId:id, workflowId:workflow, userId:owner }, discard() {} });
     assert.equal(calls,1);
     assert.equal((await executionModel.getExecutionById(id,owner)).status,'success');
   });
@@ -149,7 +153,7 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
     }
     assert.equal((await app.inject({ method:'DELETE', url,
       headers:{ authorization:'Bearer '+signToken({ id:other }) } })).statusCode,404);
-    await pool.query("UPDATE executions SET status='failed' WHERE workflow_id=$1 AND status='queued'",[workflow]);
+    await pool.query("UPDATE executions SET status='failed' WHERE workflow_id=$1 AND status IN ('queued','pending')",[workflow]);
     assert.equal((await app.inject({ method:'DELETE', url, headers })).statusCode,200);
   });
 });
