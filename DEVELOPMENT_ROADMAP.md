@@ -2,7 +2,7 @@
 
 Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.6 was published at `ca24e37`, and Phase 7.3.7A was published at `a3bb9f6`. See [OPERATIONS.md](OPERATIONS.md) for deployment verification, startup commands, and historical recovery options.
 
-Phase 7.3 is complete. Phase 7.3.7B deployed release `a4a925e` after backup revalidation, repeated isolated verification, and the approved migrations. Manual log-only execution passed end to end and normal local manual intake reopened. Phase 7.3.8 completed the read-only inventory of 184 historical queued executions. They remain unmanaged with their original identities and states. Existing cron polling remains paused pending separate approval. Phase 7.4 manual request idempotency is the next development milestone and requires approval before work begins.
+Phase 7.3 is complete. Phase 7.3.7B deployed release `a4a925e` after backup revalidation, repeated isolated verification, and the approved migrations. Phase 7.3.8 completed the read-only inventory of 184 historical queued executions. They remain unmanaged with their original identities and states. Phase 7.4 is complete and deployed at `e5c65c8` with migration `0006`. The live keyed log-only smoke test passed and normal local manual intake reopened. Cron polling remains paused pending separate approval. Phase 7.5 rate limiting is the next development milestone and has not started.
 
 The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
 
