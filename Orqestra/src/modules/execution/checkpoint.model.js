@@ -3,6 +3,7 @@ const pool = require('../../config/db');
 const transaction = require('../../config/transaction');
 const { MAX_STEP_RETRIES } = require('../../reliability/retryManager');
 const { MAX_JOB_ATTEMPTS, ExecutionError } = require('../../reliability/failurePolicy');
+const { recordFailure } = require('../../deadletter/failure.model');
 
 class LostClaimError extends ExecutionError {
   constructor() {
@@ -21,14 +22,15 @@ async function claimExecution({ executionId, workflowId, userId }, jobId) {
       AND COALESCE(attempts_started, 0) < $6
       AND (status IN ('pending', 'queued')
         OR (status = 'running' AND claim_expires_at <= clock_timestamp()))
-    RETURNING id, claim_token, workflow_snapshot, attempts_started
+    RETURNING id, workflow_id, user_id, queue_job_id, claim_token, workflow_snapshot, attempts_started
   `, [executionId, workflowId, userId, jobId, randomUUID(), MAX_JOB_ATTEMPTS]);
   return row;
 }
 
-async function inspectDelivery({ executionId, workflowId, userId }, jobId) {
+async function inspectDelivery({ executionId, workflowId, userId }, jobId, evidence) {
   const keys = [executionId, workflowId, userId, jobId];
-  const { rows: [exhausted] } = await pool.query(`
+  const exhausted = await transaction(async client => {
+    const { rows: [row] } = await client.query(`
     UPDATE executions
     SET status = 'failed', failure_code = 'processor_budget_exhausted', finished_at = NOW(),
         duration_ms = EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000,
@@ -37,8 +39,11 @@ async function inspectDelivery({ executionId, workflowId, userId }, jobId) {
       AND execution_version = 1 AND attempts_started >= $5
       AND (status IN ('queued', 'pending') OR
            (status = 'running' AND claim_expires_at <= clock_timestamp()))
-    RETURNING status, failure_code
+    RETURNING id, workflow_id, user_id, queue_job_id, status, failure_code, attempts_started
   `, [...keys, MAX_JOB_ATTEMPTS]);
+    if (row) await recordFailure(client, row, row.failure_code, evidence);
+    return row;
+  });
   if (exhausted) return exhausted;
   return (await pool.query(`
     SELECT status, failure_code,
@@ -52,7 +57,8 @@ async function inspectDelivery({ executionId, workflowId, userId }, jobId) {
 function recordAttemptFailure(claim, failure, finalDelivery) {
   const retry = failure.kind === 'retry' && !finalDelivery && claim.attempts_started < MAX_JOB_ATTEMPTS;
   const code = retry || failure.kind !== 'retry' ? failure.code : 'infrastructure_retry_exhausted';
-  return withClaim(claim, client => client.query(`
+  return withClaim(claim, async client => {
+    await client.query(`
     UPDATE executions
     SET status = CASE WHEN $2 THEN 'queued' ELSE 'failed' END,
         failure_code = $3,
@@ -60,7 +66,9 @@ function recordAttemptFailure(claim, failure, finalDelivery) {
         duration_ms = CASE WHEN $2 THEN NULL ELSE EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000 END,
         claim_token = NULL, claim_expires_at = NULL
     WHERE id = $1
-  `, [claim.id, retry, code]));
+  `, [claim.id, retry, code]);
+    if (!retry) await recordFailure(client, claim, code, claim.queueEvidence);
+  });
 }
 
 async function renewClaim(claim) {
@@ -164,6 +172,7 @@ function finishExecution(claim, expectedSteps, invalidSnapshot = false) {
           claim_token = NULL, claim_expires_at = NULL
       WHERE id = $1
     `, [claim.id, failureCode ? 'failed' : 'success', failureCode]);
+    if (failureCode) await recordFailure(client, claim, failureCode, claim.queueEvidence);
     return { success: failureCode === null, failureCode };
   });
 }

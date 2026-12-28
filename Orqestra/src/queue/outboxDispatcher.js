@@ -1,19 +1,26 @@
 const { randomUUID } = require('node:crypto');
+const { setTimeout: pause } = require('node:timers/promises');
 const pool = require('../config/db');
+const transaction = require('../config/transaction');
 const logger = require('../observability/logger');
 const { createExecutionPublisher } = require('./executionQueue');
+const { createDeadLetterPublisher } = require('../deadletter/deadLetterQueue');
+const { createQueueSession } = require('./queueSession');
+const { reconcileExecutions, reconcileNotices } = require('../deadletter/reconciler');
 
-async function claim() {
-  const token = randomUUID();
+async function claim(kind) {
   const result = await pool.query(`
     WITH candidate AS (
-      SELECT o.id, e.workflow_id, e.user_id, e.queue_job_id
+      SELECT o.id, e.workflow_id, e.user_id, e.queue_job_id,
+             COALESCE(e.attempts_started, 0) > 0 OR e.status IN ('running','success','failed') AS evidence_only
       FROM execution_outbox o
-      JOIN executions e ON e.id = o.execution_id
-      WHERE o.kind = 'execution.enqueue' AND o.published_at IS NULL
+      LEFT JOIN executions e ON e.id = o.execution_id
+      LEFT JOIN execution_failures f ON f.execution_id = o.execution_id AND o.kind = 'dlq.publish'
+      WHERE o.kind = $2 AND o.published_at IS NULL AND o.cancelled_at IS NULL
         AND o.available_at <= NOW()
         AND (o.lease_expires_at IS NULL OR o.lease_expires_at <= NOW())
-        AND e.execution_version = 1 AND e.queue_job_id IS NOT NULL
+        AND ((o.kind = 'execution.enqueue' AND e.execution_version = 1 AND e.queue_job_id = 'execution-' || e.id::text)
+          OR (o.kind = 'dlq.publish' AND f.execution_id IS NOT NULL))
       ORDER BY o.available_at, o.id
       LIMIT 1 FOR UPDATE OF o SKIP LOCKED
     )
@@ -21,70 +28,114 @@ async function claim() {
     SET lease_token = $1, lease_expires_at = NOW() + INTERVAL '30 seconds',
         attempt_count = attempt_count + 1
     FROM candidate c WHERE o.id = c.id
-    RETURNING o.id, o.execution_id, o.lease_token, c.workflow_id, c.user_id, c.queue_job_id
-  `, [token]);
+    RETURNING o.id, o.execution_id, o.lease_token, c.workflow_id, c.user_id, c.queue_job_id, c.evidence_only
+  `, [randomUUID(), kind]);
   return result.rows[0];
 }
 
-async function acknowledge(intent) {
-  await pool.query(`
-    WITH published AS (
+async function acknowledge(intent, kind) {
+  await transaction(async client => {
+    await client.query("SET LOCAL lock_timeout = '2s'");
+    // Keep execution -> outbox lock order consistent with reconciliation.
+    await client.query('SELECT id FROM executions WHERE id = $1 FOR UPDATE', [intent.execution_id]);
+    const published = await client.query(`
       UPDATE execution_outbox
       SET published_at = NOW(), lease_token = NULL, lease_expires_at = NULL
-      WHERE id = $1 AND lease_token = $2 AND published_at IS NULL
-      RETURNING execution_id
-    )
-    UPDATE executions e SET status = 'queued'
-    FROM published p WHERE e.id = p.execution_id AND e.status = 'pending'
-  `, [intent.id, intent.lease_token]);
+      WHERE id = $1 AND lease_token = $2 AND published_at IS NULL AND cancelled_at IS NULL
+    `, [intent.id, intent.lease_token]);
+    if (!published.rowCount) return;
+    if (kind === 'dlq.publish') {
+      await client.query('UPDATE executions SET moved_to_dlq = TRUE WHERE id = $1 AND execution_version = 1',
+        [intent.execution_id]);
+    } else {
+      await client.query("UPDATE executions SET status = 'queued' WHERE id = $1 AND status = 'pending'",
+        [intent.execution_id]);
+    }
+  });
 }
 
-async function dispatchOne(publisher) {
-  const intent = await claim();
+async function mayPublishExecution(intent) {
+  const result = await pool.query(`
+    SELECT 1 FROM execution_outbox o JOIN executions e ON e.id = o.execution_id
+    WHERE o.id = $1 AND o.lease_token = $2 AND o.lease_expires_at > clock_timestamp()
+      AND o.published_at IS NULL AND o.cancelled_at IS NULL
+      AND e.execution_version = 1 AND COALESCE(e.attempts_started, 0) = 0
+      AND e.queue_job_id = 'execution-' || e.id::text
+      AND e.status IN ('pending','queued')
+      AND NOT EXISTS (SELECT FROM execution_steps s
+        WHERE s.execution_id = e.id AND s.checkpoint_key IS NOT NULL)
+  `, [intent.id, intent.lease_token]);
+  return result.rowCount > 0;
+}
+
+async function dispatchOne(publisher, kind = 'execution.enqueue') {
+  const intent = await claim(kind);
   if (!intent) return false;
 
   try {
-    await publisher.publish(intent);
+    await publisher.publish(intent, () => mayPublishExecution(intent));
   } catch (error) {
     await pool.query(`
       UPDATE execution_outbox
       SET available_at = NOW() + INTERVAL '5 seconds', lease_token = NULL, lease_expires_at = NULL
-      WHERE id = $1 AND lease_token = $2 AND published_at IS NULL
+      WHERE id = $1 AND lease_token = $2 AND published_at IS NULL AND cancelled_at IS NULL
     `, [intent.id, intent.lease_token]);
     throw error;
   }
 
-  // Leave the lease in place if acknowledgment itself fails. A later claim
-  // resubmits the same job ID and can acknowledge the retained Redis job.
-  await acknowledge(intent);
+  // A failed acknowledgment leaves the lease for a later dispatcher to recover.
+  await acknowledge(intent, kind);
   return true;
 }
 
-async function run() {
-  let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    const publisher = createExecutionPublisher();
-    try {
-      for (let i = 0; i < 20; i++) {
-        if (!await dispatchOne(publisher)) break;
-      }
-    } catch {
-      logger.error('Execution outbox dispatch failed');
-    } finally {
-      try {
-        await publisher.close();
-      } catch {
-        logger.error('Execution queue publisher close failed');
-      }
-      busy = false;
+async function dispatchBatch(publisher, kind, signal) {
+  try {
+    for (let i = 0; i < 20 && !signal.aborted; i++) {
+      if (!await dispatchOne(publisher, kind)) break;
     }
-  };
-  setInterval(tick, 1000);
-  await tick();
+  } catch {
+    logger.error({ kind }, 'Outbox dispatch failed');
+  } finally {
+    await publisher.close().catch(() => logger.error({ kind }, 'Outbox publisher close failed'));
+  }
 }
 
-if (require.main === module) run();
+async function run(signal) {
+  let executionCursor = 0;
+  let noticeCursor = 0;
+  let nextReconcile = 0;
+  while (!signal.aborted) {
+    await Promise.all([
+      dispatchBatch(createExecutionPublisher(), 'execution.enqueue', signal),
+      dispatchBatch(createDeadLetterPublisher(), 'dlq.publish', signal)
+    ]);
+    if (Date.now() >= nextReconcile && !signal.aborted) {
+      const session = createQueueSession();
+      try {
+        const batch = await reconcileExecutions(session, executionCursor);
+        executionCursor = batch.cursor;
+        if (!batch.redisUnavailable) noticeCursor = await reconcileNotices(session, noticeCursor);
+        else logger.warn('Queue evidence unavailable during reconciliation');
+      } catch {
+        logger.error('Execution reconciliation pass failed');
+      } finally {
+        nextReconcile = Date.now() + 10000;
+        await session.close().catch(() => logger.error('Reconciliation session close failed'));
+      }
+    }
+    await pause(1000, undefined, { signal }).catch(error => {
+      if (error.name !== 'AbortError') throw error;
+    });
+  }
+}
+
+if (require.main === module) {
+  const controller = new AbortController();
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
+  run(controller.signal).catch(() => {
+    logger.error('Outbox process stopped unexpectedly');
+    process.exitCode = 1;
+  }).finally(() => pool.end());
+}
 
 module.exports = { dispatchOne };

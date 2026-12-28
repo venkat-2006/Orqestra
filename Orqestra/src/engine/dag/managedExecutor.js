@@ -83,10 +83,11 @@ async function acquireDelivery(job) {
     throw new ExecutionError('invalid_execution', 'invalid');
   }
   const deadline = performance.now() + 31000;
+  const queueEvidence = { attemptsMade: job.attemptsMade, attemptsStarted: job.attemptsStarted };
   for (;;) {
     const claim = await store.claimExecution(job.data, job.id);
-    if (claim) return { claim };
-    const row = await store.inspectDelivery(job.data, job.id);
+    if (claim) return { claim: { ...claim, queueEvidence } };
+    const row = await store.inspectDelivery(job.data, job.id, queueEvidence);
     if (!row) throw new ExecutionError('invalid_execution', 'invalid');
     if (row.status === 'success' || row.status === 'failed') {
       return { outcome: { success: row.status === 'success', failureCode: row.failure_code } };

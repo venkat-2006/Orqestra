@@ -1,0 +1,127 @@
+const pool = require('../config/db');
+const transaction = require('../config/transaction');
+const { executionQueueName, matchesExecution } = require('../queue/executionQueue');
+const { deadLetterQueueName, noticeJobId } = require('./deadLetterQueue');
+const { failureDetails, queueFailureCode } = require('./eligibility');
+const { recordFailure } = require('./failure.model');
+const { decide } = require('./reconcilePolicy');
+
+const BATCH_SIZE = 25;
+
+async function readExecutionEvidence(session, row) {
+  if (row.queue_job_id !== 'execution-' + row.id) return { state: 'corrupt' };
+  const queue = await session.queue(executionQueueName);
+  const job = await queue.getJob(row.queue_job_id);
+  if (!job) return { state: 'missing' };
+  if (!matchesExecution(job, { ...row, execution_id: row.id })) return { state: 'corrupt' };
+  const state = await job.getState();
+  return {
+    state,
+    code: state === 'failed' ? queueFailureCode(job.failedReason) : null,
+    attemptsMade: job.attemptsMade,
+    attemptsStarted: job.attemptsStarted,
+    finishedAt: Number.isFinite(job.finishedOn) && job.finishedOn > 0 && job.finishedOn < 8640000000000000
+      ? new Date(job.finishedOn) : null
+  };
+}
+
+async function applyEvidence(candidate, evidence) {
+  return transaction(async client => {
+    await client.query("SET LOCAL lock_timeout = '2s'");
+    const { rows: [row] } = await client.query(`
+      SELECT id, workflow_id, user_id, queue_job_id, status, failure_code, attempts_started,
+             EXISTS (SELECT FROM execution_steps s
+                     WHERE s.execution_id = executions.id AND s.checkpoint_key IS NOT NULL) AS has_checkpoints,
+             xmin::text AS revision, COALESCE(claim_expires_at > clock_timestamp(), false) AS lease_active
+      FROM executions WHERE id = $1 AND execution_version = 1 FOR UPDATE
+    `, [candidate.id]);
+    if (!row || row.revision !== candidate.revision || row.lease_active) return false;
+
+    const { rows: [dispatch] } = await client.query(`
+      SELECT published_at, cancelled_at, lease_expires_at > clock_timestamp() AS dispatch_active,
+             COALESCE(published_at, created_at) < clock_timestamp() - INTERVAL '30 seconds' AS dispatch_old
+      FROM execution_outbox WHERE execution_id = $1 AND kind = 'execution.enqueue'
+      FOR UPDATE
+    `, [row.id]);
+    const decision = decide({ ...row, ...dispatch, dispatch_exists: Boolean(dispatch) }, evidence);
+    const retireDispatch = ['success', 'failed'].includes(row.status) &&
+      ['missing', 'unknown'].includes(evidence?.state) && dispatch && !dispatch.published_at &&
+      !dispatch.cancelled_at && !dispatch.dispatch_active;
+    if (!decision && !retireDispatch) return false;
+
+    if (decision?.finalize) {
+      await client.query(`
+        UPDATE executions SET status = 'failed', finished_at = NOW(), failure_code = $2,
+          duration_ms = EXTRACT(EPOCH FROM (NOW() - started_at)) * 1000,
+          claim_token = NULL, claim_expires_at = NULL
+        WHERE id = $1
+      `, [row.id, decision.code]);
+    }
+    await client.query(`
+      UPDATE execution_outbox SET cancelled_at = NOW(), lease_token = NULL, lease_expires_at = NULL
+      WHERE execution_id = $1 AND kind = 'execution.enqueue' AND published_at IS NULL AND cancelled_at IS NULL
+    `, [row.id]);
+    if (decision) await recordFailure(client, row, decision.code, evidence || {});
+    return true;
+  });
+}
+
+async function reconcileExecutions(session, after = 0) {
+  const { rows } = await pool.query(`
+    SELECT id, workflow_id, user_id, queue_job_id, failure_code, status,
+           xmin::text AS revision, COALESCE(claim_expires_at > clock_timestamp(), false) AS lease_active
+    FROM executions WHERE execution_version = 1 AND id > $1 ORDER BY id LIMIT $2
+  `, [after, BATCH_SIZE]);
+  let redisUnavailable = false;
+  for (const row of rows) {
+    if (row.lease_active) continue;
+    let evidence;
+    if (!redisUnavailable) {
+      try {
+        evidence = await readExecutionEvidence(session, row);
+      } catch {
+        redisUnavailable = true;
+      }
+    }
+    const missing = ['missing', 'unknown'].includes(evidence?.state);
+    if (row.status === 'success' && evidence?.state !== 'failed' && !missing) continue;
+    if (row.status === 'failed' && !failureDetails(row.failure_code) && !missing) continue;
+    if (!['success', 'failed'].includes(row.status) &&
+        !['failed', 'corrupt', 'completed', 'missing', 'unknown'].includes(evidence?.state)) continue;
+    await applyEvidence(row, evidence);
+  }
+  return { cursor: rows.length === BATCH_SIZE ? rows.at(-1).id : 0, redisUnavailable };
+}
+
+async function reconcileNotices(session, after = 0) {
+  const { rows } = await pool.query(`
+    SELECT f.execution_id, o.published_at::text AS published_at
+    FROM execution_failures f
+    JOIN execution_outbox o ON o.execution_id = f.execution_id AND o.kind = 'dlq.publish'
+    WHERE f.execution_id > $1 AND f.received_at IS NULL
+      AND o.published_at < NOW() - INTERVAL '30 seconds'
+    ORDER BY f.execution_id LIMIT $2
+  `, [after, BATCH_SIZE]);
+  if (!rows.length) return 0;
+  const queue = await session.queue(deadLetterQueueName);
+  for (const row of rows) {
+    if (await queue.getJob(noticeJobId(row.execution_id))) continue;
+    // Lock receipt before reopening the notice. Completion from the consumer is authoritative.
+    await transaction(async client => {
+      await client.query("SET LOCAL lock_timeout = '2s'");
+      const receipt = await client.query(
+        'SELECT 1 FROM execution_failures WHERE execution_id = $1 AND received_at IS NULL FOR UPDATE',
+        [row.execution_id]
+      );
+      if (!receipt.rowCount) return;
+      await client.query(`
+        UPDATE execution_outbox
+        SET published_at = NULL, available_at = NOW()
+        WHERE execution_id = $1 AND kind = 'dlq.publish' AND published_at = $2
+      `, [row.execution_id, row.published_at]);
+    });
+  }
+  return rows.length === BATCH_SIZE ? rows.at(-1).execution_id : 0;
+}
+
+module.exports = { reconcileExecutions, reconcileNotices };

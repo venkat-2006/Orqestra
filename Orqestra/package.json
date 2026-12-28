@@ -4,10 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/config.test.js test/http-action.test.js test/secret-scan.test.js test/failure-policy.test.js",
+    "test": "node --test test/config.test.js test/http-action.test.js test/secret-scan.test.js test/failure-policy.test.js test/reconcile-policy.test.js",
     "test:integration": "node scripts/test-integration.js",
     "secrets:scan": "node scripts/scan-secrets.js",
     "dispatch": "node src/queue/outboxDispatcher.js",
+    "dlq:consume": "node src/deadletter/dlqWorker.js",
     "migrate": "node scripts/migrate.js apply",
     "migrate:status": "node scripts/migrate.js status"
   },

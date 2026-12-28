@@ -18,14 +18,18 @@ test('managed infrastructure retries and stalls on disposable BullMQ and Postgre
     const { acceptManual } = require('../src/modules/execution/executionDispatch');
     const checkpoints = require('../src/modules/execution/checkpoint.model');
     const { processManagedDelivery } = require('../src/workers/managedDelivery');
-    const name = 'retry-' + process.env.ORQESTRA_TEST_ID;
+    const { executionQueueName: name } = require('../src/queue/executionQueue');
+    const { createQueueSession } = require('../src/queue/queueSession');
+    const { reconcileExecutions } = require('../src/deadletter/reconciler');
+    const prefix = 'retry-' + process.env.ORQESTRA_TEST_ID;
     const connection = { host: '127.0.0.1', port: Number(process.env.ORQESTRA_TEST_REDIS_PORT),
       password: process.env.ORQESTRA_TEST_REDIS_PASSWORD };
-    const options = { connection, maxStartedAttempts: MAX_JOB_ATTEMPTS,
+    const session = createQueueSession(connection, prefix);
+    const options = { connection, prefix, maxStartedAttempts: MAX_JOB_ATTEMPTS,
       maxStalledCount: MAX_STALLED_RECOVERIES, lockDuration: 800, stalledInterval: 650 };
-    const queue = new Queue(name, { connection, defaultJobOptions: { attempts: MAX_JOB_ATTEMPTS,
+    const queue = new Queue(name, { connection, prefix, defaultJobOptions: { attempts: MAX_JOB_ATTEMPTS,
       backoff: JOB_BACKOFF, removeOnComplete: false, removeOnFail: false } });
-    const events = new QueueEvents(name, { connection });
+    const events = new QueueEvents(name, { connection, prefix });
     queue.on('error', () => {});
     events.on('error', () => {});
     let worker;
@@ -139,6 +143,10 @@ test('managed infrastructure retries and stalls on disposable BullMQ and Postgre
       assert.equal(terminal.status, 'failed');
       assert.equal(terminal.failure_code, 'infrastructure_retry_exhausted');
       assert.equal(terminal.attempts_started, 5);
+      const evidence = (await pool.query(
+        'SELECT queue_attempts_made, queue_attempts_started FROM execution_failures WHERE execution_id=$1',
+        [exhausted.data.executionId])).rows[0];
+      assert.deepEqual(evidence, { queue_attempts_made: 4, queue_attempts_started: 5 });
       assert.deepEqual(invocations, ['first', 'output']);
 
       await pool.query("DROP TRIGGER test_block_finalization ON executions;" +
@@ -151,10 +159,11 @@ test('managed infrastructure retries and stalls on disposable BullMQ and Postgre
       assert.equal((await readState(unavailable)).attempts_started, 5);
       await pool.query('DROP TRIGGER test_block_finalization ON executions');
       await expire(unavailable);
-      // Even a fresh delivery counter after Redis evidence loss cannot admit a sixth processor.
-      await assert.rejects(processManagedDelivery({ ...unavailable, attemptsMade: 0, attemptsStarted: 1 }),
-        /processor_budget_exhausted/);
+      // PostgreSQL refuses the sixth claim independently of any Redis delivery counter.
+      assert.equal(await checkpoints.claimExecution(unavailable.data, unavailable.id), undefined);
+      await reconcileExecutions(session);
       assert.equal((await readState(unavailable)).attempts_started, 5);
+      assert.equal((await readState(unavailable)).failure_code, 'infrastructure_retry_exhausted');
       await stopWorker();
 
       const stalled = await fixture([{ id: 'saved', type: 'log' }, { id: 'crash', type: 'log', depends_on: ['saved'] }]);
@@ -191,9 +200,13 @@ test('managed infrastructure retries and stalls on disposable BullMQ and Postgre
       await assert.rejects(twiceJob.waitUntilFinished(events, 9000), /stalled more than allowable limit/);
       assert.equal((await readState(twice)).attempts_started, 2);
       assert.equal((await readState(twice)).status, 'running');
+      await expire(twice);
+      await reconcileExecutions(session);
+      assert.equal((await readState(twice)).failure_code, 'terminal_stall');
+      assert.equal((await readState(twice)).attempts_started, 2);
     } finally {
       await stopWorker();
-      await Promise.all([events.close(), queue.close(), appPool.end()]);
+      await Promise.all([events.close(), queue.close(), session.close(), appPool.end()]);
     }
   })
 );
