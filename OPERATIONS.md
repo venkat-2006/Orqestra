@@ -1,6 +1,21 @@
 # Orqestra operations and Phase 7.3.7B runbook
 
-This document prepares the cutover. Applying migrations to the recovered database, stopping its services, and enabling the new release require separate Phase 7.3.7B approval.
+This runbook records the completed Phase 7.3 cutover and describes how to operate the recovered Windows environment. Future schema changes and restarts of running services require separate approval.
+
+## Phase 7.3.7B deployment result
+
+- Release `a4a925e` was deployed after the legacy worker drained and all legacy application processes stopped. The API, worker, outbox dispatcher and reconciler, DLQ consumer, and scheduler are running. The original API port `3001` is open for local manual execution. The worker and scheduler health ports are `4001` and `4002`. The scheduler process has `SCHEDULER_ENABLED=false`.
+- Both private backup hashes matched at cutover. The PostgreSQL archive restored in a disposable cluster with matching original-column digests before and after the five trial migrations. The Redis RDB restored into an isolated socket-only instance with the same retained job identities and scores. Private artifacts contain archive locations, original role and ACL evidence, and exact data digests.
+- Migrations `0001`–`0005` applied to the recovered database. All five ledger checksums, six reliability indexes, and the required constraints were verified. Reapplying reported no pending migrations. Original record counts and digests remained unchanged, including 184 historical queued rows. No originals were backfilled into managed execution. All 1,075 retained Redis jobs matched their prior identities, scores and job digests.
+- The controlled live smoke test verified authentication, cross-user rejection, invalid-DAG rejection, a persisted workflow snapshot and outbox intent, deterministic publication, three durable checkpoints, and a successful terminal outcome. Two parallel log steps finished before their dependent log step. After reconciliation there was one execution and one acknowledged outbox intent. The two fixture identities and the log-only workflow, execution and three steps were kept as evidence. No live infrastructure failure was injected. DLQ failure and receipt handling passed in isolation.
+- Both workers now recheck shutdown after BullMQ returns from an in-flight stalled-job check. This prevents the checker from arming a timer after worker close. The 12-second application shutdown assertion remains in place. Ten targeted shutdown runs, three consecutive full integration runs of 18 tests each, and 13 unit tests passed. The Windows disposable PostgreSQL checkpoint took as long as 22.5 seconds in the full runs. Fixture cleanup requires confirmed exit and PID-file removal within a 30-second bound. The first two passing runs completed under the previous 15-second bound.
+- The three existing cron definitions run once per minute each and currently use log actions. Their combined configured cadence is 4,320 executions per day. The managed scheduler takes one overdue occurrence per due workflow and advances to the next future slot. Polling remains paused pending separate approval.
+
+## Phase 7.3.8 historical execution inventory
+
+The read-only review matched the 184 queued records to the pre-cutover historical set by identity and digest. They all reference one workflow. All 184 lack step records, managed snapshots and claims, outbox intents, and failure records. None matches a job in the retained Redis execution evidence. The workflow's current definition contains only log actions. Its current definition cannot establish the inputs or action outcomes of historical runs, and the missing records cannot prove that nothing ran.
+
+Keep the original rows and archived evidence available for review. An operator can preserve the records indefinitely, separately approve a documented terminal disposition with an audit trail, or authorize a fresh managed execution using reviewed inputs and a verified workflow revision. Treat any external effect with an unknown outcome as requiring operator or upstream evidence before ordering another action. A newly authorized run should receive a new execution identity and keep a reference to the historical investigation. Never synthesize missing snapshots or enqueue legacy IDs as part of reconciliation. The private inventory records the exact IDs. No historical disposition or replay was performed.
 
 ## Windows recovery environment
 
@@ -13,7 +28,7 @@ This document prepares the cutover. Applying migrations to the recovered databas
 | Original applications | API, worker, and scheduler ran as separate Node.js processes from the package directory. Verify current PIDs, entry points, and nonterminal records before cutover. |
 | Configuration names | API requires `PORT`, `DATABASE_URL`, and `JWT_SECRET`. Worker, scheduler, dispatcher and DLQ consumer require `DATABASE_URL`. Migrations take a separately supplied `MIGRATION_DATABASE_URL`. Optional application settings are in `.env.example`. |
 
-The original Redis is local and accessible to processes on the laptop. Preserve loopback binding and review access before exposing any endpoint. The old API and worker are still running their original code. A copy of their startup command does not identify the source version they already loaded.
+The original Redis is local and accessible to processes on the laptop. Preserve loopback binding and review access before exposing any endpoint. A hidden WSL keepalive keeps the existing Redis service reachable between Windows commands. It does not configure automatic startup after a reboot. The legacy application processes have exited.
 
 ## Backup, restore and rehearsal
 
