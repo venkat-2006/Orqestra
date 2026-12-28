@@ -58,7 +58,7 @@ test('HTTP action checks destination and transport against an isolated fixture',
 
   await t.test('unapproved origins, unsupported URLs, IPs, and userinfo do not dial', async () => {
     for (const url of ['http://other.example', 'https://approved.example', 'http://approved.example:81',
-      'file:///fixture', 'http://127.0.0.1', 'http://[::1]', 'http://user:fixture@approved.example']) {
+      'file:///fixture', 'http://127.0.0.1', 'http://[::1]', 'http://user@approved.example']) {
       await assert.rejects(run({ url }), /destination is not allowed/);
     }
     assert.equal(dialed, 0);

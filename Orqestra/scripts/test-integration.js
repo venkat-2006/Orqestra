@@ -7,6 +7,7 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { Pool } = require('pg');
 const Redis = require('ioredis');
+const { testRole } = require('../integration/environment');
 
 const windows = process.platform === 'win32';
 const pgBin = process.env.TEST_PG_BIN;
@@ -76,7 +77,13 @@ async function main() {
   const password = randomBytes(24).toString('hex');
   const redisPassword = randomBytes(24).toString('hex');
   const database = 'orqestra_test_' + id;
-  const adminUrl = 'postgresql://orqestra_test:' + password + '@127.0.0.1:' + pgPort + '/postgres';
+  const username = testRole(id);
+  const adminUrl = new URL('postgresql://127.0.0.1/postgres');
+  adminUrl.port = String(pgPort);
+  adminUrl.username = username;
+  adminUrl.password = password;
+  const testUrl = new URL(adminUrl);
+  testUrl.pathname = '/' + database;
   let postgres;
   let redis;
   let tests;
@@ -93,7 +100,7 @@ async function main() {
   try {
     const pwFile = path.join(dir, 'password');
     fs.writeFileSync(pwFile, password + '\n', { mode: 0o600 });
-    runTool('initdb', ['-D', cluster, '-U', 'orqestra_test', '--auth=scram-sha-256',
+    runTool('initdb', ['-D', cluster, '-U', username, '--auth=scram-sha-256',
       '--no-locale', '--encoding=UTF8', '--pwfile=' + pwFile]);
     fs.unlinkSync(pwFile);
 
@@ -101,7 +108,7 @@ async function main() {
       env: isolatedEnv, cwd: dir, windowsHide: true, stdio: 'ignore'
     });
     postgres.on('error', () => {});
-    const admin = postgresPool(adminUrl);
+    const admin = postgresPool(adminUrl.href);
     try {
       await waitUntilReady(postgres, () => admin.query('SELECT 1'), 'PostgreSQL');
       // This identifier is composed solely of a fixed prefix and random hex.
@@ -135,7 +142,8 @@ async function main() {
       cwd: dir, windowsHide: true, stdio: 'inherit',
       env: {
         ...isolatedEnv,
-        DATABASE_URL: adminUrl.replace(/\/postgres$/, '/' + database),
+        DATABASE_URL: testUrl.href,
+        ORQESTRA_TEST_DATABASE_URL: testUrl.href,
         MIGRATION_DATABASE_URL: '',
         JWT_SECRET: randomBytes(32).toString('hex'),
         LOG_LEVEL: 'silent',

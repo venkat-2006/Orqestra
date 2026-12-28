@@ -1,0 +1,28 @@
+# Secret scanning
+
+Keep actual environment files, credentials, private keys, logs, database dumps, and recovery transcripts outside Git. Only the blank or nonfunctional values in the example environment file are intended to be shared. Test credentials must be disposable and generated at runtime.
+
+From the repository root, use these commands:
+
+```text
+node Orqestra/scripts/scan-secrets.js working
+node Orqestra/scripts/scan-secrets.js staged
+node Orqestra/scripts/scan-secrets.js history
+git config --local core.hooksPath .githooks
+```
+
+The hook runs the staged scan and fails closed. Findings show the path, line, and detector, with commit IDs for history. Review findings locally. Share only redacted metadata. The working scan excludes ignored files, and the history scan covers commits reachable from local refs. These lightweight rules supplement GitGuardian and cannot establish that a repository is free of secrets.
+
+On a POSIX or WSL checkout, run `chmod +x .githooks/pre-commit` if Git reports that the hook is not executable. Verify installation with `git hook run pre-commit`.
+
+[Gitleaks](https://github.com/gitleaks/gitleaks) is an optional additional detector with a wider rule set. With a user-approved current Gitleaks installation on PATH, run `node Orqestra/scripts/scan-secrets.js gitleaks` from the root to scan the staged diff. That wrapper suppresses raw output and returns only status. Gitleaks can run natively on Windows or in WSL with access to the repository. GitGuardian remains enabled.
+
+If a check reports a potential leak, record the detector, affected path, commit, and line. Confirm the exact occurrence before changing credentials or history. Treat a real credential as compromised and rotate or revoke it with the owner's approval. A subsequent commit does not erase a prior occurrence. A suspected fixture or false positive still needs confirmation against the originating finding.
+
+Integration PostgreSQL roles and passwords are generated per test run and passed to the disposable cluster at runtime. The local scanner distinguishes literal URL passwords and embedded connection-string passwords from comparisons against a username or checks that a supplied password is present.
+
+## Confirmed GitGuardian false positive
+
+Incident #44419974 flagged the JavaScript boolean expression `!url.port` in `Orqestra/integration/environment.js:8` at commit `43a6e36` as a Generic Password. The dashboard confirmed that the match was the port-presence check. The earlier hypothesis about the neighboring PostgreSQL role name was incorrect. The expression disclosed no credential, and no rotation or history rewrite was required. The repository owner addressed the incident in GitGuardian. GitGuardian remains enabled.
+
+The isolated test runner still generates a fresh PostgreSQL role and password for each run. The scanner regression test covers the original boolean condition as well as real credential-shaped URL literals.

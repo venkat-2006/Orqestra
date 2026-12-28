@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
 const { test } = require('node:test');
 const Fastify = require('fastify');
 const { testDatabase } = require('./environment');
@@ -24,7 +25,7 @@ test('Phase 7.3.1 isolated PostgreSQL and Fastify checks', async t => {
   await app.register(require('../src/modules/workflow/workflow.routes'), { prefix: '/workflows' });
   await app.register(require('../src/modules/execution/execution.routes'), { prefix: '/executions' });
 
-  const credentials = { email: 'phase731@example.test', password: 'isolated-test-password' };
+  const credentials = { email: 'phase731@example.test', password: randomBytes(24).toString('hex') };
   const auth = (url, payload = credentials) => app.inject({ method: 'POST', url, payload });
   let owner;
   let headers;
