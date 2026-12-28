@@ -1,8 +1,9 @@
 const Redis = require('ioredis');
 const { Queue } = require('bullmq');
 const logger = require('../observability/logger');
+const config = require('./redisConfig');
 
-function createQueueSession(redisOptions = { host: '127.0.0.1', port: 6380 }, prefix = 'bull') {
+function createQueueSession(redisOptions = config.redisOptions(), prefix = config.redisPrefix()) {
   const connection = new Redis({
     ...redisOptions, lazyConnect: true, connectTimeout: 2000, commandTimeout: 3000,
     maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: () => null

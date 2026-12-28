@@ -10,6 +10,12 @@ const { isManagedDelivery, processManagedDelivery } = require('./managedDelivery
 const { MAX_JOB_ATTEMPTS, MAX_STALLED_RECOVERIES } = require('../reliability/failurePolicy');
 const connection = require('../queue/redis');
 const { executionQueueName } = require('../queue/executionQueue');
+const { redisPrefix } = require('../queue/redisConfig');
+const prefix = redisPrefix();
+const stalledInterval = Number(process.env.WORKER_STALLED_INTERVAL_MS ?? 30000);
+if (!Number.isInteger(stalledInterval) || stalledInterval < 1000 || stalledInterval > 60000) {
+  throw new Error('WORKER_STALLED_INTERVAL_MS must be between 1000 and 60000');
+}
 
 async function processExecution(job) {
   if (isManagedDelivery(job)) return processManagedDelivery(job);
@@ -44,6 +50,8 @@ async function processExecution(job) {
 
 const worker = new Worker(executionQueueName, processExecution, {
   connection,
+  prefix,
+  stalledInterval,
   concurrency: 5,
   maxStalledCount: MAX_STALLED_RECOVERIES,
   maxStartedAttempts: MAX_JOB_ATTEMPTS
@@ -52,4 +60,14 @@ const worker = new Worker(executionQueueName, processExecution, {
 worker.on('error', () => logger.error('Execution worker error'));
 logger.info('Execution worker started');
 
-require('./workerHealth');
+const health = require('./workerHealth');
+if (require.main === module) {
+  require('../config/shutdown').onShutdown(async () => {
+    try {
+      await worker.close();
+    } finally {
+      connection.disconnect();
+      await Promise.all([health.close(), require('../config/db').end()]);
+    }
+  });
+}

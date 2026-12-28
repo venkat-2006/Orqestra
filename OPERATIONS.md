@@ -1,0 +1,96 @@
+# Orqestra operations and Phase 7.3.7B runbook
+
+This document prepares the cutover. Applying migrations to the recovered database, stopping its services, and enabling the new release require separate Phase 7.3.7B approval.
+
+## Windows recovery environment
+
+| Component | Rehearsal baseline |
+|---|---|
+| Windows application runtime | Node.js 24.2.0 and npm 11.3.0 |
+| Native PostgreSQL | Windows service `postgresql-x64-16`. Server, `pg_dump`, and `pg_restore` version 16.11. The recovered schema is `public`. The rehearsal source had no migration ledger. |
+| Schema | `users`, `workflows`, `executions`, and `execution_steps`. Each has its primary-key index. Users have a unique email index. Foreign keys connect workflow owner, execution owner and workflow, and execution step to execution. All observed foreign keys use cascading deletes. |
+| Redis | Ubuntu WSL, version 7.0.15, Windows loopback port 6380. Protected mode, loopback bind, AOF enabled with `everysec`, RDB snapshots configured, `noeviction`, and healthy AOF and RDB status at inspection. |
+| Original applications | API, worker, and scheduler ran as separate Node.js processes from the package directory. Verify current PIDs, entry points, and nonterminal records before cutover. |
+| Configuration names | API requires `PORT`, `DATABASE_URL`, and `JWT_SECRET`. Worker, scheduler, dispatcher and DLQ consumer require `DATABASE_URL`. Migrations take a separately supplied `MIGRATION_DATABASE_URL`. Optional application settings are in `.env.example`. |
+
+The original Redis is local and accessible to processes on the laptop. Preserve loopback binding and review access before exposing any endpoint. The old API and worker are still running their original code. A copy of their startup command does not identify the source version they already loaded.
+
+## Backup, restore and rehearsal
+
+The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.
+
+From the package directory, with the original application configuration available only in the process environment or local `.env`:
+
+```powershell
+$env:TEST_PG_BIN = 'C:/Program Files/PostgreSQL/16/bin'
+node scripts/backup-local.js $protectedDirectory
+```
+
+The script uses a read-only repeatable-read transaction and passes its exported snapshot to `pg_dump`. It checks free space, bounds the local rehearsal to 128 MiB source databases, bounds dump and lock wait time, verifies that the archive catalog can be read, and writes a private SHA-256 manifest. It supplies PostgreSQL credentials only to the child through its environment. Record archive locations, hashes, exact counts, and timing in the private recovery record.
+
+Near-term rehearsal command, with the private archive path supplied locally:
+
+```powershell
+$env:TEST_PG_BIN = 'C:/Program Files/PostgreSQL/16/bin'
+$env:TEST_REDIS_WSL_DISTRO = 'Ubuntu'
+$env:ORQESTRA_REHEARSAL_ARCHIVE = $privateArchive
+npm.cmd test
+npm.cmd run test:integration
+```
+
+The harness verifies the checksum, restores into a temporary PostgreSQL cluster with a generated role using `pg_restore --single-transaction --exit-on-error --no-owner --no-privileges`, then verifies counts and SHA-256 digests of the original schema projections. The digest check includes IDs, workflow configuration, execution statuses, timestamps and step outputs without printing values. Migrations 0001–0005 preserve every original row and leave all prior executions unmanaged. The rehearsal validates the checksum ledger, verifies that repeat apply has no pending migrations, and injects a failing migration to confirm both DDL and ledger rollback. Ownership/ACL recreation and cluster-wide roles are outside this disposable restore. After verification the harness disables the restored cron rows **in the copy**. The isolated scheduler runs only new harmless smoke definitions. The backup and manifest remain private.
+
+## Starting and stopping on Windows
+
+Run these only during an approved deployment or an authorized local restart. Start each production process in its own foreground PowerShell console from the `Orqestra/` package directory inside the Git root. Native PostgreSQL and systemd Redis do not require Docker.
+
+```powershell
+Get-Service -Name postgresql-x64-16
+& 'C:/Program Files/PostgreSQL/16/bin/pg_isready.exe' -h 127.0.0.1 -p 5432
+wsl.exe -d Ubuntu --exec systemctl is-active redis-server
+wsl.exe -d Ubuntu --exec redis-cli -p 6380 PING
+```
+
+After an authorized Windows restart, start PostgreSQL with `Start-Service -Name postgresql-x64-16` if it is stopped. If Redis is inactive, run `wsl.exe -d Ubuntu -u root --exec systemctl start redis-server`. Keep a separate foreground `wsl.exe -d Ubuntu --exec sleep infinity` terminal open if no other WSL workload keeps the distribution up. Confirm `PONG` again from Windows through the application path. Do not start a second Redis with different persistence settings. [WSL systemd behaviour](https://learn.microsoft.com/windows/wsl/systemd)
+
+With `MIGRATION_DATABASE_URL` supplied explicitly, `npm.cmd run migrate:status` is read-only. All application processes must share the same Redis host, port and prefix. Defaults match the existing endpoint and prefix. Never point a rehearsal at the original Redis or PostgreSQL.
+
+Start the API in a maintenance-only window, then worker, DLQ consumer, dispatcher, and scheduler with polling paused. Use these commands in separate consoles:
+
+```powershell
+node src/server.js
+node src/workers/executionWorker.js
+npm.cmd run dlq:consume
+npm.cmd run dispatch
+$env:SCHEDULER_ENABLED = 'false'
+node src/scheduler/schedulerService.js
+```
+
+Check API `/health` on `PORT`, worker `/worker-health` on `WORKER_HEALTH_PORT` (default 4001), and scheduler `/scheduler-health` on `SCHEDULER_HEALTH_PORT` (default 4002). These endpoints report liveness. Check PostgreSQL and Redis independently and complete a harmless authenticated workflow to establish readiness. Dispatcher and consumer have no HTTP health route. Check process liveness, outbox publication, and durable receipt evidence in PostgreSQL. Verify DLQ failure-path behaviour in the disposable rehearsal. During live smoke testing, inspect genuine notices if any appear. Injected failures on the live system require a separately agreed fixture.
+
+Use Ctrl+C in each foreground console for graceful stop. Stop scheduling and intake first, drain active workers, then stop worker, dispatcher and DLQ consumer while PostgreSQL and Redis are still reachable. Allow at least 60 seconds as an initial drain budget and extend it while progress is healthy. The existing hidden legacy processes predate the new shutdown handlers. For them, verify the exact PID and entry point and prove there is no active work before using a process stop during the authorized cutover. If work is active or its external outcome is uncertain, stop the cutover and review that run.
+
+## Phase 7.3.7B execution gates
+
+1. **Preflight and window.** Confirm the approved Git SHA and clean tree, unit/integration/scanner results, source database and Redis identity, private disk capacity, schemas, and remote/queue settings. Schedule a 15-minute maintenance window plus any drain time. The rehearsal completed in under a minute on this snapshot. The live recovery objective has not been measured.
+2. **Pause intake and cron.** Prevent new manual requests and stop the original scheduler. Do not let timer restarts immediately enqueue overdue cron workflows. Record the last planned cron occurrence per workflow without outputting workflow inputs.
+3. **Drain old worker.** Wait for zero active, waiting and delayed workflow jobs. Inventory all nonterminal PostgreSQL records and reconcile the count of historical unmanaged rows separately. Stop the old API, scheduler and worker only after identifying their exact processes. Abort if a live or uncertain run cannot be accounted for.
+4. **Preserve evidence.** Keep Redis running on its original persistent volume. Record queue names, state counts, AOF/RDB health, recovery cutoff and database sequence high-water marks. Preserve existing Redis state and failed/completed jobs. If a separate Redis snapshot is required, agree on a consistent Redis-native snapshot before cutover. Never flush Redis or copy an active AOF tree as a backup procedure.
+5. **Fresh backup gate.** From the quiesced environment, create a new protected snapshot. Verify its catalog and SHA-256 and restore it into a disposable database. Confirm exact inventory and before/after projected rows. The Phase 7.3.7A archive is a rehearsal artifact, not the live restore point.
+6. **Migrate.** Confirm the authorized `MIGRATION_DATABASE_URL` matches the inventoried database. Run `npm.cmd run migrate:status`, then `npm.cmd run migrate` once approved. Validate ledger order and checksums, schema indexes and constraints, counts, and unchanged original unmanaged rows. A failed pending batch rolls back as a transaction. Recheck state after any ambiguous connection failure.
+7. **Start the matched release.** Use the startup order above with scheduling paused. Do not mix the old worker with new producers on the same execution queue. Once liveness and dependencies are verified, run a newly created log-only manual smoke workflow in a controlled intake window. Confirm terminal success, step outputs, one snapshot and outbox intent, and matching retained queue evidence.
+8. **Release gates.** Confirm dispatcher and consumer are running, no abnormal backlog or retry churn, and historical unmanaged records retain the pre-cutover counts and states. Review which existing schedules should resume and their overdue behaviour before starting the scheduler with `SCHEDULER_ENABLED=true`. Reopen ordinary intake only after the operator signs off. Keep the original archive until the retention decision.
+
+**Stop conditions:** Backup or restore verification fails, unexplained queue/SQL mismatches, an active ambiguous run, migration checksum/schema drift, service readiness failure, smoke execution duplication, or a change to historical unmanaged rows.
+
+**Recovery:** With intake and polling paused, diagnose first. If a migration failed, confirm rollback and the ledger before retrying. The additive schema preserves original tables and row contents, but the old API can expose new columns via broad reads and the old worker cannot honour new managed claim/checkpoint semantics. Do not roll back by checking out an old commit while managed runs or queue jobs exist. If no post-cutover writes occurred, an operator may decide to return to old code after verifying schema and queue compatibility or restore into a separate recovery target. If new data or external effects exist, freeze intake, preserve fresh PostgreSQL and Redis evidence, inventory the delta from the backup, and prefer a forward fix or a reviewed merge into a separate recovery target. Never restore over the original or discard later writes without a separate recovery decision.
+
+## Audit and test coverage
+
+- Authentication rejects untrusted IDs and wrong owners. Workflow and execution reads are owner scoped. Active-workflow deletion takes a lock and checks unfinished rows. Rate limiting is a later phase.
+- Manual and cron dispatch share the database transaction and outbox. Cron compares the exact locked occurrence; duplicate HTTP requests can still intentionally create distinct manual executions until request idempotency is added.
+- Admission, renewal, checkpoints and terminal writes are fenced. Success is preserved under contradictory Redis evidence. External replay requires the original persisted key, the same contract revision, and a valid replay window. A local lease cannot stop an already in-flight external request.
+- The service rehearsal uses actual API, worker, scheduler, dispatcher and consumer processes. It verifies auth and cross-user rejection, manual and concurrent scheduler dispatch, parallel roots plus dependent output, status reads, transport interruptions, real worker termination and checkpoint resume, durable notice receipt, service restart, and preservation of unmanaged rows. It uses harmless local fixture workflows. The HTTP safety tests use synthetic DNS and a loopback fixture without external calls.
+- The reliability suite separately verifies duplicate dispatch and terminal delivery, stale fences, step and processor budgets, terminal stalls, uncertainty, missed events, concurrent dispatch/reconciliation, missing notices, duplicate receipts, and migration rollback. The stress case uses 34 managed records, holds a row lock, changes queue evidence mid-observation, and changes PostgreSQL ownership mid-pass.
+- The audit found hard-coded Redis addressing blocked the production entry points from using an isolated broker, most entry points did not explicitly drain clients on shutdown, and a contended row could stall pagination. The fixes add Redis connection/prefix configuration, graceful process and connection shutdown, a scheduler pause setting, repeated observation of actionable queue state, and forward progress past expected PostgreSQL contention.
+- BullMQ and PostgreSQL remain separate systems. Rechecking Redis evidence and fencing PostgreSQL writes narrows races but cannot create a cross-system atomic snapshot. Reconciliation uses batches of 25 and runs approximately every ten seconds after the prior pass; no production throughput has been measured. A stopped or disconnected dispatcher delays review. Missing queue evidence remains a review case. Keep clocks and the scheduler's timezone consistent across deployments. Historical execution disposition remains Phase 7.3.8.

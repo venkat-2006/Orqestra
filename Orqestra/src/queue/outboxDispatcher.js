@@ -114,6 +114,7 @@ async function run(signal) {
       try {
         const batch = await reconcileExecutions(session, executionCursor);
         executionCursor = batch.cursor;
+        if (batch.deferredLocks) logger.warn({ count: batch.deferredLocks }, 'Reconciliation deferred locked executions');
         if (!batch.redisUnavailable) noticeCursor = await reconcileNotices(session, noticeCursor);
         else logger.warn('Queue evidence unavailable during reconciliation');
       } catch {
@@ -130,12 +131,19 @@ async function run(signal) {
 }
 
 if (require.main === module) {
+  // Validate shared Redis configuration before entering the service loop.
+  const { redisOptions, redisPrefix } = require('./redisConfig');
+  redisOptions();
+  redisPrefix();
   const controller = new AbortController();
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
-  run(controller.signal).catch(() => {
+  const lifetime = run(controller.signal).catch(() => {
     logger.error('Outbox process stopped unexpectedly');
     process.exitCode = 1;
   }).finally(() => pool.end());
+  require('../config/shutdown').onShutdown(async () => {
+    controller.abort();
+    await lifetime;
+  });
 }
 
 module.exports = { dispatchOne };

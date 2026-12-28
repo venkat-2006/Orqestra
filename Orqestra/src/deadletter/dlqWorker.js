@@ -23,20 +23,17 @@ async function consumeNotice(job) {
 
 if (require.main === module) {
   const connection = require('../queue/redis');
-  const worker = new Worker(deadLetterQueueName, consumeNotice, { connection, maxStalledCount: 1, maxStartedAttempts: 5 });
+  const prefix = require('../queue/redisConfig').redisPrefix();
+  const worker = new Worker(deadLetterQueueName, consumeNotice, { connection, prefix, maxStalledCount: 1, maxStartedAttempts: 5 });
   worker.on('error', () => logger.error('DLQ worker error'));
-  let stopping;
-  const shutdown = async () => {
+  require('../config/shutdown').onShutdown(async () => {
     try {
       await worker.close();
     } finally {
       connection.disconnect();
       await require('../config/db').end();
     }
-  };
-  for (const signal of ['SIGINT', 'SIGTERM']) {
-    process.once(signal, () => { stopping ??= shutdown().catch(() => { process.exitCode = 1; }); });
-  }
+  });
   logger.info('DLQ worker started');
 }
 

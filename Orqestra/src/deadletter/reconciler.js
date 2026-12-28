@@ -7,6 +7,8 @@ const { recordFailure } = require('./failure.model');
 const { decide } = require('./reconcilePolicy');
 
 const BATCH_SIZE = 25;
+const actionableStates = ['failed', 'corrupt', 'completed', 'missing', 'unknown'];
+const contentionCodes = new Set(['55P03', '40001', '40P01']);
 
 async function readExecutionEvidence(session, row) {
   if (row.queue_job_id !== 'execution-' + row.id) return { state: 'corrupt' };
@@ -73,24 +75,38 @@ async function reconcileExecutions(session, after = 0) {
     FROM executions WHERE execution_version = 1 AND id > $1 ORDER BY id LIMIT $2
   `, [after, BATCH_SIZE]);
   let redisUnavailable = false;
+  let deferredLocks = 0;
   for (const row of rows) {
     if (row.lease_active) continue;
     let evidence;
     if (!redisUnavailable) {
       try {
         evidence = await readExecutionEvidence(session, row);
+        if (actionableStates.includes(evidence.state) && row.status !== 'failed') {
+          const confirmed = await readExecutionEvidence(session, row);
+          if (confirmed.state !== evidence.state || confirmed.code !== evidence.code ||
+              confirmed.attemptsStarted !== evidence.attemptsStarted ||
+              confirmed.attemptsMade !== evidence.attemptsMade) continue;
+          evidence = confirmed;
+        }
       } catch {
         redisUnavailable = true;
+        evidence = undefined;
       }
     }
     const missing = ['missing', 'unknown'].includes(evidence?.state);
     if (row.status === 'success' && evidence?.state !== 'failed' && !missing) continue;
     if (row.status === 'failed' && !failureDetails(row.failure_code) && !missing) continue;
     if (!['success', 'failed'].includes(row.status) &&
-        !['failed', 'corrupt', 'completed', 'missing', 'unknown'].includes(evidence?.state)) continue;
-    await applyEvidence(row, evidence);
+        !actionableStates.includes(evidence?.state)) continue;
+    try {
+      await applyEvidence(row, evidence);
+    } catch (error) {
+      if (!contentionCodes.has(error.code)) throw error;
+      deferredLocks++;
+    }
   }
-  return { cursor: rows.length === BATCH_SIZE ? rows.at(-1).id : 0, redisUnavailable };
+  return { cursor: rows.length === BATCH_SIZE ? rows.at(-1).id : 0, redisUnavailable, deferredLocks };
 }
 
 async function reconcileNotices(session, after = 0) {
@@ -107,19 +123,23 @@ async function reconcileNotices(session, after = 0) {
   for (const row of rows) {
     if (await queue.getJob(noticeJobId(row.execution_id))) continue;
     // Lock receipt before reopening the notice. Completion from the consumer is authoritative.
-    await transaction(async client => {
-      await client.query("SET LOCAL lock_timeout = '2s'");
-      const receipt = await client.query(
-        'SELECT 1 FROM execution_failures WHERE execution_id = $1 AND received_at IS NULL FOR UPDATE',
-        [row.execution_id]
-      );
-      if (!receipt.rowCount) return;
-      await client.query(`
-        UPDATE execution_outbox
-        SET published_at = NULL, available_at = NOW()
-        WHERE execution_id = $1 AND kind = 'dlq.publish' AND published_at = $2
-      `, [row.execution_id, row.published_at]);
-    });
+    try {
+      await transaction(async client => {
+        await client.query("SET LOCAL lock_timeout = '2s'");
+        const receipt = await client.query(
+          'SELECT 1 FROM execution_failures WHERE execution_id = $1 AND received_at IS NULL FOR UPDATE',
+          [row.execution_id]
+        );
+        if (!receipt.rowCount) return;
+        await client.query(`
+          UPDATE execution_outbox
+          SET published_at = NULL, available_at = NOW()
+          WHERE execution_id = $1 AND kind = 'dlq.publish' AND published_at = $2
+        `, [row.execution_id, row.published_at]);
+      });
+    } catch (error) {
+      if (!contentionCodes.has(error.code)) throw error;
+    }
   }
   return rows.length === BATCH_SIZE ? rows.at(-1).execution_id : 0;
 }

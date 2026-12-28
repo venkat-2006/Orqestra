@@ -7,6 +7,8 @@ const authRoutes = require('./modules/auth/auth.routes');
 const workflowRoutes = require('./modules/workflow/workflow.routes');
 const executionRoutes = require('./modules/execution/execution.routes');
 const authPlugin = require('./plugins/auth');
+const { onShutdown } = require('./config/shutdown');
+const pool = require('./config/db');
 
 const app = Fastify();
 app.setErrorHandler(handleError);
@@ -43,7 +45,16 @@ async function start() {
   logger.info(`Server running on port ${PORT}`);
 }
 
-start().catch(() => {
+const startup = start();
+onShutdown(async () => {
+  await startup;
+  try {
+    await app.close();
+  } finally {
+    await pool.end();
+  }
+});
+startup.catch(() => {
   logger.error('API startup failed');
   process.exit(1);
 });

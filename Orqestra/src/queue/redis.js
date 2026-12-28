@@ -1,8 +1,8 @@
 const Redis = require('ioredis');
+const { redisOptions } = require('./redisConfig');
 
 const connection = new Redis({
-  host: '127.0.0.1',
-  port: 6380,
+  ...redisOptions(),
   maxRetriesPerRequest: null
 });
 

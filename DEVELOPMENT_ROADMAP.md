@@ -1,6 +1,6 @@
 # Orqestra development roadmap
 
-Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.5 is at `a86d10d`. Phase 7.3.6 adds durable dead-letter notices and reconciliation for review. Phase 7.3.7 is the next implementation gate.
+Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.6 is on GitHub at `ca24e37`. Phase 7.3.7A verifies the isolated rollout and prepares the separately approved Phase 7.3.7B cutover. See [OPERATIONS.md](OPERATIONS.md) for the environment inventory, backup rehearsal, startup commands, and rollout gates.
 
 The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
 
@@ -26,7 +26,8 @@ At the baseline, manual jobs request five attempts, scheduled jobs have no retry
 | 7.3.4 · Checkpointing and replay protection | Resume from persisted checkpoints and a workflow snapshot. Fence stale worker writes. Review uncertain external effects unless the destination guarantees idempotency. |
 | 7.3.5 · Failure classification and retry policies | Distinguish permanent workflow failures, safe transient step failures, retryable infrastructure failures, and uncertain external effects. Use five total job attempts, one-second exponential backoff, and bounded stall recovery. Persist the step retry budget. |
 | 7.3.6 · Durable DLQ and reconciliation | Persist terminal infrastructure failures and DLQ outbox intents transactionally. Publish and consume idempotently. Reconcile queue and database state after missed events and terminal stalls. |
-| 7.3.7 · Integration tests and rollout | Verify real stalls, retries, crash windows, DLQ durability, and ownership in isolation. Account for old jobs before cutover. Get separate approval before migrating or restarting the recovered environment. |
+| 7.3.7A · Reliability and rollout rehearsal | Verify service processes and failure paths in isolation. Restore the recovered backup to a disposable cluster and rehearse migrations, rollback and safe startup. |
+| 7.3.7B · Controlled live rollout | Account for old jobs and obtain explicit approval before migrating or restarting the recovered environment. |
 | 7.3.8 · Historical review and documentation | Dry-run a comparison of the 184 historical queued executions with available queue evidence. Preserve source records and require explicit approval for any disposition or replay. Document startup and recovery procedures. |
 
 PostgreSQL owns workflow and execution outcomes. BullMQ owns delivery, retry timing, and stall detection. A stable queue ID protects delivery of one execution. Manual request idempotency remains Phase 7.4.
@@ -39,7 +40,7 @@ Set process environment variables or provide a local `.env` in the package direc
 
 Signup accepts passwords up to bcrypt's 72-byte input limit. Login continues to accept historical password inputs within the request schema's size bound. Auth responses contain public user fields and the JWT.
 
-For a new checkout, copy [`.env.example`](Orqestra/.env.example) to `.env` and fill the database connection and a unique JWT secret for your environment. Keep `MIGRATION_DATABASE_URL` empty until a migration target is explicitly authorized. The application still uses Redis at `127.0.0.1:6380`. Tests provision their own Redis endpoint.
+For a new checkout, copy [`.env.example`](Orqestra/.env.example) to `.env` and fill the database connection and a unique JWT secret for your environment. Keep `MIGRATION_DATABASE_URL` empty until a migration target is explicitly authorized. The default Redis endpoint is `127.0.0.1:6380` with prefix `bull`. Override the Redis settings consistently across processes for an isolated deployment. Set `SCHEDULER_ENABLED=false` to start without polling.
 
 ## Database migrations
 

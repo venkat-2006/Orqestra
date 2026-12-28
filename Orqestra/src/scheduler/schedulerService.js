@@ -19,19 +19,21 @@ async function pollScheduler() {
 }
 
 if (require.main === module) {
-  let polling = false;
-  setInterval(async () => {
+  const enabled = process.env.SCHEDULER_ENABLED ?? 'true';
+  if (!['true', 'false'].includes(enabled)) throw new Error('SCHEDULER_ENABLED must be true or false');
+  let polling;
+  const timer = enabled === 'true' ? setInterval(() => {
     if (polling) return;
-    polling = true;
-    try {
-      await pollScheduler();
-    } catch {
+    polling = pollScheduler().catch(() => {
       logger.error('Scheduler poll failed');
-    } finally {
-      polling = false;
-    }
-  }, 10000);
-  require('./schedulerHealth');
+    }).finally(() => { polling = null; });
+  }, 10000) : null;
+  const health = require('./schedulerHealth');
+  require('../config/shutdown').onShutdown(async () => {
+    clearInterval(timer);
+    await polling;
+    await Promise.all([health.close(), require('../config/db').end()]);
+  });
   logger.info('Scheduler started');
 }
 
