@@ -9,13 +9,15 @@ const workflowModel = require('../modules/workflow/workflow.model');
 const {
   executeDAGWorkflow
 } = require('../engine/dag/dagExecutor');
+const { executeManagedJob } = require('../engine/dag/managedExecutor');
 const connection = require('../queue/redis');
 const { executionQueueName } = require('../queue/executionQueue');
 
 const worker = new Worker(
   executionQueueName,
   async (job) => {
-    // Checkpointing is needed before a failed or stalled job may run again.
+    // Automatic infrastructure retries and stall replay stay disabled until
+    // failure classification and reconciliation are in place.
     job.discard();
 
     const {
@@ -24,7 +26,19 @@ const worker = new Worker(
       userId
     } = job.data;
 
-    const running = await executionModel.markExecutionRunning(executionId, workflowId, userId, job.id);
+    if (job.id === 'execution-' + executionId) {
+      let result;
+      try {
+        result = await executeManagedJob(job);
+      } catch {
+        throw new UnrecoverableError('Managed execution could not finish');
+      }
+      if (!result.success) throw new UnrecoverableError(result.failureCode);
+      logger.info({ executionId, workflowId }, 'Managed execution completed');
+      return;
+    }
+
+    const running = await executionModel.markExecutionRunning(executionId, workflowId, userId);
     if (!running) {
       throw new UnrecoverableError('Execution job does not match an owned workflow execution');
     }
@@ -37,9 +51,7 @@ const worker = new Worker(
 
     try {
 
-      const config = running.execution_version === 1
-        ? running.workflow_snapshot
-        : (await workflowModel.getWorkflowById(workflowId, userId)).config;
+      const config = (await workflowModel.getWorkflowById(workflowId, userId)).config;
 
       const result = await executeDAGWorkflow(
         config,

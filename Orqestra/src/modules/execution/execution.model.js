@@ -157,7 +157,7 @@ async function markExecutionFailed(id) {
   return result.rows[0];
 }
 
-async function markExecutionRunning(id, workflowId, userId, jobId) {
+async function markExecutionRunning(id, workflowId, userId) {
   const result = await pool.query(
     `
     UPDATE executions
@@ -168,10 +168,10 @@ async function markExecutionRunning(id, workflowId, userId, jobId) {
       AND workflow_id = $2
       AND user_id = $3
       AND status IN ('pending', 'queued')
-      AND (execution_version IS NULL OR (execution_version = 1 AND queue_job_id = $4))
+      AND execution_version IS NULL
     RETURNING *
     `,
-    [id, workflowId, userId, jobId]
+    [id, workflowId, userId]
   );
 
   return result.rows[0];
@@ -181,7 +181,7 @@ async function getExecutionById(id, userId) {
   const result = await pool.query(
     `
     SELECT id, workflow_id, user_id, status, started_at, finished_at,
-           duration_ms, moved_to_dlq, final_failure_reason
+           duration_ms, moved_to_dlq, final_failure_reason, failure_code
     FROM executions
     WHERE id = $1
       AND user_id = $2
@@ -195,7 +195,8 @@ async function getExecutionById(id, userId) {
 async function getExecutionSteps(executionId) {
   const result = await pool.query(
     `
-    SELECT *
+    SELECT id, execution_id, step_id, step_type, status, output, created_at,
+           started_at, finished_at, error_message, retry_count, action_started_at
     FROM execution_steps
     WHERE execution_id = $1
     ORDER BY created_at ASC

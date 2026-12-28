@@ -16,6 +16,9 @@ test('transactional execution dispatch on isolated PostgreSQL and Redis', { time
     const { pollScheduler } = require('../src/scheduler/schedulerService');
     const appPool = require('../src/config/db');
     const executionModel = require('../src/modules/execution/execution.model');
+    const { claimExecution, finishExecution } = require('../src/modules/execution/checkpoint.model');
+    const claim = (executionId, jobId = 'execution-' + executionId) =>
+      claimExecution({ executionId, workflowId: 1, userId: 1 }, jobId);
     const { createExecutionPublisher, executionQueueName } = require('../src/queue/executionQueue');
     const port = Number(process.env.ORQESTRA_TEST_REDIS_PORT);
     assert.ok(port > 1024 && ![6379, 6380].includes(port));
@@ -26,7 +29,7 @@ test('transactional execution dispatch on isolated PostgreSQL and Redis', { time
 
     try {
       await pool.query(
-        "INSERT INTO users (email, password_hash) VALUES ('dispatch@example.test', 'fixture');" +
+        "INSERT INTO users (email, password_hash) VALUES ('dispatch@example.test', '');" +
         "INSERT INTO workflows (user_id,name,trigger_type,config,cron_expression,next_run_at) " +
         "VALUES (1,'cron fixture','cron','{\"steps\":[{\"id\":\"old\",\"type\":\"log\"}]}','0 0 * * *',NOW()-INTERVAL '1 day')"
       );
@@ -86,10 +89,10 @@ test('transactional execution dispatch on isolated PostgreSQL and Redis', { time
         assert.equal(job.opts.removeOnFail, false);
       }
       assert.equal(await queue.getJob('execution-' + legacy.id), undefined);
-      assert.equal(await executionModel.markExecutionRunning(manual, 1, 1, 'wrong-id'), undefined);
-      const active = await executionModel.markExecutionRunning(manual, 1, 1, 'execution-' + manual);
+      assert.equal(await claim(manual, 'wrong-id'), undefined);
+      const active = await claim(manual);
       assert.equal(active.workflow_snapshot.steps[0].id, 'old');
-      assert.equal(await executionModel.markExecutionRunning(manual, 1, 1, 'execution-' + manual), undefined);
+      assert.equal(await claim(manual), undefined);
 
       const crashed = await acceptManual(1, 1);
       const child = spawnSync(process.execPath, ['-e',
@@ -108,8 +111,7 @@ test('transactional execution dispatch on isolated PostgreSQL and Redis', { time
       const before = await queue.getJob('execution-' + crashed);
       assert.ok(before);
       assert.equal(await dispatchOne(publisher), false);
-      await executionModel.markExecutionRunning(crashed, 1, 1, before.id);
-      await executionModel.markExecutionComplete(crashed);
+      await finishExecution(await claim(crashed, before.id), 0);
       await pool.query("UPDATE execution_outbox SET lease_expires_at=NOW()-INTERVAL '1 second' WHERE execution_id=$1", [crashed]);
       assert.equal(await dispatchOne(publisher), true);
       assert.equal(await dispatchOne(publisher), false);
@@ -138,7 +140,7 @@ test('transactional execution dispatch on isolated PostgreSQL and Redis', { time
         await Promise.race([started, first.then(() => { throw new Error('Expected a dispatch claim'); })]);
         await pool.query("UPDATE execution_outbox SET lease_expires_at=NOW()-INTERVAL '1 second' WHERE execution_id=$1", [reLeased]);
         assert.equal(await dispatchOne(replacement), true);
-        assert.ok(await executionModel.markExecutionRunning(reLeased, 1, 1, 'execution-' + reLeased));
+        assert.ok(await claim(reLeased));
       } finally {
         resume();
         await Promise.all([first, replacement.close()]);

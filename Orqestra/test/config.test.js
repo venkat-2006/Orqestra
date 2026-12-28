@@ -48,3 +48,28 @@ test('migration CLI does not use the application connection string', () => {
   assert.match(result.stderr, /MIGRATION_DATABASE_URL must be a PostgreSQL URL/);
   assert.doesNotMatch(result.stderr, /postgres:\/\//);
 });
+
+test('checkpoint HTTP keys are sent only under an exact configured method and URL contract', () => {
+  const axios = require.resolve('axios');
+  const script = [
+    "const assert = require('node:assert/strict');",
+    "let calls = 0;",
+    "require.cache[" + JSON.stringify(axios) + "] = { exports: async options => {",
+    "  calls++; assert.equal(options.headers['Idempotency-Key'], 'fixture-key'); return { status: 200 };",
+    "}};",
+    "const action=" + requireSource('engine/actions/httpAction.js') + ";",
+    "const step = { method: 'POST', url: 'https://approved.example/actions' };",
+    "(async () => {",
+    " await action(step, { idempotencyKey:'fixture-key' });",
+    " for (const edit of [{ method:'PUT' }, { url:step.url+'?other=true' }]) {",
+    "   await assert.rejects(action({ ...step,...edit }, { idempotencyKey:'fixture-key' }), /contract/);",
+    " }",
+    " assert.equal(calls, 1);",
+    "})().catch(() => { process.exitCode=1; });"
+  ].join('\n');
+  const result = run(script, {
+    HTTP_ALLOWED_ORIGINS: 'https://approved.example',
+    HTTP_IDEMPOTENT_ENDPOINTS: 'POST https://approved.example/actions'
+  });
+  assert.equal(result.status, 0);
+});

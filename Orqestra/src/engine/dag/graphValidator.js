@@ -39,7 +39,7 @@ function validateDependencies(workflowConfig) {
 
 function buildGraph(workflowConfig) {
 
-  const graph = {};
+  const graph = Object.create(null);
 
   for (const step of workflowConfig.steps) {
 

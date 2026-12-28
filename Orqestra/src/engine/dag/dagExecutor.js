@@ -6,6 +6,7 @@ const logger =
   require('../../observability/logger');
 
 const {
+  MAX_STEP_RETRIES,
   getRetryDelay,
   sleep,
   shouldRetry
@@ -34,8 +35,6 @@ async function skipNodeAndChildren(
 }
 
 
-const MAX_RETRIES = 3;
-
 async function executeStepWithRetry(
   step,
   handler,
@@ -44,7 +43,7 @@ async function executeStepWithRetry(
 
   let attempt = 0;
 
-  while (attempt <= MAX_RETRIES) {
+  while (attempt <= MAX_STEP_RETRIES) {
 
     try {
 
@@ -53,7 +52,8 @@ async function executeStepWithRetry(
     } catch (err) {
 
       if (
-        attempt === MAX_RETRIES ||
+        step.type === 'http' ||
+        attempt === MAX_STEP_RETRIES ||
         !shouldRetry(err)
       ) {
         throw err;
@@ -129,7 +129,7 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
     const batchResults = await Promise.all(
       currentBatch.map(async (nodeId) => {
         const step = stepMap[nodeId];
-        const handler = registry[step.type];
+        const handler = Object.hasOwn(registry, step.type) ? registry[step.type] : undefined;
 
         if (!handler) {
 

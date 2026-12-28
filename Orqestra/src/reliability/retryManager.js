@@ -1,3 +1,5 @@
+const MAX_STEP_RETRIES = 3;
+
 function getRetryDelay(attempt) {
 
   return Math.min(
@@ -22,6 +24,7 @@ function shouldRetry(error) {
 }
 
 module.exports = {
+  MAX_STEP_RETRIES,
   getRetryDelay,
   sleep,
   shouldRetry

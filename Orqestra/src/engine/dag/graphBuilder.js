@@ -1,10 +1,10 @@
 function buildGraph(workflowConfig) {
 
-  const adjacencyList = {};
+  const adjacencyList = Object.create(null);
 
-  const inDegree = {};
+  const inDegree = Object.create(null);
 
-  const stepMap = {};
+  const stepMap = Object.create(null);
 
   /*
     STEP 1:

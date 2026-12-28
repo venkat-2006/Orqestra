@@ -1,6 +1,8 @@
 # Orqestra development roadmap
 
-Phase 7.3 starts at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.1 is committed at `ebbbe02` and Phase 7.3.2 at `43a6e36`. Phase 7.3.3 implements transactional dispatch. Phase 7.3.4 is the next implementation gate.
+Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phases 7.3.1, 7.3.2, and 7.3.3 are at `ebbbe02`, `43a6e36`, and `a0a2dc6` respectively. Phase 7.3.4 adds worker checkpoints and replay protection. Phase 7.3.5 is the next implementation gate.
+
+The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
 
 ## Baseline architecture
 
@@ -52,6 +54,7 @@ Status uses a read-only transaction and does not initialize migration tracking. 
 
 - `0001_recovered_baseline.sql` creates the four application tables on a fresh database and verifies the recovered PostgreSQL 16 column types, defaults, nullability, and keys when adopting existing tables. Extra columns are preserved. Incompatible definitions stop the migration for review.
 - `0002_execution_reliability_foundation.sql` adds nullable execution identity, snapshot, claim, and checkpoint fields, and partial unique indexes for managed jobs, cron occurrences, and step checkpoints. An outbox and failure ledger provide storage for later subphases. The ledger and outbox keep their execution references if legacy workflow deletion cascades through execution history. There is no execution backfill, automatic dispatch, or replay.
+- `0003_checkpoint_idempotency.sql` adds a nullable stable HTTP key and replay deadline to step checkpoints. The constraint requires both or neither. Existing rows retain null values.
 
 Applying migrations to the recovered database requires separate approval. Application startup does not run migrations.
 
@@ -61,13 +64,21 @@ The manual trigger returns HTTP 202 with the execution ID and `pending` status a
 
 Run `npm run dispatch` as a separate process after the migrations are applied to the approved target. Dispatchers use expiring 30-second PostgreSQL leases and row locks to claim work. Redis failures leave the execution and intent intact and make the intent eligible again after five seconds. After Redis accepts the deterministic ID, acknowledgment advances only a still-pending execution and only with the current lease token. Completed and failed BullMQ jobs are retained so an abandoned acknowledgment can be recovered without creating a second job while the Redis evidence exists.
 
-Manual and scheduled jobs share five configured attempts and a one-second exponential backoff. **The worker suppresses processor retry and stalled-job replay until checkpointing and failure classification are ready.** It checks the managed job ID, claims only pending or queued executions, and uses the stored snapshot. Existing unmanaged executions receive no new intents and are excluded from outbox dispatch. Enable the new producers, dispatcher, and compatible worker together during a separately approved cutover. Redis data loss and terminal job reconciliation remain follow-up work.
+Manual and scheduled jobs share five configured attempts and a one-second exponential backoff. **Automatic processor retries and stalled-job replay remain disabled pending failure classification and reconciliation.** Existing unmanaged executions receive no new intents and are excluded from outbox dispatch. Enable the new producers, dispatcher, and compatible worker together during a separately approved cutover.
+
+## Worker checkpoints and external replay
+
+Managed workers claim the execution by its job ID, workflow, and owner. The PostgreSQL lease lasts 30 seconds and renews every 10 seconds. Each checkpoint write locks the execution row and verifies the current token and lease. A controlled redelivery can claim an expired managed lease, rebuild the DAG from the stored snapshot, and resume without calling handlers for already successful steps. Completed outputs, retry counts, and first start times remain in PostgreSQL. Workflow success requires every checkpoint to be terminal and successful. Independent branches finish even if another branch fails or needs review.
+
+Before invoking an action, the worker commits its start evidence. An HTTP outcome without confirmed completion is marked `uncertain` and fails the execution with `external_outcome_uncertain` unless a valid downstream idempotency contract allows the same action to resume. Configure `HTTP_IDEMPOTENT_ENDPOINTS` as comma-separated exact method and HTTPS URL pairs, such as `POST https://api.example.com/actions`. Endpoints must also be in `HTTP_ALLOWED_ORIGINS`. Configure only endpoints whose upstream contract guarantees the same outcome for a repeated `Idempotency-Key` and retains that key for at least 24 hours. An empty setting opts out. The key must have been persisted before the first attempt, and recovery also checks the current contract and stored deadline. No HTTP method is inferred safe by default.
+
+Lease checks fence database writes. An external call already in progress may still finish after ownership changes, so recovery relies on the recorded action evidence and the downstream contract. Runs from before checkpoint deployment that have no lease are left for reconciliation. No historical replay or durable DLQ handoff is enabled.
 
 ## Automated tests
 
 `npm test` runs the Node test runner's configuration and outbound HTTP checks with a loopback fixture and synthetic DNS. No PostgreSQL or Redis instance is required.
 
-`npm run test:integration` provisions a temporary PostgreSQL cluster and a separate authenticated, nonpersistent Redis process on unused loopback ports. It also tests dispatch rollback, Redis unavailability, concurrent publishers and cron polls, and dispatcher termination after publication. It stops the disposable servers after testing and does not consume the development PostgreSQL or Redis connection settings.
+`npm run test:integration` provisions a temporary PostgreSQL cluster and a separate authenticated, nonpersistent Redis process on unused loopback ports. It covers dispatch rollback, Redis unavailability, concurrent publishers and cron polls, dispatcher termination after publication, and checkpoint recovery after a worker process exits during an action. It stops the disposable servers after testing and does not consume the development PostgreSQL or Redis connection settings.
 
 Use PostgreSQL 16 binaries on `PATH`, or set `TEST_PG_BIN` to the directory containing `initdb`, `postgres`, and `pg_ctl`. Redis 7 can come from `PATH`, `TEST_REDIS_BIN`, or an existing WSL distribution. On the recovered Windows development machine, use PowerShell from `Orqestra/`:
 

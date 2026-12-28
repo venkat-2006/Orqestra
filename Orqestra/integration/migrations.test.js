@@ -9,6 +9,7 @@ const { runMigrations } = require('../src/config/migrations');
 
 const baseline = '0001_recovered_baseline.sql';
 const foundation = '0002_execution_reliability_foundation.sql';
+const checkpoints = '0003_checkpoint_idempotency.sql';
 const cli = join(__dirname, '../scripts/migrate.js');
 
 test('fresh database supports read-only status, concurrent apply, and idempotent rerun', () =>
@@ -24,9 +25,9 @@ test('fresh database supports read-only status, concurrent apply, and idempotent
     const results = await Promise.all([
       runMigrations(pool, { apply: true }), runMigrations(pool, { apply: true })
     ]);
-    assert.deepEqual(results.map(result => result.added.length).sort(), [0, 2]);
-    assert.deepEqual(await runMigrations(pool), { applied: [baseline, foundation], added: [], pending: [] });
-    assert.equal((await pool.query('SELECT count(*) AS count FROM orqestra_schema_migrations')).rows[0].count, '2');
+    assert.deepEqual(results.map(result => result.added.length).sort(), [0, 3]);
+    assert.deepEqual(await runMigrations(pool), { applied: [baseline, foundation, checkpoints], added: [], pending: [] });
+    assert.equal((await pool.query('SELECT count(*) AS count FROM orqestra_schema_migrations')).rows[0].count, '3');
   })
 );
 
@@ -36,7 +37,7 @@ test('recovered-schema adoption preserves queued executions, duplicate legacy st
     await pool.query(recoveredSql);
     await pool.query("ALTER TABLE public.workflows ADD COLUMN recovered_note text");
     await pool.query(`
-      INSERT INTO users (email, password_hash) VALUES ('fixture@example.test', 'synthetic-test-hash');
+      INSERT INTO users (email, password_hash) VALUES ('fixture@example.test', '');
       INSERT INTO workflows (user_id, name, trigger_type, config, recovered_note)
         VALUES (1, 'legacy workflow', 'cron', '{"steps":[]}', 'fixture note');
       INSERT INTO executions (workflow_id, user_id, status) VALUES (1, 1, 'queued');
@@ -47,7 +48,8 @@ test('recovered-schema adoption preserves queued executions, duplicate legacy st
       env: { ...process.env, MIGRATION_DATABASE_URL: url }, encoding: 'utf8', timeout: 5000
     });
     assert.equal(cliApply.status, 0);
-    assert.deepEqual((await runMigrations(pool)).applied, [baseline, foundation]);
+    assert.deepEqual((await runMigrations(pool)).applied, [baseline, foundation, checkpoints]);
+    assert.equal((await pool.query('SELECT count(*) AS count FROM execution_steps WHERE action_idempotency_key IS NOT NULL OR action_replay_until IS NOT NULL')).rows[0].count, '0');
     assert.deepEqual((await pool.query(
       'SELECT status, execution_version, queue_job_id, workflow_snapshot FROM executions'
     )).rows, [{ status: 'queued', execution_version: null, queue_job_id: null, workflow_snapshot: null }]);
