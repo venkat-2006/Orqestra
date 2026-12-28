@@ -8,12 +8,12 @@ function readPort(name, fallback) {
   return Number(value);
 }
 
-function getDatabaseUrl() {
-  const value = process.env.DATABASE_URL;
+function getDatabaseUrl(name = 'DATABASE_URL') {
+  const value = process.env[name];
   const url = URL.canParse(value) ? new URL(value) : null;
   if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) ||
       !url.hostname || url.pathname.length < 2) {
-    throw new Error('DATABASE_URL must be a PostgreSQL URL with a host and database');
+    throw new Error(`${name} must be a PostgreSQL URL with a host and database`);
   }
   return value;
 }
