@@ -54,11 +54,14 @@ No schema migration is required. Drain existing execution work after pausing int
 
 ## Phase 7.6 monitoring and recovery
 
+Release `026d427` was verified with 19 unit tests and 21 isolated integration tests. The controlled restart required no schema changes. Fresh PostgreSQL and Redis backup checksums matched, and each archive was restored in isolation before startup. Post-cutover checks confirmed the six migration checksums, all original row digests and idempotency receipts, the 184 unchanged historical executions, and preservation of all 1,078 pre-cutover Redis workflow jobs. One completed log-only smoke brought the retained total to 1,079. The live checks exercised idempotent acceptance, key conflicts, admission throttling, readiness, bearer authorization, metrics and a reconciliation request that left the completed smoke unchanged. All five application processes were verified and the scheduler reported paused.
+
 `/live` reports API liveness. `/ready` checks PostgreSQL and Redis and returns `503` if either is unavailable. The existing worker and scheduler HTTP checks remain liveness probes. `/ops/status` combines independent SQL aggregates, Redis queue counts, and service heartbeat state. A missing source is represented as `null`. Heartbeats publish every five seconds under `orqestra:ops:v1:<REDIS_PREFIX>:`. They are stale after 20 seconds and expire after two minutes. The bounded scan reports whether its result is partial. Dispatcher and reconciler readiness follow completed passes. The paused scheduler reports `paused` and runs no poll.
 
-Load the separate operator capability from protected configuration into the API process. Generate it as 32 random bytes encoded as lowercase hex. Use an access-restricted local file or a secret manager. Keep `OPS_RECOVERY_ENABLED=false` for read-only operation or set it explicitly when the reconciliation capability is needed. These example requests use the preloaded operator environment value without displaying it:
+Load the separate operator capability from protected configuration into the API process. Generate it as 32 random bytes encoded as lowercase hex. Use an access-restricted local file or a secret manager. Keep `OPS_RECOVERY_ENABLED=false` for read-only operation or set it explicitly when the reconciliation capability is needed. The local Phase 7.6 deployment enables reconciliation and keeps the operator capability in the protected deployment directory. Supply `$protectedOperatorFile` as the path to that file before running these commands in a private shell.
 
 ```powershell
+$env:OPS_TOKEN = [IO.File]::ReadAllText($protectedOperatorFile).Trim()
 $operatorHeaders = @{ Authorization = "Bearer $env:OPS_TOKEN" }
 Invoke-RestMethod http://127.0.0.1:3001/ops/status -Headers $operatorHeaders
 Invoke-RestMethod http://127.0.0.1:3001/ops/executions -Headers $operatorHeaders

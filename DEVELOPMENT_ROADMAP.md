@@ -2,7 +2,7 @@
 
 Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.6 was published at `ca24e37`, and Phase 7.3.7A was published at `a3bb9f6`. See [OPERATIONS.md](OPERATIONS.md) for deployment verification, startup commands, and historical recovery options.
 
-Phases 7.3 through 7.5 are complete. Phase 7.3.8 inventoried 184 historical queued executions, which retain their original identities and states. Phase 7.4 deployed at `e5c65c8` with migration `0006`. Phase 7.5 deployed at `87e4815` after verified backup restoration and live rate-limit and idempotency checks. Cron polling remains paused pending separate approval.
+Phase 7 is complete and deployed. Phase 7.3.8 inventoried 184 historical queued executions, which retain their original identities and states. Phase 7.4 deployed at `e5c65c8` with migration `0006`. Phase 7.5 deployed at `87e4815` after verified backup restoration and live rate-limit and idempotency checks. Phase 7.6 deployed at `026d427` with protected monitoring and bounded recovery. Cron polling remains paused pending separate approval. Phase 8 is ready for planning when approved.
 
 The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
 
@@ -22,6 +22,8 @@ At the baseline, manual jobs request five attempts, scheduled jobs have no retry
 
 | Subphase | Scope and completion gate |
 |---|---|
+| 7.1 · Observability | Structured logging and process health checks, extended in 7.6 with readiness, request correlation, metrics and protected diagnostics. |
+| 7.2 · Step retries and timeouts | Step-level retry limits, backoff and deadlines, with durable retry budgets and external-effect safeguards completed in 7.3. |
 | 7.3.1 · Security and configuration | Remove hashes from auth responses, validate inputs and startup settings, constrain outbound HTTP, sanitize errors, bind jobs to persisted ownership, and guard deletion while executions are nonterminal. Verify in isolation. |
 | 7.3.2 · Migrations and test foundation | Add additive migrations and Node test infrastructure. Introduce execution identity, snapshots, claims, durable checkpoints, cron occurrence uniqueness, outbox, and terminal failure storage. Preserve legacy rows and test against isolated PostgreSQL and Redis. |
 | 7.3.3 · Transactional outbox and unified dispatch | Commit each execution and enqueue intent together. Atomically claim cron occurrences and advance the schedule. Publish with a deterministic BullMQ ID and share queue defaults across producers. |
