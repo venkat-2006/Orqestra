@@ -63,12 +63,19 @@ logger.info('Execution worker started');
 
 const health = require('./workerHealth');
 if (require.main === module) {
+  const { startHeartbeat } = require('../observability/heartbeat');
+  const heartbeat = startHeartbeat('worker', () => ({ state: worker.isRunning() && connection.status === 'ready' ? 'ready' : 'degraded' }));
+  worker.on('stalled', executionJobId => {
+    heartbeat.stalled();
+    logger.warn({ executionJobId: /^execution-\d+$/.test(executionJobId) ? executionJobId : undefined }, 'Execution delivery stalled');
+  });
+  worker.on('error', () => heartbeat.failure());
   require('../config/shutdown').onShutdown(async () => {
     try {
       await worker.close();
     } finally {
       connection.disconnect();
-      await Promise.all([health.close(), require('../config/db').end()]);
+      await Promise.all([health.close(), heartbeat.close(), require('../config/db').end()]);
     }
   });
 }

@@ -27,7 +27,9 @@ async function readExecutionEvidence(session, row) {
   };
 }
 
-async function applyEvidence(candidate, evidence) {
+const operatorCodes = new Set(['terminal_stall', 'infrastructure_retry_exhausted', 'processor_budget_exhausted']);
+
+async function applyEvidence(candidate, evidence, operator = false) {
   return transaction(async client => {
     await client.query("SET LOCAL lock_timeout = '2s'");
     const { rows: [row] } = await client.query(`
@@ -38,6 +40,13 @@ async function applyEvidence(candidate, evidence) {
       FROM executions WHERE id = $1 AND execution_version = 1 FOR UPDATE
     `, [candidate.id]);
     if (!row || row.revision !== candidate.revision || row.lease_active) return false;
+    if (operator) {
+      if (!['pending', 'queued', 'running'].includes(row.status)) return false;
+      const { rowCount } = await client.query(`SELECT 1 FROM execution_steps WHERE execution_id = $1
+        AND step_type = 'http' AND action_started_at IS NOT NULL
+        AND status IN ('pending', 'running', 'uncertain') LIMIT 1`, [row.id]);
+      if (rowCount) return false;
+    }
 
     const { rows: [dispatch] } = await client.query(`
       SELECT published_at, cancelled_at, lease_expires_at > clock_timestamp() AS dispatch_active,
@@ -46,6 +55,7 @@ async function applyEvidence(candidate, evidence) {
       FOR UPDATE
     `, [row.id]);
     const decision = decide({ ...row, ...dispatch, dispatch_exists: Boolean(dispatch) }, evidence);
+    if (operator && (dispatch?.dispatch_active || !decision?.finalize || !operatorCodes.has(decision.code))) return false;
     const retireDispatch = ['success', 'failed'].includes(row.status) &&
       ['missing', 'unknown'].includes(evidence?.state) && dispatch && !dispatch.published_at &&
       !dispatch.cancelled_at && !dispatch.dispatch_active;
@@ -144,4 +154,27 @@ async function reconcileNotices(session, after = 0) {
   return rows.length === BATCH_SIZE ? rows.at(-1).execution_id : 0;
 }
 
-module.exports = { reconcileExecutions, reconcileNotices };
+async function reconcileConfirmedFailure(session, id) {
+  const { rows: [row] } = await pool.query({ text: `SELECT id, workflow_id, user_id, queue_job_id, status,
+    xmin::text AS revision, COALESCE(claim_expires_at > clock_timestamp(), false) AS lease_active,
+    EXISTS (SELECT FROM execution_steps s WHERE s.execution_id=executions.id AND s.step_type='http'
+      AND s.action_started_at IS NOT NULL AND s.status IN ('pending','running','uncertain')) AS uncertain_http
+    FROM executions WHERE id = $1 AND execution_version = 1`, values: [id], query_timeout: 2500 });
+  if (!row) return 'not_found';
+  if (row.lease_active || !['pending', 'queued', 'running'].includes(row.status)) return 'unchanged';
+  if (row.uncertain_http) return 'review_required';
+  const observed = await readExecutionEvidence(session, row);
+  if (observed.state !== 'failed' || !operatorCodes.has(observed.code)) return 'review_required';
+  const confirmed = await readExecutionEvidence(session, row);
+  if (confirmed.state !== observed.state || confirmed.code !== observed.code ||
+      confirmed.attemptsMade !== observed.attemptsMade || confirmed.attemptsStarted !== observed.attemptsStarted ||
+      confirmed.finishedAt?.getTime() !== observed.finishedAt?.getTime()) return 'review_required';
+  try {
+    return await applyEvidence(row, confirmed, true) ? 'reconciled' : 'unchanged';
+  } catch (error) {
+    if (contentionCodes.has(error.code)) return 'retry_later';
+    throw error;
+  }
+}
+
+module.exports = { reconcileExecutions, reconcileNotices, reconcileConfirmedFailure, readExecutionEvidence };

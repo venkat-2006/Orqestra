@@ -54,7 +54,8 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       'SELECT step_id,status,output,retry_count,started_at FROM execution_steps WHERE execution_id=$1 ORDER BY step_id',[id]
     )).rows;
     try {
-      const api = group.start('server.js', { REDIS_PORT: String(redisPort) });
+      const operator = randomBytes(32).toString('hex');
+      const api = group.start('server.js', { REDIS_PORT: String(redisPort), OPS_TOKEN: operator });
       let worker = group.start('workers/executionWorker.js');
       const secondWorker = group.start('workers/executionWorker.js', { WORKER_HEALTH_PORT: String(secondWorkerPort) });
       let scheduler = group.start('scheduler/schedulerService.js');
@@ -63,6 +64,12 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       await Promise.all([healthy(apiPort, '/health'), healthy(workerPort, '/worker-health'),
         healthy(secondWorkerPort, '/worker-health'), healthy(schedulerPort, '/scheduler-health')]);
       group.assertRunning(api, worker, secondWorker, scheduler, dispatcher, consumer);
+      await waitFor(async () => {
+        const response = await request('/ops/status', { token: operator });
+        const state = response.body.heartbeats?.services;
+        return state?.scheduler.state === 'paused' && state.worker.ready === 2 &&
+          ['api', 'dispatcher', 'reconciler', 'dlq'].every(role => state[role].ready === 1);
+      }, 'all runtime roles publish fresh heartbeats with scheduling paused');
 
       async function account() {
         const credentials = { email: randomBytes(8).toString('hex') + '@example.test',

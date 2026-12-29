@@ -3,7 +3,7 @@ const { Queue } = require('bullmq');
 const logger = require('../observability/logger');
 const config = require('./redisConfig');
 
-function createQueueSession(redisOptions = config.redisOptions(), prefix = config.redisPrefix()) {
+function createQueueSession(redisOptions = config.redisOptions(), prefix = config.redisPrefix(), readOnly = false) {
   const connection = new Redis({
     ...redisOptions, lazyConnect: true, connectTimeout: 2000, commandTimeout: 3000,
     maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: () => null
@@ -17,7 +17,7 @@ function createQueueSession(redisOptions = config.redisOptions(), prefix = confi
       connected ??= connection.connect();
       await connected;
       if (!queues.has(name)) {
-        const queue = new Queue(name, { connection, prefix, defaultJobOptions });
+        const queue = new Queue(name, { connection, prefix, defaultJobOptions, skipMetasUpdate: readOnly });
         queue.on('error', () => logger.error('Queue session error'));
         queues.set(name, queue);
       }

@@ -26,3 +26,7 @@ Integration PostgreSQL roles and passwords are generated per test run and passed
 Incident #44419974 flagged the JavaScript boolean expression `!url.port` in `Orqestra/integration/environment.js:8` at commit `43a6e36` as a Generic Password. The dashboard confirmed that the match was the port-presence check. The earlier hypothesis about the neighboring PostgreSQL role name was incorrect. The expression disclosed no credential, and no rotation or history rewrite was required. The repository owner addressed the incident in GitGuardian. GitGuardian remains enabled.
 
 The isolated test runner still generates a fresh PostgreSQL role and password for each run. The scanner regression test covers the original boolean condition as well as real credential-shaped URL literals.
+
+## Operator diagnostics
+
+Keep `OPS_TOKEN` separate from the JWT secret and store it only in protected local configuration. Operator routes are disabled with a blank token. Keep the API on loopback or behind an explicitly configured trusted HTTPS boundary. Operator authentication does not accept user JWTs. Requests and logs omit authorization values, workflow snapshots, step outputs, raw failed reasons, and Redis payloads. Use the response request ID to correlate incidents. Rotate the operator token by replacing the protected value and restarting the API through the runbook. A shared token represents one operator identity, so use appropriately restricted access to that credential and to the structured audit logs.

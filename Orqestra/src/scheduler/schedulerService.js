@@ -22,9 +22,14 @@ if (require.main === module) {
   const enabled = process.env.SCHEDULER_ENABLED ?? 'true';
   if (!['true', 'false'].includes(enabled)) throw new Error('SCHEDULER_ENABLED must be true or false');
   let polling;
+  let lastPoll;
+  const heartbeat = require('../observability/heartbeat').startHeartbeat('scheduler', () => ({
+    state: enabled === 'false' ? 'paused' : lastPoll && Date.now() - lastPoll < 25000 ? 'ready' : 'degraded'
+  }));
   const timer = enabled === 'true' ? setInterval(() => {
     if (polling) return;
-    polling = pollScheduler().catch(() => {
+    polling = pollScheduler().then(() => { lastPoll = Date.now(); }).catch(() => {
+      heartbeat.failure();
       logger.error('Scheduler poll failed');
     }).finally(() => { polling = null; });
   }, 10000) : null;
@@ -32,7 +37,7 @@ if (require.main === module) {
   require('../config/shutdown').onShutdown(async () => {
     clearInterval(timer);
     await polling;
-    await Promise.all([health.close(), require('../config/db').end()]);
+    await Promise.all([health.close(), heartbeat.close(), require('../config/db').end()]);
   });
   logger.info('Scheduler started');
 }

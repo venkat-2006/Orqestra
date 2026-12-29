@@ -1,10 +1,10 @@
 const pool = require('./db');
 
-async function transaction(work) {
+async function transaction(work, { readOnly = false } = {}) {
   const client = await pool.connect();
   let rollbackError;
   try {
-    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    await client.query(readOnly ? 'BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY' : 'BEGIN ISOLATION LEVEL READ COMMITTED');
     const result = await work(client);
     await client.query('COMMIT');
     return result;

@@ -89,35 +89,48 @@ async function dispatchOne(publisher, kind = 'execution.enqueue') {
 }
 
 async function dispatchBatch(publisher, kind, signal) {
+  let healthy = true;
   try {
     for (let i = 0; i < 20 && !signal.aborted; i++) {
       if (!await dispatchOne(publisher, kind)) break;
     }
   } catch {
+    healthy = false;
     logger.error({ kind }, 'Outbox dispatch failed');
   } finally {
     await publisher.close().catch(() => logger.error({ kind }, 'Outbox publisher close failed'));
   }
+  return healthy;
 }
 
-async function run(signal) {
+async function run(signal, status, heartbeats) {
   let executionCursor = 0;
   let noticeCursor = 0;
   let nextReconcile = 0;
   while (!signal.aborted) {
-    await Promise.all([
+    const results = await Promise.all([
       dispatchBatch(createExecutionPublisher(), 'execution.enqueue', signal),
       dispatchBatch(createDeadLetterPublisher(), 'dlq.publish', signal)
     ]);
+    status.dispatch = results.every(Boolean) ? Date.now() : 0;
+    if (!status.dispatch) heartbeats.dispatch.failure();
     if (Date.now() >= nextReconcile && !signal.aborted) {
       const session = createQueueSession();
       try {
         const batch = await reconcileExecutions(session, executionCursor);
         executionCursor = batch.cursor;
         if (batch.deferredLocks) logger.warn({ count: batch.deferredLocks }, 'Reconciliation deferred locked executions');
-        if (!batch.redisUnavailable) noticeCursor = await reconcileNotices(session, noticeCursor);
-        else logger.warn('Queue evidence unavailable during reconciliation');
+        if (!batch.redisUnavailable) {
+          noticeCursor = await reconcileNotices(session, noticeCursor);
+          status.reconcile = Date.now();
+        } else {
+          status.reconcile = 0;
+          heartbeats.reconcile.failure();
+          logger.warn('Queue evidence unavailable during reconciliation');
+        }
       } catch {
+        status.reconcile = 0;
+        heartbeats.reconcile.failure();
         logger.error('Execution reconciliation pass failed');
       } finally {
         nextReconcile = Date.now() + 10000;
@@ -136,10 +149,20 @@ if (require.main === module) {
   redisOptions();
   redisPrefix();
   const controller = new AbortController();
-  const lifetime = run(controller.signal).catch(() => {
+  const status = { dispatch: 0, reconcile: 0 };
+  const { startHeartbeat } = require('../observability/heartbeat');
+  const redis = require('./boundedRedis').createBoundedRedis();
+  const heartbeats = {
+    dispatch: startHeartbeat('dispatcher', () => ({ state: Date.now() - status.dispatch < 20000 ? 'ready' : 'degraded' }), redis, false),
+    reconcile: startHeartbeat('reconciler', () => ({ state: Date.now() - status.reconcile < 25000 ? 'ready' : 'degraded' }), redis, false)
+  };
+  const lifetime = run(controller.signal, status, heartbeats).catch(() => {
     logger.error('Outbox process stopped unexpectedly');
     process.exitCode = 1;
-  }).finally(() => pool.end());
+  }).finally(async () => {
+    await Promise.all([heartbeats.dispatch.close(), heartbeats.reconcile.close(), pool.end()]);
+    redis.disconnect();
+  });
   require('../config/shutdown').onShutdown(async () => {
     controller.abort();
     await lifetime;

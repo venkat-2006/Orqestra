@@ -50,6 +50,14 @@ The response reports `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Re
 
 The API returns `503` with `Retry-After` when it cannot enforce a Redis-backed policy. No new execution is accepted on that path. `/health` stays independent of the Redis counters and reports `rate_limit_redis` as `available` or `unavailable`. Its per-process counter keeps diagnostics usable during an outage. Forwarded IP headers are ignored in the current deployment. See [proxy and operations guidance](OPERATIONS.md#phase-75-api-rate-limiting).
 
+## Operations and recovery
+
+`GET /live` reports API liveness. `GET /ready` checks PostgreSQL and Redis and returns `503` if either is unavailable. `/health` retains the existing API liveness and rate-limit Redis diagnostic.
+
+Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable bearer-protected `/ops/status`, `/ops/metrics`, `/ops/executions?after=0`, and `/ops/executions/{id}`. Metrics can be scraped by Prometheus and are useful directly over loopback. They include request latency, rejections, queue counts, execution outcomes, outbox and DLQ state, and service heartbeats. Operational responses omit workflow inputs, checkpoint outputs, credentials, and raw queue payloads.
+
+`OPS_RECOVERY_ENABLED=true` additionally enables `POST /ops/executions/{id}/reconcile`. It can record an eligible, confirmed infrastructure failure using the existing reconciler. Inspect the execution first. This operation never starts an execution or replays an external action. [Operation and evidence handling](OPERATIONS.md#phase-76-monitoring-and-recovery)
+
 ## ✨ Vision
 A self-hostable, developer-first automation engine.
 

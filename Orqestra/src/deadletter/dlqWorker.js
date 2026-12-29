@@ -26,13 +26,17 @@ if (require.main === module) {
   const connection = require('../queue/redis');
   const prefix = require('../queue/redisConfig').redisPrefix();
   const worker = new QueueWorker(deadLetterQueueName, consumeNotice, { connection, prefix, maxStalledCount: 1, maxStartedAttempts: 5 });
-  worker.on('error', () => logger.error('DLQ worker error'));
+  const heartbeat = require('../observability/heartbeat').startHeartbeat('dlq', () => ({
+    state: worker.isRunning() && connection.status === 'ready' ? 'ready' : 'degraded'
+  }));
+  worker.on('stalled', () => heartbeat.stalled());
+  worker.on('error', () => { heartbeat.failure(); logger.error('DLQ worker error'); });
   require('../config/shutdown').onShutdown(async () => {
     try {
       await worker.close();
     } finally {
       connection.disconnect();
-      await require('../config/db').end();
+      await Promise.all([heartbeat.close(), require('../config/db').end()]);
     }
   });
   logger.info('DLQ worker started');

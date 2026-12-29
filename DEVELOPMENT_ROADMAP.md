@@ -33,6 +33,7 @@ At the baseline, manual jobs request five attempts, scheduled jobs have no retry
 | 7.3.8 · Historical review and documentation | Dry-run a comparison of the 184 historical queued executions with available queue evidence. Preserve source records and require explicit approval for any disposition or replay. Document startup and recovery procedures. |
 | 7.4 · Manual API idempotency | Persist a receipt with the execution, snapshot and outbox intent. Verify retry and conflict behaviour across API processes, and rehearse the additive migration against a restored backup. |
 | 7.5 · Distributed API rate limiting | Use Redis-backed Fastify limits for IPs, users, and endpoints. Keep manual request protection separate from new-execution admission and verify fail-closed behaviour without involving workers or the scheduler. |
+| 7.6 · Monitoring and recovery | Separate liveness and dependency readiness. Expose protected diagnostics, metrics and bounded managed-execution evidence reconciliation without replaying workflow actions. |
 
 PostgreSQL owns workflow and execution outcomes. BullMQ owns delivery, retry timing, and stall detection. A stable queue ID protects delivery of one execution. API idempotency governs which intentional requests create executions.
 

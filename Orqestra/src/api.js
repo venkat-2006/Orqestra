@@ -1,19 +1,28 @@
 const Fastify = require('fastify');
+const { randomUUID } = require('node:crypto');
 const { handleError } = require('./utils/httpErrors');
 const { readApiRateLimits } = require('./config/apiRateLimits');
-const { createRateRedis, createDistributedLimits, registerHealth } = require('./plugins/apiRateLimits');
+const { createDistributedLimits } = require('./plugins/apiRateLimits');
+const { createBoundedRedis } = require('./queue/boundedRedis');
+const { startHeartbeat } = require('./observability/heartbeat');
+const { observeHttp } = require('./observability/httpMetrics');
+const { registerDiagnostics, opsSettings } = require('./observability/routes');
 
 function createApi(config = readApiRateLimits()) {
-  const app = Fastify({ trustProxy: false });
-  const redis = createRateRedis();
+  const settings = opsSettings();
+  const app = Fastify({ trustProxy: false, requestIdHeader: false, genReqId: () => randomUUID() });
+  const redis = createBoundedRedis();
+  const metrics = observeHttp(app);
+  const heartbeat = startHeartbeat('api', () => ({ state: 'ready' }), redis, false);
   let globalLimit;
 
   app.setErrorHandler(handleError);
-  app.addHook('onClose', async () => redis.disconnect());
+  app.addHook('onClose', async () => { await heartbeat.close(); redis.disconnect(); });
   app.addHook('onRequest', async (req, reply) => {
+    reply.header('X-Request-Id', req.id);
     if (!req.routeOptions.config?.apiLiveness) await globalLimit(req, reply);
   });
-  app.register(async health => registerHealth(health, redis, config));
+  app.register(async health => registerDiagnostics(health, redis, config, metrics, settings));
   app.register(async api => {
     const limits = await createDistributedLimits(api, redis, config);
     globalLimit = limits.ip;

@@ -1,8 +1,7 @@
 const { createHmac } = require('node:crypto');
 const rateLimit = require('@fastify/rate-limit');
-const Redis = require('ioredis');
 const { getJwtSecret } = require('../config/env');
-const { redisOptions, redisPrefix } = require('../queue/redisConfig');
+const { redisPrefix } = require('../queue/redisConfig');
 const { HttpError } = require('../utils/httpErrors');
 
 function normalizedAccount(email) {
@@ -30,15 +29,6 @@ function makeLimiter(app, config, policy, identity) {
   };
 }
 
-function createRateRedis() {
-  const redis = new Redis({ ...redisOptions(), lazyConnect: true, enableOfflineQueue: false,
-    connectTimeout: 1000, commandTimeout: 1000, maxRetriesPerRequest: 0,
-    autoResendUnfulfilledCommands: false, retryStrategy: attempt => Math.min(100 * attempt, 1000) });
-  redis.on('error', () => {});
-  redis.connect().catch(() => {});
-  return redis;
-}
-
 async function createDistributedLimits(app, redis, config) {
   await app.register(rateLimit, { global: false, redis, nameSpace: `orqestra:api-rate:v1:${redisPrefix()}:` });
   const secret = getJwtSecret();
@@ -59,12 +49,4 @@ async function createDistributedLimits(app, redis, config) {
   };
 }
 
-async function registerHealth(app, redis, config) {
-  await app.register(rateLimit, { global: false });
-  app.get('/health', { config: { apiLiveness: true }, onRequest: makeLimiter(app, config, 'HEALTH', req => req.ip) }, async () => {
-    const available = redis.status === 'ready' && await redis.ping().then(() => true, () => false);
-    return { status: 'healthy', rate_limit_redis: available ? 'available' : 'unavailable' };
-  });
-}
-
-module.exports = { createRateRedis, createDistributedLimits, registerHealth, normalizedAccount };
+module.exports = { createDistributedLimits, makeLimiter, normalizedAccount };

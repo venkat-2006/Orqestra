@@ -196,7 +196,7 @@ async function main() {
     const cases = process.argv[2] === 'shutdown' ? ['shutdown.test.js'] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
       'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js',
-      'api-idempotency.test.js', 'api-rate-limit.test.js'
+      'api-idempotency.test.js', 'api-rate-limit.test.js', 'monitoring.test.js'
     ];
     const testFiles = cases.map(file => path.join(__dirname, '../integration', file));
     // The temporary working directory also keeps dotenv away from the application's .env.
@@ -210,6 +210,8 @@ async function main() {
         MIGRATION_DATABASE_URL: '',
         JWT_SECRET: randomBytes(32).toString('hex'),
         LOG_LEVEL: 'silent',
+        OPS_TOKEN: '',
+        OPS_RECOVERY_ENABLED: 'false',
         HTTP_ALLOWED_ORIGINS: '',
         REDIS_HOST: '127.0.0.1',
         REDIS_PORT: String(redisPort),

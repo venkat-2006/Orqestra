@@ -52,6 +52,25 @@ A Redis failure produces `503` on Redis-limited routes. There is no API fail-ope
 
 No schema migration is required. Drain existing execution work after pausing intake, capture the full PostgreSQL rows including idempotency receipts, and preserve the retained Redis jobs. The API is the only process that needs to restart. A controlled verification API can use a temporary `REDIS_PREFIX` and `API_RATE_TRIGGER_ADMISSION_MAX=1` on a private loopback port. In this process the prefix scopes only its API counters. Keep all background services on the existing BullMQ prefix. Accept one harmless keyed log-only run, confirm a new key receives `429`, and confirm replay of the accepted key returns the same execution ID. Check that receipt, execution, outbox and queue counts changed only for the smoke run before reopening the normal API with production defaults. [Policies and headers](README.md#api-rate-limits)
 
+## Phase 7.6 monitoring and recovery
+
+`/live` reports API liveness. `/ready` checks PostgreSQL and Redis and returns `503` if either is unavailable. The existing worker and scheduler HTTP checks remain liveness probes. `/ops/status` combines independent SQL aggregates, Redis queue counts, and service heartbeat state. A missing source is represented as `null`. Heartbeats publish every five seconds under `orqestra:ops:v1:<REDIS_PREFIX>:`. They are stale after 20 seconds and expire after two minutes. The bounded scan reports whether its result is partial. Dispatcher and reconciler readiness follow completed passes. The paused scheduler reports `paused` and runs no poll.
+
+Load the separate operator capability from protected configuration into the API process. Generate it as 32 random bytes encoded as lowercase hex. Use an access-restricted local file or a secret manager. Keep `OPS_RECOVERY_ENABLED=false` for read-only operation or set it explicitly when the reconciliation capability is needed. These example requests use the preloaded operator environment value without displaying it:
+
+```powershell
+$operatorHeaders = @{ Authorization = "Bearer $env:OPS_TOKEN" }
+Invoke-RestMethod http://127.0.0.1:3001/ops/status -Headers $operatorHeaders
+Invoke-RestMethod http://127.0.0.1:3001/ops/executions -Headers $operatorHeaders
+Invoke-RestMethod http://127.0.0.1:3001/ops/executions/42 -Headers $operatorHeaders
+```
+
+Scrape `/ops/metrics` using the same authorization. HTTP counts and latency histograms are per API process and reset on restart. Execution and outbox metrics come from PostgreSQL, with terminal rates, duration averages and p95 measured over the last hour. Queue depths and failed counts reflect retained Redis structures. Redis stalled candidates are provisional. The sum of stalls observed by fresh worker instances can decrease after a restart. Shared PostgreSQL and Redis series describe the same backing stores across API instances. Avoid summing those duplicate store metrics. Diagnostic snapshots are cached for three seconds and reads take bounded pages. Monitor Redis memory and PostgreSQL I/O before increasing scrape frequency.
+
+For an incident, check readiness and heartbeat age, then list unresolved managed executions and inspect one execution's checkpoint summaries, worker lease, outbox state, queue evidence and durable failure notice. A missing or contradictory queue record or an interrupted external action calls for operator review. Preserve available Redis and PostgreSQL evidence and correlate the request ID with the API and service logs. For a confirmed infrastructure exhaustion, processor-budget failure or terminal stall, an authorized `POST /ops/executions/{id}/reconcile` can apply the existing reconciliation policy to one managed execution. It rechecks the failure twice and checks leases, revision and external action evidence inside the transaction. The only writes are terminal evidence and the existing DLQ intent. `review_required` and `unchanged` leave the record as it was, and a concurrent lock conflict can return `409`. Operator reconciliation never requeues an execution. It cannot act on unmanaged history. Keep request and outcome audit logs in protected storage.
+
+Use `retained_bytes` to inventory execution, checkpoint, outbox, DLQ, and API receipt storage without deleting data. Inventory retained Redis jobs using the queue counts and inspect Redis `INFO memory` for capacity. Track growth over time and keep backup sizes and restore duration with the inventory. Preserve idempotency receipts indefinitely under the current contract. Any future deletion of terminal history or queue evidence needs a separately reviewed retention policy, a verified backup, and evidence that in-flight reconciliation and replay decisions are unaffected. Unresolved executions, runs with uncertain external effects, and historical unmanaged records need an explicit disposition decision.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.
@@ -124,7 +143,7 @@ Use Ctrl+C in each foreground console for graceful stop. Stop scheduling and int
 
 ## Audit and test coverage
 
-- Authentication rejects untrusted IDs and wrong owners. Workflow and execution reads are owner scoped. Active-workflow deletion takes a lock and checks unfinished rows. Rate limiting is a later phase.
+- Authentication rejects untrusted IDs and wrong owners. Workflow and execution reads are owner scoped. Active-workflow deletion takes a lock and checks unfinished rows. Distributed API limits protect IP, user and endpoint admission.
 - Manual and cron dispatch share the database transaction and outbox. Cron compares the exact locked occurrence. Keyed manual requests deduplicate at PostgreSQL acceptance. Requests without keys can still create separate manual executions.
 - Admission, renewal, checkpoints and terminal writes are fenced. Success is preserved under contradictory Redis evidence. External replay requires the original persisted key, the same contract revision, and a valid replay window. A local lease cannot stop an already in-flight external request.
 - The service rehearsal uses actual API, worker, scheduler, dispatcher and consumer processes. It verifies auth and cross-user rejection, manual and concurrent scheduler dispatch, parallel roots plus dependent output, status reads, transport interruptions, real worker termination and checkpoint resume, durable notice receipt, service restart, and preservation of unmanaged rows. It uses harmless local fixture workflows. The HTTP safety tests use synthetic DNS and a loopback fixture without external calls.
