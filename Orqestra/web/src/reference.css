@@ -6,8 +6,11 @@
   --scalar-background-1:var(--bg);--scalar-background-2:var(--surface);--scalar-background-3:var(--surface-2);
   --scalar-color-1:var(--fg);--scalar-color-2:var(--muted);--scalar-color-3:var(--faint);
   --scalar-color-accent:var(--accent);--scalar-border-color:var(--border);
+  --scalar-color-blue:var(--cyan);--scalar-color-green:var(--green);
+  --scalar-color-orange:var(--yellow);--scalar-color-yellow:var(--yellow);--scalar-color-red:var(--red);
   --scalar-font:Geist Variable,Segoe UI,sans-serif;--scalar-font-code:var(--mono)
 }
+.reference-page .sidebar-search-placeholder{color:var(--muted);opacity:1}
 @media(max-width:590px){.reference-header{gap:9px;padding-inline:12px}.reference-header .identity{font-size:17px;gap:6px}
   .reference-header .identity img{width:26px;height:26px}.reference-version{display:none}.reference-header .theme-control{margin-left:auto}
   .reference-header .p-button{padding-inline:7px;font-size:11px}.reference-header .p-button svg,.reference-back svg{display:none}}
