@@ -140,6 +140,7 @@ async function main() {
   let redis;
   let redisExited;
   let tests;
+  let postgresReady = false;
   let cancelled = false;
   const interrupted = () => {
     if (cancelled) return;
@@ -156,18 +157,26 @@ async function main() {
       '--no-locale', '--encoding=UTF8', '--pwfile=' + pwFile]);
     fs.unlinkSync(pwFile);
 
-    postgres = spawn(pgTool('postgres'), ['-D', cluster, '-h', '127.0.0.1', '-p', String(pgPort)], {
+    // The disposable server is accessed over loopback TCP. Avoid a system
+    // socket directory that belongs to the PostgreSQL service on Linux.
+    const socketOptions = windows ? [] : ['-c', 'unix_socket_directories='];
+    postgres = spawn(pgTool('postgres'), ['-D', cluster, '-h', '127.0.0.1', '-p', String(pgPort), ...socketOptions], {
       env: isolatedEnv, cwd: dir, windowsHide: true, stdio: ['ignore','ignore','pipe']
     });
     require('node:readline').createInterface({ input: postgres.stderr }).on('line', line => {
       const checkpoint = /checkpoint complete:.*total=([\d.]+) s/.exec(line);
       if (checkpoint) console.log(`Disposable PostgreSQL checkpoint completed in ${checkpoint[1]} seconds`);
       else if (line.includes('received fast shutdown request')) console.log('Disposable PostgreSQL received fast shutdown');
+      else if (!postgresReady && /\b(?:FATAL|PANIC|WARNING):/.test(line) &&
+        !line.includes('the database system is starting up')) {
+        console.error(line.replaceAll(password, '[redacted]').replaceAll(username, '[test role]'));
+      }
     });
     postgresExited = observeExit(postgres);
     const admin = postgresPool(adminUrl.href);
     try {
       await waitUntilReady(postgres, () => admin.query('SELECT 1'), 'PostgreSQL');
+      postgresReady = true;
       // This identifier is composed solely of a fixed prefix and random hex.
       await admin.query('CREATE DATABASE ' + database);
     } finally {
@@ -233,6 +242,9 @@ async function main() {
       tests.once('exit', resolve);
     });
     if (code !== 0 || cancelled) process.exitCode = 1;
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
   } finally {
     const outcomes = await Promise.allSettled([
       postgres && stopPostgres(postgres, postgresExited, cluster, pgPort),
