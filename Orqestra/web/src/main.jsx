@@ -18,6 +18,7 @@ function Brand() {
 }
 
 function Auth({ onSession, expired }) {
+  const settings = useData(publicApi, '/auth/settings');
   const [signup, setSignup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
@@ -51,9 +52,9 @@ function Auth({ onSession, expired }) {
           <button type="submit" className="button primary" disabled={busy}>{busy ? 'Working…' : signup ? 'Create account' : 'Sign in'}</button>
         </form>
         {error && <Notice error={error} />}
-        <button type="button" className="link mt-4" onClick={() => { setSignup(!signup); setError(undefined); }}>
+        {(signup || settings.data?.registration_enabled) && <button type="button" className="link mt-4" onClick={() => { setSignup(!signup); setError(undefined); }}>
           {signup ? 'Back to sign in' : 'Register'}
-        </button>
+        </button>}
       </section>
     </div>
   </main>;

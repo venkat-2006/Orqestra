@@ -37,3 +37,9 @@ The production dashboard runs on the API origin with a restrictive Content Secur
 The CLI uses Windows DPAPI for saved credentials, scoped by API origin and the current Windows account. It accepts an environment-supplied JWT for automation and refuses HTTP origins except loopback. Credentialed requests refuse redirects. Supply operator credentials through protected configuration. Preserve browser sessions and Windows credential files as private local state.
 
 New trusted local actions are reviewed code and must be side-effect-free, with cooperative cancellation and bounded JSON output. Keep arbitrary user scripts and executable plugin loading outside the registry. The built-in HTTP action retains the Phase 7 destination and replay restrictions.
+
+## Production audit
+
+The review covered HTTP input limits and validation, owner scoping, separate operator authentication, JWT algorithm selection, distributed limits and idempotency, DAG and action validation, HTTP destination and replay policies, dashboard rendering and headers, and CLI storage and redirect handling. Phase 9 explicitly binds listeners to loopback, defaults production signup and cron to disabled, requires an authenticated production Redis connection and a strong JWT secret, and disables HTTP response caching for API data. Proxy trust is off unless enabled for a single authorized loopback proxy. Deploying the least-privilege grant template uses a separate runtime account.
+
+Keep the release internal until the owner confirms licensing and approves publication. The build includes runtime dependency notices and tests the package inventory. CI uses read-only repository permissions and immutable actions. The existing shared operator capability, local audit log retention and browser memory-only credentials remain deployment considerations. [Production controls](PRODUCTION.md)

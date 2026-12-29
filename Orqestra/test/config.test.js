@@ -41,6 +41,28 @@ test('empty HTTP allowlist denies outbound actions', () => {
   assert.equal(result.status, 0);
 });
 
+test('production profile rejects weak settings and trusts only one explicit loopback proxy hop', () => {
+  const { profile, readFlag, readInteger, trustedLoopbackProxy } = require('../src/config/env');
+  assert.equal(profile({}), 'development');
+  assert.equal(profile({ ORQESTRA_PROFILE: 'test' }), 'test');
+  assert.throws(() => profile({ ORQESTRA_PROFILE: 'typo' }), /ORQESTRA_PROFILE/);
+  assert.throws(() => readFlag('SIGNUP', false, { SIGNUP: '1' }), /SIGNUP/);
+  assert.throws(() => readInteger('WORKER_CONCURRENCY', 5, 1, 32, { WORKER_CONCURRENCY: '33' }), /WORKER_CONCURRENCY/);
+  assert.ok(trustedLoopbackProxy('127.0.0.1', 0));
+  assert.ok(!trustedLoopbackProxy('127.0.0.1', 1));
+  assert.ok(!trustedLoopbackProxy('192.0.2.22', 0));
+  const secrets = run(requireSource('config/env.js') + '.getJwtSecret()', {
+    ORQESTRA_PROFILE: 'production', JWT_SECRET: 'short'
+  });
+  assert.equal(secrets.status, 1);
+  assert.match(secrets.stderr, /Production JWT_SECRET/);
+  const redis = run(requireSource('queue/redisConfig.js') + '.redisOptions()', {
+    ORQESTRA_PROFILE: 'production', REDIS_PASSWORD: ''
+  });
+  assert.equal(redis.status, 1);
+  assert.match(redis.stderr, /Production REDIS_PASSWORD/);
+});
+
 test('migration CLI does not use the application connection string', () => {
   const result = run('', { MIGRATION_DATABASE_URL: '', DATABASE_URL: 'postgres://test@127.0.0.1/test' },
     [resolve(__dirname, '../scripts/migrate.js'), 'apply']);

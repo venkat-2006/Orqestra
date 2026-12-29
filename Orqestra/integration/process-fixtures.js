@@ -64,8 +64,8 @@ async function allocatePorts(count) {
 function services(env) {
   const live = new Set();
   const exits = new Map();
-  function start(entry, overrides = {}, execArgv = []) {
-    const child = fork(resolve(__dirname, '../src', entry), [], {
+  function start(entry, overrides = {}, execArgv = [], args = []) {
+    const child = fork(resolve(__dirname, '../src', entry), args, {
       cwd: process.cwd(), execArgv, env: { ...env, ...overrides },
       windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc']
     });

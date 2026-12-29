@@ -1,0 +1,25 @@
+[Unit]
+Description=Orqestra %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orqestra
+Group=orqestra
+WorkingDirectory=/opt/orqestra/current
+EnvironmentFile=/etc/orqestra/service.env
+ExecStart=/usr/bin/node /opt/orqestra/current/scripts/service.js %i
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=180
+KillSignal=SIGTERM
+KillMode=mixed
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

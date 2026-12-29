@@ -9,10 +9,20 @@ const { observeHttp } = require('./observability/httpMetrics');
 const { registerDiagnostics, opsSettings } = require('./observability/routes');
 const { dashboardEnabled, registerDashboard } = require('./dashboard');
 const openapi = require('../docs/openapi.json');
+const { profile, readFlag, trustedLoopbackProxy } = require('./config/env');
 
 function createApi(config = readApiRateLimits()) {
   const settings = opsSettings();
-  const app = Fastify({ trustProxy: false, requestIdHeader: false, genReqId: () => randomUUID() });
+  const registration = readFlag('API_SIGNUP_ENABLED', profile() !== 'production');
+  const proxy = readFlag('API_TRUST_LOOPBACK_PROXY', false);
+  const app = Fastify({
+    trustProxy: proxy ? trustedLoopbackProxy : false,
+    requestIdHeader: false,
+    genReqId: () => randomUUID(),
+    connectionTimeout: 30000,
+    requestTimeout: 15000,
+    keepAliveTimeout: 10000
+  });
   const redis = createBoundedRedis();
   const metrics = observeHttp(app);
   const heartbeat = startHeartbeat('api', () => ({ state: 'ready' }), redis, false);
@@ -22,6 +32,9 @@ function createApi(config = readApiRateLimits()) {
   app.addHook('onClose', async () => { await heartbeat.close(); redis.disconnect(); });
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Request-Id', req.id);
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'no-referrer');
     if (!req.routeOptions.config?.apiLiveness) await globalLimit(req, reply);
   });
   app.register(async health => registerDiagnostics(health, redis, config, metrics, settings));
@@ -31,7 +44,7 @@ function createApi(config = readApiRateLimits()) {
     globalLimit = limits.ip;
     api.decorate('apiLimits', limits);
     await api.register(require('./plugins/auth'));
-    await api.register(require('./modules/auth/auth.routes'), { prefix: '/auth' });
+    await api.register(require('./modules/auth/auth.routes'), { prefix: '/auth', registration });
     await api.register(require('./modules/workflow/workflow.routes'), { prefix: '/workflows' });
     await api.register(require('./modules/execution/execution.routes'), { prefix: '/executions' });
     api.get('/openapi.json', async () => openapi);

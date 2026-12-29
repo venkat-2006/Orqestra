@@ -2,7 +2,11 @@
 
 Orqestra is a developer automation control plane that unifies CI/CD, cron jobs, and backend workflows into one system.
 
-It enables developers to define, trigger, and manage workflows through the API or cron schedules, with reliable execution using queues and workers.
+Define versioned DAG workflows, trigger them manually or on a schedule, and inspect persisted executions and step evidence. Orqestra uses PostgreSQL for durable state and Redis with BullMQ for delivery. It runs on Windows and Linux with native dependencies.
+
+## Install the release candidate
+
+Use the versioned `1.0.0-rc.1` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Release notices](RELEASE_NOTICES.md)
 
 ## Developer tools
 
@@ -71,3 +75,5 @@ A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
 Phases 7 and 8 are complete and deployed. The local dashboard is available on the API port and cron polling remains paused. [Development roadmap](DEVELOPMENT_ROADMAP.md)
+
+Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)

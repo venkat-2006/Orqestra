@@ -18,9 +18,10 @@ async function validateCredentialTypes(req) {
   }
 }
 
-async function routes(fastify) {
+async function routes(fastify, { registration = true } = {}) {
   const options = { schema: credentials, preValidation: validateCredentialTypes };
-  fastify.post('/signup', { ...options, onRequest: fastify.apiLimits.signup }, signup);
+  fastify.get('/settings', async () => ({ registration_enabled: registration }));
+  if (registration) fastify.post('/signup', { ...options, onRequest: fastify.apiLimits.signup }, signup);
   fastify.post('/login', { ...options, onRequest: fastify.apiLimits.loginIp,
     preHandler: fastify.apiLimits.loginAccount }, login);
 }

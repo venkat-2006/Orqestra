@@ -1,4 +1,4 @@
-const { readPort } = require('../config/env');
+const { readPort, readInteger } = require('../config/env');
 readPort('WORKER_HEALTH_PORT', 4001);
 const logger = require('../observability/logger');
 const { UnrecoverableError } = require('bullmq');
@@ -13,10 +13,8 @@ const connection = require('../queue/redis');
 const { executionQueueName } = require('../queue/executionQueue');
 const { redisPrefix } = require('../queue/redisConfig');
 const prefix = redisPrefix();
-const stalledInterval = Number(process.env.WORKER_STALLED_INTERVAL_MS ?? 30000);
-if (!Number.isInteger(stalledInterval) || stalledInterval < 1000 || stalledInterval > 60000) {
-  throw new Error('WORKER_STALLED_INTERVAL_MS must be between 1000 and 60000');
-}
+const stalledInterval = readInteger('WORKER_STALLED_INTERVAL_MS', 30000, 1000, 60000);
+const concurrency = readInteger('WORKER_CONCURRENCY', 5, 1, 32);
 
 async function processExecution(job) {
   if (isManagedDelivery(job)) return processManagedDelivery(job);
@@ -53,7 +51,7 @@ const worker = new QueueWorker(executionQueueName, processExecution, {
   connection,
   prefix,
   stalledInterval,
-  concurrency: 5,
+  concurrency,
   maxStalledCount: MAX_STALLED_RECOVERIES,
   maxStartedAttempts: MAX_JOB_ATTEMPTS
 });

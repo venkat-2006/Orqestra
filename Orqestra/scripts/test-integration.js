@@ -193,7 +193,8 @@ async function main() {
     }, 'Redis');
 
     if (cancelled) throw new Error('Isolated integration run interrupted');
-    const named = { shutdown: 'shutdown.test.js', browser: 'dashboard-browser.test.js', developer: 'developer.test.js' };
+    const named = { shutdown: 'shutdown.test.js', browser: 'dashboard-browser.test.js', developer: 'developer.test.js',
+      benchmark: 'benchmark.js', release: 'release.test.js' };
     const cases = named[process.argv[2]] ? [named[process.argv[2]]] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
       'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js',
@@ -206,6 +207,10 @@ async function main() {
       cwd: dir, windowsHide: true, stdio: 'inherit',
       env: {
         ...isolatedEnv,
+        ORQESTRA_PROFILE: 'test',
+        API_SIGNUP_ENABLED: 'true',
+        API_TRUST_LOOPBACK_PROXY: 'false',
+        REDIS_TLS: 'false',
         DATABASE_URL: testUrl.href,
         ORQESTRA_TEST_DATABASE_URL: testUrl.href,
         MIGRATION_DATABASE_URL: '',

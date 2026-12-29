@@ -1,7 +1,8 @@
 {
   "name": "orqestra",
-  "version": "1.0.0",
-  "description": "",
+  "version": "1.0.0-rc.1",
+  "description": "Self-hosted developer workflow orchestration",
+  "private": true,
   "main": "src/api.js",
   "bin": {
     "orqestra": "cli/index.js"
@@ -18,6 +19,11 @@
     "test": "node --test \"test/*.test.js\"",
     "test:integration": "node scripts/test-integration.js",
     "test:browser": "npm run web:build && node scripts/test-integration.js browser",
+    "test:release": "node scripts/test-integration.js release",
+    "benchmark": "node scripts/test-integration.js benchmark",
+    "release:pack": "node scripts/package-release.js",
+    "syntax": "node scripts/check-syntax.js",
+    "preflight": "node scripts/preflight.js",
     "test:shutdown": "node scripts/test-integration.js shutdown",
     "secrets:scan": "node scripts/scan-secrets.js",
     "dispatch": "node src/queue/outboxDispatcher.js",
@@ -30,7 +36,6 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "@fastify/jwt": "10.2.10",
     "@fastify/rate-limit": "10.3.0",
     "@fastify/static": "11.0.0",
     "axios": "1.23.0",

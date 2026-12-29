@@ -12,7 +12,7 @@ app.get('/worker-health', async () => {
 
 const WORKER_HEALTH_PORT = readPort('WORKER_HEALTH_PORT', 4001);
 
-app.listen({ port: WORKER_HEALTH_PORT }, (err) => {
+app.listen({ port: WORKER_HEALTH_PORT, host: '127.0.0.1' }, (err) => {
   if (err) {
     logger.error('Worker health listener startup failed');
     process.exit(1);

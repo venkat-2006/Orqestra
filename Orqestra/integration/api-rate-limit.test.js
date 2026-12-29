@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
+const http = require('node:http');
 const { test } = require('node:test');
 const jwt = require('jsonwebtoken');
 const Redis = require('ioredis');
@@ -34,15 +35,28 @@ test('distributed API limits enforce independent scopes, expiry, outages and ide
       API_RATE_WORKFLOW_READ_MAX: '2', API_RATE_WORKFLOW_WRITE_MAX: '1', API_RATE_EXECUTION_READ_MAX: '2',
       API_RATE_EXECUTION_READ_WINDOW_MS: '2000', API_RATE_TRIGGER_REQUEST_MAX: '8', API_RATE_TRIGGER_ADMISSION_MAX: '2' });
     const token = id => jwt.sign({ id }, process.env.JWT_SECRET);
-    async function request(port, route, { method = 'GET', user, body, key, ip = '127.0.0.1', forwarded } = {}) {
+    function request(port, route, { method = 'GET', user, body, key, source = '127.0.0.1', forwarded } = {}) {
       const headers = {};
       if (user) headers.authorization = 'Bearer ' + token(user);
       if (body) headers['content-type'] = 'application/json';
       if (key) headers['idempotency-key'] = key;
       if (forwarded) headers['x-forwarded-for'] = forwarded;
-      const response = await fetch(`http://${ip}:${port}${route}`, { method, headers,
-        body: body && JSON.stringify(body), signal: AbortSignal.timeout(10000) });
-      return { status: response.status, headers: response.headers, body: await response.json() };
+      return new Promise((resolve, reject) => {
+        const client = http.request({ host: '127.0.0.1', port, path: route, method, headers, localAddress: source,
+          signal: AbortSignal.timeout(10000) }, response => {
+          const chunks = [];
+          response.on('data', chunk => chunks.push(chunk));
+          response.on('error', reject);
+          response.on('end', () => {
+            try {
+              resolve({ status: response.statusCode, headers: new Headers(response.headers),
+                body: JSON.parse(Buffer.concat(chunks)) });
+            } catch (error) { reject(error); }
+          });
+        });
+        client.on('error', reject);
+        client.end(body && JSON.stringify(body));
+      });
     }
     async function startApi(port, overrides = {}) {
       group.start('server.js', { PORT: String(port), ...overrides });
@@ -62,11 +76,11 @@ test('distributed API limits enforce independent scopes, expiry, outages and ide
       await Promise.all([startApi(first), startApi(second)]);
 
       const known = await login(first, 'owner@example.test');
-      const unknown = await login(second, 'Owner@EXAMPLE.TEST', { ip: '[::1]' });
+      const unknown = await login(second, 'Owner@EXAMPLE.TEST', { source: '127.0.0.2' });
       assert.equal(known.status, 401);
       assert.equal(unknown.status, 401);
       assert.deepEqual(known.body, unknown.body);
-      const accountBlocked = await login(first, 'OWNER@example.test', { ip: '[::1]' });
+      const accountBlocked = await login(first, 'OWNER@example.test', { source: '127.0.0.2' });
       assert.equal(accountBlocked.status, 429, 'The account limit is shared across IPs and instances');
       assert.equal((await login(second, 'unregistered@example.test')).status, 401);
       const ipBlocked = await login(first, 'another@example.test', { forwarded: '203.0.113.15' });
@@ -142,7 +156,7 @@ test('distributed API limits enforce independent scopes, expiry, outages and ide
 
       await startApi(generic, { REDIS_PREFIX: prefix + '-general', API_RATE_IP_MAX: '2', API_RATE_USER_MAX: '1' });
       assert.equal((await request(generic, '/protected', { user: 1 })).status, 200);
-      const userBlocked = await request(generic, '/protected', { user: 1, ip: '[::1]' });
+      const userBlocked = await request(generic, '/protected', { user: 1, source: '127.0.0.2' });
       assert.equal(userBlocked.status, 429);
       assert.equal(userBlocked.headers.get('ratelimit-limit'), '1');
       assert.equal((await request(generic, '/not-a-route')).status, 404);

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0",
+    "version": "1.0.0-rc.1",
     "description": "Authenticated workflow automation API. General request limits are IP and account scoped. Idempotent receipt replay counts as a request and does not consume another execution admission. Ops routes require a separate capability and are available when configured."
   },
   "servers": [
@@ -11,6 +11,38 @@
     }
   ],
   "paths": {
+    "/auth/settings": {
+      "get": {
+        "summary": "Read whether account registration is enabled",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Public registration setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "registration_enabled"
+                  ],
+                  "properties": {
+                    "registration_enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/auth/signup": {
       "post": {
         "summary": "Create an account",
@@ -75,7 +107,8 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "description": "Route is available when signup is enabled. Production disables registration by default."
       }
     },
     "/auth/login": {

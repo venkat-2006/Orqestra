@@ -94,3 +94,5 @@ npm.cmd run test:browser
 ~~~
 
 The browser test serves the production build and uses disposable PostgreSQL, Redis and application processes. It exercises registration, visual DAG edits, cycle rejection, execution, and protected diagnostics. Never point the test harness at the recovered environment. The deployment smoke is a separate step in the operations runbook.
+
+Run `npm run syntax`, `npm run release:pack` after the dashboard build, and `npm run test:release` to verify a freshly extracted runtime installation. The release verifies real database grants and uses only disposable services. Run `npm run benchmark` for the bounded synthetic measurements. [Benchmark and interpretation](BENCHMARK.md)

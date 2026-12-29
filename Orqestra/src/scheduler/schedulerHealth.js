@@ -12,7 +12,7 @@ app.get('/scheduler-health', async () => {
 
 const SCHEDULER_HEALTH_PORT = readPort('SCHEDULER_HEALTH_PORT', 4002);
 
-app.listen({ port: SCHEDULER_HEALTH_PORT }, (err) => {
+app.listen({ port: SCHEDULER_HEALTH_PORT, host: '127.0.0.1' }, (err) => {
   if (err) {
     logger.error('Scheduler health listener startup failed');
     process.exit(1);

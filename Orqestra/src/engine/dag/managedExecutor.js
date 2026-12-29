@@ -5,8 +5,10 @@ const { validateWorkflowGraph } = require('./graphValidator');
 const { MAX_STEP_RETRIES, getRetryDelay, sleep, shouldRetry } = require('../../reliability/retryManager');
 const store = require('../../modules/execution/checkpoint.model');
 const { MAX_JOB_ATTEMPTS, ExecutionError, classifyFailure } = require('../../reliability/failurePolicy');
+const { readInteger } = require('../../config/env');
 
 const unfinished = new Set(['pending', 'running']);
+const stepParallelism = readInteger('WORKER_STEP_PARALLELISM', 16, 1, 100);
 
 function requireValidSnapshot(snapshot) {
   if (!Array.isArray(snapshot?.steps) || !snapshot.steps.every(step =>
@@ -151,7 +153,7 @@ async function executeManagedJob(job, { finalDelivery = false } = {}) {
         if (remaining.size === before) throw new Error('Execution has unresolved dependencies');
         continue;
       }
-      const results = await Promise.allSettled(ready.map(async step => {
+      const results = await Promise.allSettled(ready.slice(0, stepParallelism).map(async step => {
         const checkpoint = checkpoints.get(step.id);
         const dependencyOutputs = Object.fromEntries(
           (step.depends_on || []).map(id => [id, checkpoints.get(id).output])

@@ -1,0 +1,85 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+
+const root = path.resolve(__dirname, '..');
+const manifest = require('../package.json');
+const lock = require('../package-lock.json');
+const npmCli = process.env.npm_execpath;
+const output = path.join(root, 'dist', 'release');
+if (!npmCli) throw new Error('Use npm run release:pack');
+if (lock.version !== manifest.version || lock.packages['']?.version !== manifest.version) {
+  throw new Error('Release and lockfile versions differ');
+}
+if (!fs.existsSync(path.join(root, 'dist/dashboard/index.html'))) throw new Error('Build the dashboard first');
+
+const temporaryRoot = path.resolve(os.tmpdir());
+const work = fs.mkdtempSync(path.join(temporaryRoot, 'orqestra-pack-'));
+if (!/^orqestra-pack-[a-z0-9]+$/i.test(path.relative(temporaryRoot, work))) throw new Error('Unexpected staging directory');
+
+function copy(from, to) {
+  const target = path.join(work, to);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.copyFileSync(path.join(root, from), target);
+}
+
+function includeTree(folder, allowed) {
+  for (const item of fs.readdirSync(path.join(root, folder), { withFileTypes: true })) {
+    const name = path.posix.join(folder, item.name);
+    if (item.name.startsWith('.') || item.isSymbolicLink()) throw new Error('Unexpected release source: ' + name);
+    if (name === 'src/testGraphBuilder.js') continue;
+    if (item.isDirectory()) includeTree(name, allowed);
+    else if (item.isFile() && allowed(name)) copy(name, name);
+    else throw new Error('Unexpected release source: ' + name);
+  }
+}
+
+try {
+  for (const [folder, allowed] of [
+    ['src', name => /\.js$/.test(name)],
+    ['cli', name => /\.js$/.test(name)],
+    ['migrations', name => /\/\d{4}_[a-z0-9_]+\.sql$/.test(name)],
+    ['examples', name => /\.(?:yaml|json)$/.test(name)],
+    ['dist/dashboard', name => /^dist\/dashboard\/(?:index\.html|assets\/[a-zA-Z0-9_.-]+\.(?:js|css))$/.test(name)]
+  ]) includeTree(folder, allowed);
+  for (const file of ['docs/openapi.json', 'scripts/migrate.js', 'scripts/backup-local.js', 'scripts/baseline-evidence.js',
+    'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js']) {
+    copy(file, file);
+  }
+  for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'DEPLOYMENT.sql',
+    'deploy/orqestra@.service']) copy('../' + file, file);
+  copy('../INSTALL.md', 'README.md');
+  copy('.env.example', '.env.example');
+  for (const dependency of ['react', 'react-dom', 'scheduler', 'tailwindcss']) {
+    copy('node_modules/' + dependency + '/LICENSE', 'notices/' + dependency + '.txt');
+  }
+  copy('package-lock.json', 'npm-shrinkwrap.json');
+  const runtime = { ...manifest, scripts: Object.fromEntries(Object.entries(manifest.scripts).filter(([key]) =>
+    ['start', 'cli', 'dispatch', 'dlq:consume', 'migrate', 'migrate:status', 'preflight'].includes(key))) };
+  delete runtime.devDependencies;
+  // Keep the lock's root in sync when installing from the extracted application.
+  const shrinkwrap = structuredClone(lock);
+  delete shrinkwrap.packages[''].devDependencies;
+  for (const [file, entry] of Object.entries(shrinkwrap.packages)) if (entry.dev) delete shrinkwrap.packages[file];
+  fs.writeFileSync(path.join(work, 'package.json'), JSON.stringify(runtime, null, 2) + '\n');
+  fs.writeFileSync(path.join(work, 'npm-shrinkwrap.json'), JSON.stringify(shrinkwrap, null, 2) + '\n');
+  const deps = Object.entries(shrinkwrap.packages).filter(([key]) => key).map(([key, entry]) =>
+    [key.split('node_modules/').at(-1), entry.version, entry.license ?? 'see package notice'].join('\t')).sort();
+  fs.writeFileSync(path.join(work, 'DEPENDENCIES.txt'), 'Package\tVersion\tDeclared license\n' + [...new Set(deps)].join('\n') + '\n');
+  fs.mkdirSync(output, { recursive: true });
+  const packed = JSON.parse(execFileSync(process.execPath, [
+    npmCli, 'pack', '--json', '--ignore-scripts', '--pack-destination', output
+  ], { cwd: work, encoding: 'utf8' }))[0];
+  const names = packed.files.map(file => file.path);
+  if (!['.env.example', 'dist/dashboard/index.html', 'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt']
+    .every(name => names.includes(name)) || names.some(name => /(^|\/)(?:\.env(?!\.example$)|node_modules|ref[12]\.txt|logs?)(?:\/|$)/i.test(name))) {
+    throw new Error('Unexpected release inventory');
+  }
+  const digest = createHash('sha256').update(fs.readFileSync(path.join(output, packed.filename))).digest('hex');
+  fs.writeFileSync(path.join(output, 'SHA256SUMS.txt'), digest + '  ' + packed.filename + '\n');
+  console.log(packed.filename + '  ' + packed.files.length + ' files  SHA-256 ' + digest);
+} finally {
+  fs.rmSync(work, { recursive: true, force: true });
+}

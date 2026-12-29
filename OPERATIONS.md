@@ -1,4 +1,4 @@
-# Orqestra operations and Phase 7.3.7B runbook
+# Orqestra operations and controlled deployment runbook
 
 This runbook records the completed Phase 7.3 cutover and describes how to operate the recovered Windows environment. Future schema changes and restarts of running services require separate approval.
 
@@ -81,6 +81,14 @@ Build with Node.js 22.13 or newer from the package directory using `npm.cmd ci` 
 Phase 8 needs no migration. Use the controlled drain, protected backups and isolated restore gates below before restarting the matched API and background services. Verify a log-only run through the dashboard and use the CLI with the same receipt key to confirm a replay returns the original execution. Verify execution and checkpoint results, bound the smoke to a new test workflow and account for the exact added records and retained job. Confirm unchanged row and queue evidence before reopening the usual port.
 
 Release `da30fa2` passed 24 unit tests, 22 isolated backend integration tests, a Chromium end-to-end test, the production build, lint and secret scans. Both cutover backups passed checksum and isolated restore checks. The live dashboard accepted one new log-only run, saved two successful checkpoints and displayed the result. The CLI verified the execution and returned the same execution ID after retrying its original receipt key. The original row and job fingerprints matched after the smoke, including all 184 historical unmanaged executions, existing idempotency receipts and all 1,079 prior workflow jobs. The retained workflow total became 1,080. All five application processes were healthy and the scheduler reported paused. The dashboard and OpenAPI document are served on the usual API port.
+
+## Phase 9 release and supervised startup
+
+Use the archive checksum and installation commands in [INSTALL.md](INSTALL.md). The archived release includes the dashboard and CLI and uses the runtime shrinkwrap on both Windows and Linux. Install a maintained Node.js LTS release that satisfies the package requirement. On Ubuntu 24.04 install PostgreSQL 16 and Redis with `sudo apt-get install postgresql-16 redis-server`. Check the native processes with `pg_isready` and `redis-cli PING` using the configured authenticated connection. On a fresh Windows setup use the native PostgreSQL installer and the Redis package in WSL Ubuntu. Existing installations use the service checks below. Keep the services on their own persistent volumes.
+
+The Linux template expects the approved release at `/opt/orqestra/current` and the private runtime environment in `/etc/orqestra/service.env`. Install the [systemd unit](deploy/orqestra@.service) in `/etc/systemd/system`, reload the unit definitions with `systemctl daemon-reload`, and start `orqestra@api`, `orqestra@worker`, `orqestra@dispatcher`, `orqestra@dlq`, and `orqestra@scheduler` within the maintenance hold. Enable units after verification if boot startup is intended. On Windows, use `node scripts/service.js <role>` in a dedicated foreground console for each role or an equivalent cooperative supervisor. Run `npm run preflight` before opening intake. Stop the API and scheduler first, drain the remaining services, then stop worker, dispatcher and DLQ. [Production configuration, privileges, proxy and recovery](PRODUCTION.md)
+
+For every release, link the commit's actual CI run, verify the published candidate artifact checksum, and record the isolated smoke result. Keep publication approval separate from preparing artifacts. [Release notices](RELEASE_NOTICES.md)
 
 ## Backup, restore and rehearsal
 

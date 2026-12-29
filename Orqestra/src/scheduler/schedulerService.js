@@ -1,4 +1,4 @@
-const { readPort } = require('../config/env');
+const { readPort, readFlag, profile } = require('../config/env');
 readPort('SCHEDULER_HEALTH_PORT', 4002);
 const logger = require('../observability/logger');
 const workflowModel = require('../modules/workflow/workflow.model');
@@ -19,14 +19,13 @@ async function pollScheduler() {
 }
 
 if (require.main === module) {
-  const enabled = process.env.SCHEDULER_ENABLED ?? 'true';
-  if (!['true', 'false'].includes(enabled)) throw new Error('SCHEDULER_ENABLED must be true or false');
+  const enabled = readFlag('SCHEDULER_ENABLED', profile() !== 'production');
   let polling;
   let lastPoll;
   const heartbeat = require('../observability/heartbeat').startHeartbeat('scheduler', () => ({
-    state: enabled === 'false' ? 'paused' : lastPoll && Date.now() - lastPoll < 25000 ? 'ready' : 'degraded'
+    state: !enabled ? 'paused' : lastPoll && Date.now() - lastPoll < 25000 ? 'ready' : 'degraded'
   }));
-  const timer = enabled === 'true' ? setInterval(() => {
+  const timer = enabled ? setInterval(() => {
     if (polling) return;
     polling = pollScheduler().then(() => { lastPoll = Date.now(); }).catch(() => {
       heartbeat.failure();

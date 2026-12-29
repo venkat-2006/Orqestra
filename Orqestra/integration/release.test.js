@@ -1,0 +1,83 @@
+const assert = require('node:assert/strict');
+const { createHash, randomBytes, randomUUID } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { readFile, mkdir } = require('node:fs/promises');
+const path = require('node:path');
+const { test } = require('node:test');
+const { chromium } = require('playwright');
+const { withDatabase } = require('./environment');
+const { services, allocatePorts, waitFor } = require('./process-fixtures');
+const { version } = require('../package.json');
+
+test('clean production installation uses the verified archive, least privileges, CLI and dashboard', { timeout: 240000 }, () =>
+  withDatabase('release', async (pool, databaseUrl) => {
+    const filename = 'orqestra-' + version + '.tgz';
+    const artifacts = path.resolve(__dirname, '../dist/release');
+    const archive = path.join(artifacts, filename);
+    const sha = createHash('sha256').update(await readFile(archive)).digest('hex');
+    assert.equal((await readFile(path.join(artifacts, 'SHA256SUMS.txt'), 'utf8')).trim(), sha + '  ' + filename);
+    const dir = path.resolve('packed-release');
+    await mkdir(dir);
+    execFileSync('tar', ['-xzf', archive, '-C', dir]);
+    const cwd = path.join(dir, 'package');
+    const [port, workerPort, schedulerPort] = await allocatePorts(3);
+    const redisPort = Number(process.env.ORQESTRA_TEST_REDIS_PORT);
+    assert.ok(redisPort > 1024 && ![6379, 6380].includes(redisPort));
+    const origin = 'http://127.0.0.1:' + port;
+    const operator = randomBytes(32).toString('hex');
+    const runtimePassword = randomBytes(24).toString('hex');
+    const runtime = new URL(databaseUrl);
+    runtime.username = 'orqestra_runtime';
+    runtime.password = runtimePassword;
+    // This administrative connection is the generated disposable test database.
+    await pool.query("CREATE ROLE orqestra_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '" + runtimePassword + "'");
+    const env = { ...process.env, ORQESTRA_PROFILE: 'production', DASHBOARD_ENABLED: 'true',
+      DATABASE_URL: runtime.href, PORT: String(port), REDIS_PORT: String(redisPort),
+      REDIS_PREFIX: 'release-' + process.env.ORQESTRA_TEST_ID, OPS_TOKEN: operator,
+      WORKER_HEALTH_PORT: String(workerPort), SCHEDULER_HEALTH_PORT: String(schedulerPort) };
+    delete env.API_SIGNUP_ENABLED;
+    delete env.SCHEDULER_ENABLED;
+    const runNode = (args, extra = {}, timeout = 30000) => execFileSync(process.execPath, args, {
+      env: { ...env, ...extra }, cwd, timeout, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+    });
+    const npm = process.env.npm_execpath;
+    assert.ok(npm, 'Run the release smoke through npm run test:release');
+    try {
+      runNode([npm, 'ci', '--omit=dev', '--no-audit', '--no-fund'], {}, 90000);
+      runNode(['scripts/migrate.js', 'apply'], { MIGRATION_DATABASE_URL: databaseUrl });
+      await pool.query(await readFile(path.join(cwd, 'DEPLOYMENT.sql'), 'utf8'));
+      assert.equal(JSON.parse(runNode(['scripts/preflight.js'])).pending_migrations, 0);
+    } catch (error) {
+      assert.fail('Clean installation, migrations or preflight failed (exit ' + (error.status ?? 'unknown') + ')');
+    }
+    const group = services(env);
+    const launch = (role, extra) => group.start(path.join(cwd, 'scripts/service.js'), extra, [], [role]);
+    const available = () => waitFor(() => fetch(origin + '/ready').then(r => r.ok, () => false), 'installed API');
+    let browser;
+    try {
+      const bootstrap = launch('api', { API_SIGNUP_ENABLED: 'true' });
+      await available();
+      const user = { email: 'release-smoke@example.test', password: randomUUID() };
+      const signup = await fetch(origin + '/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(user) });
+      assert.equal(signup.status, 200);
+      const { token } = await signup.json();
+      await group.stop(bootstrap);
+      launch('api');
+      for (const role of ['worker', 'dispatcher', 'dlq', 'scheduler']) launch(role);
+      await available();
+      const settings = await fetch(origin + '/auth/settings');
+      assert.equal(settings.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await settings.json(), { registration_enabled: false });
+      assert.equal((await fetch(origin + '/auth/signup', { method: 'POST' })).status, 404);
+      await assert.rejects(pool.query('SET ROLE orqestra_runtime; CREATE TABLE public.permission_test(id int)'), { code: '42501' });
+      const { dashboardScenario } = await import('../browser/scenario.mjs');
+      browser = await chromium.launch();
+      const run = await dashboardScenario(await browser.newPage(), { origin, operator, createUser: false, user, name: 'Packaged runtime smoke' });
+      assert.equal(JSON.parse(runNode(['cli/index.js', '--api', origin, '--json', 'execution', 'status', String(run.execution)],
+        { ORQESTRA_TOKEN: token })).execution.status, 'success');
+    } finally {
+      try { await browser?.close(); } finally { await group.close(); }
+    }
+  })
+);

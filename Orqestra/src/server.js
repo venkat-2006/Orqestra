@@ -7,7 +7,7 @@ const { onShutdown } = require('./config/shutdown');
 const pool = require('./config/db');
 
 const app = createApi();
-const startup = app.listen({ port: PORT }).then(() => logger.info(`Server running on port ${PORT}`));
+const startup = app.listen({ port: PORT, host: '127.0.0.1' }).then(() => logger.info(`Server running on port ${PORT}`));
 onShutdown(async () => {
   await startup;
   try {

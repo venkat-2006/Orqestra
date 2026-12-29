@@ -1,0 +1,14 @@
+-- Apply only to a new dedicated Orqestra database as its migration owner,
+-- after creating the orqestra_runtime login and applying all migrations.
+-- The runtime must not be a member of the owner role.
+BEGIN;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO orqestra_runtime;
+GRANT SELECT, INSERT ON public.users TO orqestra_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.workflows TO orqestra_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.executions, public.execution_steps,
+  public.execution_outbox, public.execution_failures TO orqestra_runtime;
+GRANT SELECT, INSERT ON public.api_idempotency TO orqestra_runtime;
+GRANT SELECT ON public.orqestra_schema_migrations TO orqestra_runtime;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO orqestra_runtime;
+COMMIT;
