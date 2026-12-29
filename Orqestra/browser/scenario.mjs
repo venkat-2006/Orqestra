@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { selectOrCreate } from './session.mjs';
-import { preview } from './public-scenario.mjs';
+import { expectGraphToFit, preview } from './public-scenario.mjs';
 
 export async function dashboardScenario(page, { origin, user, operator, createUser, name, collect = true }) {
   const errors = [];
@@ -44,9 +44,11 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   await page.getByRole('button', { name: 'Save workflow' }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.locator('.flow-canvas .react-flow__node').first()).toBeVisible();
+  await expectGraphToFit(page);
   await preview(page,'10-workflow-editor');
   await page.setViewportSize({width:768,height:940});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(769);
+  await expectGraphToFit(page);
   await preview(page,'14-editor-tablet');
   await page.setViewportSize({width:390,height:844});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);

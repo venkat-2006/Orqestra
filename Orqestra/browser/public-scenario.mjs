@@ -3,6 +3,17 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import axe from 'axe-core';
 
+export async function expectGraphToFit(page) {
+  await expect.poll(() => page.locator('.flow-canvas').first().evaluate(canvas => {
+    const viewport = canvas.getBoundingClientRect();
+    const nodes = [...canvas.querySelectorAll('.react-flow__node')].map(node => node.getBoundingClientRect());
+    if (nodes.length < 2) return false;
+    const left = Math.min(...nodes.map(node => node.left));
+    const right = Math.max(...nodes.map(node => node.right));
+    return left >= viewport.left && right <= viewport.right && right - left > viewport.width * 0.55;
+  })).toBe(true);
+}
+
 export async function preview(page, filename) {
   const output = process.env.ORQESTRA_PREVIEWS;
   if (output) {
@@ -47,6 +58,7 @@ export async function publicScenario(page, origin) {
   await page.getByRole('button',{name:'Run simulation'}).click();
   await expect(page.getByRole('region',{name:'Execution timeline'})).toContainText('Skipped after dependency failure');
   await page.setViewportSize({width:1440,height:960});
+  await expectGraphToFit(page);
   await preview(page,'03-playground-desktop');
   await page.getByLabel('Workflow',{exact:true}).selectOption('idempotency');
   await page.getByRole('button',{name:'Send or repeat request'}).click();
