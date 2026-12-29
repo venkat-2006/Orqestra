@@ -145,7 +145,8 @@ test('distributed API limits enforce independent scopes, expiry, outages and ide
       assert.equal((await trigger(second, 1, 'same-key')).status, 503);
       assert.equal(await receiptCount(), 3);
       proxy.online();
-      await waitFor(async () => (await request(second, '/health')).body.rate_limit_redis === 'available', 'Redis reconnects');
+      await Promise.all([first, second].map(port => waitFor(async () =>
+        (await request(port, '/health')).body.rate_limit_redis === 'available', `Redis reconnects on API port ${port}`)));
       assert.deepEqual((await trigger(second, 1, 'same-key')).body, a.body);
       assert.equal((await trigger(first, 1, 'same-key')).status, 202);
       const requestBlocked = await trigger(second, 1, 'same-key');
