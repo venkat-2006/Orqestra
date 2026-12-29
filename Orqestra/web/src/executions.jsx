@@ -71,10 +71,46 @@ export function Overview({ api, publicApi }) {
 }
 
 function duration(milliseconds) {
-  if (!Number.isFinite(milliseconds)) return '—';
-  if (milliseconds < 1000) return milliseconds + ' ms';
-  if (milliseconds < 60000) return (milliseconds/1000).toFixed(1) + ' s';
-  return Math.floor(milliseconds/60000) + ' min ' + Math.floor(milliseconds/1000%60) + ' s';
+  if (milliseconds===null || milliseconds===undefined || milliseconds==='') return '—';
+  const value = Number(milliseconds);
+  if (!Number.isFinite(value) || value<0) return '—';
+  if (value < 1000) return Math.round(value) + ' ms';
+  if (value < 60000) return (value/1000).toFixed(1) + ' s';
+  return Math.floor(value/60000) + ' min ' + Math.floor(value/1000%60) + ' s';
+}
+
+function stepRange(step) {
+  const start = Date.parse(step.started_at);
+  const end = Date.parse(step.finished_at);
+  return Number.isFinite(start) && Number.isFinite(end) && end>=start ? {start,end} : null;
+}
+
+function durationOf(run) {
+  if (run.duration_ms!=null) return duration(run.duration_ms);
+  const range = stepRange(run);
+  return duration(range ? range.end-range.start : null);
+}
+
+function StepWaterfall({ steps, onSelect }) {
+  const recorded = steps.flatMap(step=>{
+    const range = stepRange(step);
+    return range ? [{...range,id:step.id,stepId:step.step_id,status:step.status}] : [];
+  });
+  if (!recorded.length) return null;
+  const start = Math.min(...recorded.map(step=>step.start));
+  const elapsed = Math.max(...recorded.map(step=>step.end))-start;
+  const span = Math.max(1,elapsed);
+  return <div className="step-waterfall" role="region" aria-label="Recorded step timing">
+    <div className="waterfall-scale"><span>First recorded step</span><span>{duration(elapsed)}</span></div>
+    <ol>{recorded.map(step=><li key={step.id}>
+      <button type="button" className="waterfall-step" onClick={()=>onSelect(step.stepId,step.id)}
+        aria-label={step.stepId+', '+step.status+', started '+duration(step.start-start)+' after the first step, duration '+duration(step.end-step.start)}>
+        <span>{step.stepId}</span><span className="waterfall-track" aria-hidden="true"><i data-status={step.status}
+          style={{insetInlineStart:(step.start-start)/span*100+'%',width:(step.end-step.start)/span*100+'%'}}/></span>
+        <span>{duration(step.end-step.start)}</span>
+      </button>
+    </li>)}</ol>
+  </div>;
 }
 
 function ExecutionTable({ rows }) {
@@ -86,7 +122,7 @@ function ExecutionTable({ rows }) {
       <td><a className="table-link" href={'#workflows/' + row.workflow_id}>{row.workflow_name}</a></td>
       <td><Status value={row.status} />{row.moved_to_dlq && <span className="status bad ml-2">DLQ</span>}</td>
       <td>{row.trigger_type || '—'}</td><td>{row.attempts_started ?? '—'}</td><td>{displayDate(row.started_at)}</td>
-      <td>{duration(row.duration_ms)}</td>
+      <td>{durationOf(row)}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -144,9 +180,10 @@ export function ExecutionDetails({ api, id }) {
     schedule(); document.addEventListener('visibilitychange',schedule);
     return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
   },[status,state.error,retry,refresh]);
-  function inspect(stepId) {
+  function inspect(stepId, rowId) {
     setSelected(stepId);
-    const row = document.getElementById('execution-step-' + stepId);
+    const record = rowId ?? state.data?.steps.find(step=>step.step_id===stepId)?.id;
+    const row = document.getElementById('execution-step-' + record);
     if (row) {
       row.open = true;
       row.querySelector('summary')?.focus({preventScroll:true});
@@ -163,7 +200,7 @@ export function ExecutionDetails({ api, id }) {
           <div><dt>Trigger</dt><dd>{execution.trigger_type || 'Unknown'}</dd></div>
           <div><dt>Workflow</dt><dd><a href={'#workflows/' + execution.workflow_id}>#{execution.workflow_id}</a></dd></div>
           <div><dt>Worker attempts</dt><dd>{execution.attempts_started ?? '—'}</dd></div>
-          <div><dt>Duration</dt><dd>{duration(execution.duration_ms)}</dd></div>
+          <div><dt>Duration</dt><dd>{durationOf(execution)}</dd></div>
           <div><dt>Started</dt><dd>{displayDate(execution.started_at)}</dd></div>
           <div><dt>Finished</dt><dd>{displayDate(execution.finished_at)}</dd></div>
           <div><dt>DLQ</dt><dd>{execution.moved_to_dlq ? 'Moved to DLQ' : 'No'}</dd></div>
@@ -179,8 +216,9 @@ export function ExecutionDetails({ api, id }) {
       <section className="panel mt-5">
         <h2>Step timeline</h2>
         {steps.length>0 && <p className="muted">Open a checkpoint to inspect its timing, retry count and recorded output.</p>}
+        <StepWaterfall steps={steps} onSelect={inspect}/>
         {steps.length === 0 && <Notice>No step results have been recorded.</Notice>}
-        {steps.map(step => <details className="step-result" key={step.id} id={'execution-step-'+step.step_id}
+        {steps.map(step => <details className="step-result" key={step.id} id={'execution-step-'+step.id}
           onToggle={event=>{
             const open=event.currentTarget.open;
             setExpanded(previous=>open ? [...new Set([...previous,step.id])] : previous.filter(id=>id!==step.id));
@@ -188,8 +226,7 @@ export function ExecutionDetails({ api, id }) {
           <summary><strong>{step.step_id}</strong><span className="muted">{step.step_type}</span><Status value={step.status} />
             <span className="muted">Retries {step.retry_count ?? 0}</span></summary>
           {step.error_message && <p className="notice">{step.error_message}</p>}
-          <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)} · {
-            step.started_at&&step.finished_at?duration(Date.parse(step.finished_at)-Date.parse(step.started_at)):'—'}</p>
+          <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)} · {durationOf(step)}</p>
           {step.output === null ? <p className="muted mt-2">No output recorded.</p> :
             expanded.includes(step.id)&&<OutputEvidence value={step.output}/>}
         </details>)}

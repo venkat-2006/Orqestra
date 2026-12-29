@@ -105,7 +105,7 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
     return await page.locator('dd .status').first().textContent().catch(() => '');
   }, { timeout: 17000 }).toBe('success');
   const summary = page.locator('summary').filter({ hasText: 'step-2' });
-  await summary.click();
+  await page.getByRole('region',{name:'Recorded step timing'}).getByRole('button',{name:/^step-2, success/}).click();
   await summary.locator('..').getByRole('button',{name:'Show raw JSON'}).click();
   await expect(summary.locator('..').locator('pre')).toContainText('Phase 8 browser smoke');
   if(collect) await expect(summary.locator('..').locator('pre')).toContainText('region');

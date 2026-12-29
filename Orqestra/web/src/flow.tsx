@@ -26,7 +26,7 @@ function Card({ data, selected }: NodeProps<GraphNode>) {
   return <div className={'flow-card' + (selected ? ' selected' : '')} data-status={data.state || 'idle'}>
     {!['manual', 'cron'].includes(data.kind) && <Handle type="target" position={Position.Left} />}
     <span className={'flow-glyph ' + data.kind}><Icon size={17} /></span>
-    <span className="flow-label"><strong>{data.label}</strong><small>{data.kind}{data.state ? ' · ' + data.state : ''}</small></span>
+    <span className="flow-label"><strong>{data.label}</strong><small title={data.state ? data.kind+' · '+data.state : data.kind}>{data.kind}{data.state ? ' · ' + data.state : ''}</small></span>
     <Handle type="source" position={Position.Right} />
   </div>;
 }
