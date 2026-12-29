@@ -2,6 +2,7 @@ const { CronExpressionParser } = require('cron-parser');
 const { HttpError } = require('../../utils/httpErrors');
 const { validateWorkflowGraph } = require('../../engine/dag/graphValidator');
 const { validateAction } = require('../../engine/actionRegistry');
+const { validateInputs } = require('./workflowInputs');
 
 const stepId = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
@@ -54,6 +55,8 @@ function validateDefinition(value) {
     throw new HttpError(400, 'Invalid workflow graph: ' + error.message);
   }
   validateEditorLayout(config.editor_layout, steps);
+  if (Object.hasOwn(config, 'accepted_inputs')) throw new HttpError(400, 'Accepted inputs are assigned by the execution service');
+  validateInputs(config.inputs, trigger_type, steps);
   let nextRunAt = null;
   let nextScheduledAt = null;
   let cronExpression = null;

@@ -2,13 +2,15 @@ const { CronExpressionParser } = require('cron-parser');
 const transaction = require('../../config/transaction');
 const { HttpError } = require('../../utils/httpErrors');
 const { MANUAL_TRIGGER_OPERATION, describeManualRequest } = require('./manualIdempotency');
+const { resolveInputs } = require('../workflow/workflowInputs');
 
-async function insertIntent(client, workflow, occurrence = null) {
+async function insertIntent(client, workflow, occurrence = null, inputs) {
   let snapshot = workflow.config;
   if (snapshot && Object.hasOwn(snapshot, 'editor_layout')) {
     const { editor_layout: _layout, ...definition } = snapshot;
     snapshot = definition;
   }
+  if (inputs !== undefined) snapshot = { ...snapshot, accepted_inputs: inputs };
   const { rows: [execution] } = await client.query(
     `INSERT INTO executions (workflow_id, user_id, status, execution_version, workflow_snapshot, scheduled_for, started_at)
      VALUES ($1, $2, 'pending', 1, $3, $4, NULL)
@@ -22,12 +24,12 @@ async function insertIntent(client, workflow, occurrence = null) {
   return execution.id;
 }
 
-function acceptManual(workflowId, userId, key, admit) {
+function acceptManual(workflowId, userId, key, admit, inputs = {}) {
   return transaction(async client => {
     let scope;
     let fingerprint;
     if (key !== undefined) {
-      const request = describeManualRequest(workflowId, key);
+      const request = describeManualRequest(workflowId, key, inputs);
       scope = [userId, MANUAL_TRIGGER_OPERATION, request.keyDigest];
       fingerprint = request.fingerprint;
       // Lock even on a miss. The next statement gets a fresh READ COMMITTED snapshot.
@@ -47,11 +49,11 @@ function acceptManual(workflowId, userId, key, admit) {
       }
     }
     const { rows: [workflow] } = await client.query(
-      'SELECT id, user_id, config FROM workflows WHERE id = $1 AND user_id = $2 FOR KEY SHARE',
+      'SELECT id, user_id, trigger_type, config FROM workflows WHERE id = $1 AND user_id = $2 FOR KEY SHARE',
       [workflowId, userId]
     );
     if (!workflow) return null;
-    const executionId = await insertIntent(client, workflow);
+    const executionId = await insertIntent(client, workflow, null, resolveInputs(workflow.config, workflow.trigger_type, inputs));
     if (scope) {
       await client.query(`INSERT INTO public.api_idempotency
         (user_id, operation, key_digest, request_fingerprint, execution_id) VALUES ($1, $2, $3, $4, $5)`,

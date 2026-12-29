@@ -6,7 +6,7 @@ function project(fields, source) {
     missing:fields.filter(field=>!values.includes(field)) };
 }
 
-export function simulationPlan(steps, scenario = 'success') {
+export function simulationPlan(steps, scenario = 'success', inputs = {}) {
   const events = [];
   const outcomes = new Map();
   const target = steps[0]?.id;
@@ -30,6 +30,7 @@ export function simulationPlan(steps, scenario = 'success') {
     const output = step.type === 'http' ? { status: 200, data: { service: 'fixture', healthy: true }, simulated: true }
       : step.type === 'collect' ? Object.fromEntries((step.depends_on || []).map(id => [id, outcomes.get(id).output]))
       : step.type === 'select-fields' ? project(step.fields, deps[0]?.output)
+      : step.type === 'workflow-inputs' ? { ...inputs }
       : { message: step.message };
     const state = failure ? 'failed' : 'success';
     add(end, state, failure ? 'Permanent action failure' : 'Checkpoint completed', failure ? undefined : output);

@@ -6,9 +6,12 @@ import { resolve, basename, extname } from 'node:path';
 import { chromium } from 'playwright';
 
 const baseline = process.argv[2];
-if (!baseline) throw new Error('Pass the rc.3 dist/dashboard directory from the verified archive');
+if (!baseline) throw new Error('Pass the baseline dist/dashboard directory from a verified archive');
 const roots = [resolve(baseline), resolve('dist/dashboard')];
-const output = resolve('.previews/rc4-performance');
+const { version: candidate } = JSON.parse(await readFile('package.json', 'utf8'));
+const release = Number(candidate.match(/-rc\.(\d+)$/)?.[1]);
+if (!Number.isInteger(release) || release < 2) throw new Error('Expected a release candidate version');
+const output = resolve(`.previews/rc${release}-performance`);
 await mkdir(output,{recursive:true});
 const media = new Map([['.html','text/html'],['.css','text/css'],['.js','text/javascript'],
   ['.woff2','font/woff2'],['.svg','image/svg+xml'],['.png','image/png']]);
@@ -37,7 +40,7 @@ try {
   for (let slot=0;slot<6;slot++) {
     const version = slot%2;
     root = roots[version];
-    const report = resolve(output,`rc${version+3}-run-${Math.floor(slot/2)+1}.json`);
+    const report = resolve(output,`rc${release-1+version}-run-${Math.floor(slot/2)+1}.json`);
     await new Promise((accept,reject)=>{
       const run=spawn(process.execPath,[resolve('node_modules/lighthouse/cli/index.js'),url,
         '--only-categories=performance,accessibility,best-practices,seo',
@@ -57,9 +60,9 @@ try {
       jsBytes:scripts.reduce((sum,script)=>sum+script.resourceSize,0)
     };
     records[version].push(profile);
-    console.log(JSON.stringify({version:version+3,profile}));
+    console.log(JSON.stringify({version:release-1+version,profile}));
   }
   console.log(JSON.stringify(records.map((runs,index)=>({
-    version:index+3,median:Object.fromEntries(Object.keys(runs[0]).map(key=>[key,median(runs.map(run=>run[key]))]))
+    version:release-1+index,median:Object.fromEntries(Object.keys(runs[0]).map(key=>[key,median(runs.map(run=>run[key]))]))
   }))));
 } finally { await new Promise(resolve=>server.close(resolve)); }

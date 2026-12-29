@@ -76,6 +76,17 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
     await page.mouse.move(x+14,y-54,{steps:4});
     await page.mouse.up();
     await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await page.getByRole('button',{name:'Review changes'}).click();
+    const review = page.getByRole('region',{name:'Changes to this workflow'});
+    await expect(review.getByText('Canvas positions')).toBeVisible();
+    await expect(review.getByText('Editor only')).toBeVisible();
+    await preview(page,'16-change-review-desktop');
+    await page.getByLabel('Color theme').selectOption('light');
+    await page.setViewportSize({width:390,height:844});
+    await expect(review.getByText('Canvas positions')).toBeVisible();
+    await preview(page,'17-change-review-mobile-light');
+    await page.setViewportSize({width:1280,height:900});
+    await page.getByLabel('Color theme').selectOption('dark');
     await page.getByRole('button',{name:'Save workflow'}).click();
     await expect(page.getByText('Workflow saved.')).toBeVisible();
     await page.getByRole('link',{name:'Workflows',exact:true}).first().click();

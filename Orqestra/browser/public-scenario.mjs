@@ -23,7 +23,7 @@ export async function preview(page, filename, fullPage = true) {
   }
 }
 
-export async function publicScenario(page, origin) {
+export async function publicScenario(page, origin, { clipboardPermissions = true } = {}) {
   const pageErrors = [];
   const unexpectedRequests = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -90,10 +90,14 @@ export async function publicScenario(page, origin) {
   await page.getByRole('textbox',{name:'Search documentation'}).fill('idempotency');
   await page.getByRole('navigation',{name:'Search results'}).getByRole('link',{name:'Idempotency and rate limits',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Idempotency and rate limits'})).toBeVisible();
-  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
+  if (clipboardPermissions) await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
   await page.getByRole('button',{name:'Copy',exact:true}).click();
-  await expect(page.getByText('Copied',{exact:true})).toBeVisible();
-  expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('Idempotency-Key');
+  if (clipboardPermissions) {
+    await expect(page.getByText('Copied',{exact:true})).toBeVisible();
+    expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('Idempotency-Key');
+  } else {
+    await expect(page.getByText(/^(Copied|Select the text to copy it)$/)).toBeVisible();
+  }
   await preview(page,'05-documentation');
   await page.getByLabel('Color theme').selectOption('light');
   await expect(page.locator('html')).toHaveAttribute('data-theme','light');

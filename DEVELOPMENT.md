@@ -108,3 +108,37 @@ The interactive REST reference at `/docs/api/` loads Scalar on demand and reads 
 In the editor, choose JSON or YAML, select **Edit definition**, and validate and apply the document. This updates the in-memory editor only. **Save workflow** persists the definition and its optional layout. Use **Run saved workflow** for a separate explicit execution. The select-fields action requires one dependency and between 1 and 20 unique top-level names. It returns `values` and `missing`; a non-object input returns every requested name as missing.
 
 Run `npm run syntax`, `npm run release:pack` after the dashboard build, and `npm run test:release` to verify a freshly extracted runtime installation. The release verifies real database grants and uses only disposable services. Run `npm run benchmark` for the bounded synthetic measurements. [Benchmark and interpretation](BENCHMARK.md)
+
+## Review and protect workflow edits
+
+In an existing workflow select **Review changes** after editing. The review shows affected step IDs and dependency changes without printing raw action configuration. Canvas positions are marked as editor-only. The dashboard sends the current definition token on save. If it receives `412`, keep a copy of your draft and compare it with the latest saved workflow in another tab.
+
+`orqestra workflow inspect 42 --json` shows `revision`. Pass that value to `orqestra workflow edit 42 report.yaml --revision <revision>`. Scheduler progress does not invalidate an editing token. Tokens identify editable content and are reusable when the same definition returns. They do not record previous definitions or establish a revision timeline.
+
+## Build a parameterized manual workflow
+
+Import **Prepare a report request**, or start from this portable definition:
+
+```yaml
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Prepare a report request
+  trigger_type: manual
+  config:
+    inputs:
+      - {name: region, type: string, required: true}
+      - {name: days, type: integer, default: 7}
+    steps:
+      - {id: parameters, type: workflow-inputs}
+      - id: report-request
+        type: select-fields
+        depends_on: [parameters]
+        fields: [region, days]
+```
+
+Save, choose **Run saved workflow**, enter a region, then submit. The `parameters` checkpoint returns the accepted key-value object. The `report-request` checkpoint shows `values` and `missing`. In the API, send `{"inputs":{"region":"west"}}`. In the CLI, put `{"region":"west"}` in a JSON file and pass it to `workflow run --inputs`. The editor's JSON and YAML views also support authoring input definitions.
+
+Declare 1–16 unique input names with lowercase letters, digits and underscores, starting with a letter, up to 32 characters. Use a string of up to 1,024 characters, a safe JSON integer, or a boolean. A matching default supplies an omitted value. An optional field without a default is absent from the output. Unknown inputs, missing required inputs, and wrong types return `400` before recording an execution. The root input reader takes no dependencies and a workflow may declare only one. Other steps can consume its output through explicitly declared DAG dependencies. Inputs are non-secret and are stored as part of normal execution history. The playbook for secret handling still applies to definitions, outputs and logs.
+
+The isolated browser suite can run against `firefox` or `webkit` with `ORQESTRA_TEST_BROWSER` after installing the corresponding official Playwright browser and OS dependencies. It exercises the same production dashboard, public routes, Scalar reference and isolated data flow as Chromium. Chromium separately checks programmatic clipboard readback.

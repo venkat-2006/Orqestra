@@ -1,4 +1,7 @@
 const pool = require('../../config/db');
+const transaction = require('../../config/transaction');
+const { HttpError } = require('../../utils/httpErrors');
+const { workflowRevision } = require('./workflowRevision');
 
 async function createWorkflow(
   userId,
@@ -65,14 +68,22 @@ async function getWorkflowById(id, userId) {
   return result.rows[0];
 }
 
-async function updateWorkflow(id, userId, { name, triggerType, config, cronExpression, nextRunAt }) {
-  const { rows: [workflow] } = await pool.query(
+async function updateWorkflow(id, userId, { name, triggerType, config, cronExpression, nextRunAt }, expected) {
+  return transaction(async client => {
+    const { rows: [current] } = await client.query(
+      'SELECT * FROM workflows WHERE id = $1 AND user_id = $2 FOR UPDATE', [id, userId]);
+    if (!current) throw new HttpError(404, 'Workflow not found');
+    if (expected !== undefined && workflowRevision(current) !== expected) {
+      throw new HttpError(412, 'Workflow changed since it was loaded. Keep a copy of your edits before reloading.');
+    }
+    const { rows: [workflow] } = await client.query(
     `UPDATE workflows SET name = $3, trigger_type = $4, config = $5, cron_expression = $6,
          next_run_at = CASE WHEN trigger_type = 'cron' AND $4 = 'cron' AND cron_expression = $6
            AND next_run_at IS NOT NULL AND $7::timestamp IS NOT NULL THEN next_run_at ELSE $7::timestamp END
      WHERE id = $1 AND user_id = $2 RETURNING *`,
-    [id, userId, name, triggerType, config, cronExpression, nextRunAt]);
-  return workflow;
+      [id, userId, name, triggerType, config, cronExpression, nextRunAt]);
+    return workflow;
+  });
 }
 
 async function deleteWorkflow(id, userId) {

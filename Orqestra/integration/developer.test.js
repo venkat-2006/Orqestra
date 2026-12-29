@@ -26,10 +26,11 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
     assert.ok(!isAbsolute(localRelative) && /^orqestra-cli-test-[A-Za-z0-9]+$/.test(localRelative));
     const password = randomUUID();
     const credentials = name => ({ email: name + '@developer.example.test', password });
-    async function api(route, status, { method = 'GET', token, data, key } = {}) {
+    async function api(route, status, { method = 'GET', token, data, key, revision } = {}) {
       const response = await fetch(origin + route, { method, signal: AbortSignal.timeout(7000),
         headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}),
-          ...(key ? { 'idempotency-key': key } : {}) }, body: data ? JSON.stringify(data) : undefined });
+          ...(key ? { 'idempotency-key': key } : {}), ...(revision ? { 'if-workflow-revision': revision } : {}) },
+        body: data ? JSON.stringify(data) : undefined });
       assert.equal(response.status, status, method + ' ' + route);
       return response.headers.get('content-type')?.includes('yaml') ? response.text() : response.json();
     }
@@ -105,6 +106,40 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       assert.equal(renamed.next_run_at, enabled.next_run_at);
       const yaml = await api('/workflows/' + workflow.id + '/export?format=yaml', 200, { token });
       assert.match(yaml, /schedule_enabled: true/);
+      const route = '/workflows/' + workflow.id;
+      assert.match(renamed.revision, /^[a-f0-9]{64}$/);
+      await api(route, 404, { method: 'PUT', token: other.token, data: cron, revision: renamed.revision });
+      await api(route, 400, { method: 'PUT', token, data: cron, revision: 'invalid' });
+      const candidates = ['Concurrent alpha', 'Concurrent beta'].map(name => fetch(origin + route, {
+        method: 'PUT', signal: AbortSignal.timeout(7000), body: JSON.stringify({ ...cron, name }),
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, 'if-workflow-revision': renamed.revision }
+      }));
+      const responses = await Promise.all(candidates);
+      assert.deepEqual(responses.map(response => response.status).sort(), [200, 412]);
+      const winner = await responses.find(response => response.ok).json();
+      assert.equal((await api(route, 200, { token })).revision, winner.revision);
+      await api(route, 412, { method: 'PUT', token, data: cron, revision: renamed.revision });
+
+      const inputSpec = { name: 'Parameters fixture', trigger_type: 'manual', config: { steps: [
+        { id: 'parameters', type: 'workflow-inputs' },
+        { id: 'result', type: 'select-fields', fields: ['region', 'days'], depends_on: ['parameters'] }
+      ], inputs: [{ name: 'region', type: 'string', required: true }, { name: 'days', type: 'integer', default: 7 }] } };
+      const withInputs = await api('/workflows', 200, { method: 'POST', token, data: inputSpec });
+      const inputRoute = '/executions/' + withInputs.id + '/trigger';
+      const inputKey = randomUUID();
+      await api(inputRoute, 400, { method: 'POST', token, key: inputKey });
+      const runOptions = { method: 'POST', token, key: inputKey, data: { inputs: { region: 'west' } } };
+      await api(inputRoute, 404, { ...runOptions, token: other.token });
+      const receiptWithInputs = await api(inputRoute, 202, runOptions);
+      await api('/workflows/' + withInputs.id, 200, { method: 'PUT', token, revision: withInputs.revision,
+        data: { ...inputSpec, config: { ...inputSpec.config, inputs: [{ name: 'region', type: 'string', required: true },
+          { name: 'days', type: 'integer', default: 30 }] } } });
+      assert.deepEqual(await api(inputRoute, 202, runOptions), receiptWithInputs);
+      await api(inputRoute, 409, { ...runOptions, data: { inputs: { region: 'east' } } });
+      const { rows: [inputExecution] } = await pool.query('SELECT workflow_snapshot FROM executions WHERE id=$1', [receiptWithInputs.execution_id]);
+      assert.deepEqual(inputExecution.workflow_snapshot.accepted_inputs, { region: 'west', days: 7 });
+      const detailWithInputs = await api('/executions/' + receiptWithInputs.execution_id, 200, { token });
+      assert.doesNotMatch(JSON.stringify(detailWithInputs), /accepted_inputs|west/);
       await api('/workflows/validate', 400, { method: 'POST', token, data: { ...spec, config: { steps: [
         { id: 'a', type: 'log', depends_on: ['b'] }, { id: 'b', type: 'log', depends_on: ['a'] }
       ] } } });

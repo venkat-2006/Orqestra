@@ -38,7 +38,7 @@ async function routes(fastify) {
   );
   fastify.get('/actions', { preHandler: read }, async () => ({ actions: listActions() }));
   fastify.put('/:id', { preHandler: write, schema: { ...createWorkflowSchema, params: idParams } },
-    req => service.updateWorkflow(req.params.id, req.user.id, req.body));
+    req => service.updateWorkflow(req.params.id, req.user.id, req.body, req.headers['if-workflow-revision']));
   fastify.post('/validate', { preHandler: read, schema: createWorkflowSchema }, async req => {
     const definition = validateDefinition(req.body);
     return { valid: true, ...(definition.nextScheduledAt && { schedule_preview: {

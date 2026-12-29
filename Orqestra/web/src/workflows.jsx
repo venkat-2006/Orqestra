@@ -3,6 +3,7 @@ import { arrange, deleteStep, renameStep } from './graph.mjs';
 import { Data, Heading, Notice, Status, displayDate, downloadFile, useData } from './components.jsx';
 import { runWorkflow } from './client.mjs';
 import { connectDependency } from './simulation.mjs';
+import { workflowChanges } from './workflow-changes.mjs';
 import { templateById, workflowDocument } from './catalog.mjs';
 import { Code } from './identity';
 import { stringify } from 'yaml';
@@ -92,9 +93,10 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
   function apply(event) {
     event.preventDefault();
     try {
-      const value = type==='select-fields' ? {fields:fields.split(',').map(value=>value.trim()).filter(Boolean)} : JSON.parse(config);
+      const value = type === 'workflow-inputs' ? {} : type === 'select-fields' ?
+        {fields:fields.split(',').map(value=>value.trim()).filter(Boolean)} : JSON.parse(config);
       if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Action configuration must be a JSON object.');
-      update({ ...value, id, type, depends_on: deps });
+      update({ ...value, id, type, depends_on: type === 'workflow-inputs' ? [] : deps });
       setError(undefined);
     } catch (failure) {
       setError(failure);
@@ -108,7 +110,7 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
         {[...new Set([type, ...actions])].map(action => <option key={action}>{action}</option>)}
       </select></div>
     </div>
-    <fieldset><legend>Depends on</legend>
+    {type !== 'workflow-inputs' && <fieldset><legend>Depends on</legend>
       {steps.length === 1 ? <p className="muted">No other steps.</p> : <div className="flex flex-wrap gap-3">
         {steps.filter(candidate => candidate.id !== step.id).map(candidate =>
           <label className="inline-check" key={candidate.id}>
@@ -117,8 +119,9 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
             {candidate.id}
           </label>)}
       </div>}
-    </fieldset>
-    {type==='select-fields' ? <label>Field names<input value={fields} onChange={event=>setFields(event.target.value)} required
+    </fieldset>}
+    {type === 'workflow-inputs' ? <p className="muted">A root step that returns the run inputs. Declare the fields under <code>config.inputs</code> in the JSON or YAML definition.</p> :
+      type==='select-fields' ? <label>Field names<input value={fields} onChange={event=>setFields(event.target.value)} required
       aria-describedby="field-names-help"/><small id="field-names-help">Enter exact top-level names separated by commas. Choose one dependency.</small></label> :
       <label>Action configuration (JSON)<textarea className="code-input" rows="4" value={config} onChange={e => setConfig(e.target.value)} /></label>}
     <div className="flex flex-wrap gap-2"><button className="button" type="submit">Apply step</button>
@@ -145,8 +148,11 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const [undo,setUndo] = useState([]);
   const [redo,setRedo] = useState([]);
   const [confirm, setConfirm] = useState(false);
+  const [review, setReview] = useState(false);
+  const [showInputs, setShowInputs] = useState(false);
   const [runPending, setRunPending] = useState(() => Boolean(id && sessionStorage.getItem('orqestra:run:' + session.user.id + ':' + id)));
   const steps = workflow.config.steps;
+  const inputFields = Array.isArray(saved.config.inputs) && saved.config.steps.some(node => node.type === 'workflow-inputs') ? saved.config.inputs : [];
   const step = steps.find(current => current.id === selected);
   const edit = (field, value) => setWorkflow(previous => ({ ...previous, [field]: value }));
   const positions = Array.isArray(workflow.config.editor_layout) ? workflow.config.editor_layout.filter(point=>
@@ -199,11 +205,14 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const save = () => interact(async () => {
     if (draft !== null) throw new Error('Apply or cancel the definition edits before saving.');
     arrange(steps);
-    const result = await api(id ? '/workflows/' + id : '/workflows', { method: id ? 'PUT' : 'POST', data: spec() });
+    const result = await api(id ? '/workflows/' + id : '/workflows', {
+      method: id ? 'PUT' : 'POST', data: spec(), revision: id ? saved.revision : undefined
+    });
     if (!id) navigate('workflows/' + result.id);
     else {
       const savedWorkflow = { ...result, schedule_enabled: Boolean(result.next_run_at) };
       setWorkflow(savedWorkflow);setSaved(savedWorkflow);
+      setReview(false);
       setNotice('Workflow saved.');
     }
   });
@@ -219,6 +228,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     setSelected(newId);
   }
   const portable = { apiVersion:'orqestra/v1', kind:'Workflow', spec:spec() };
+  const changes = id && review ? workflowChanges(saved, portable.spec) : [];
   const code = layoutTab==='JSON' ? JSON.stringify(portable,null,2) : stringify(portable);
   const applyDocument = () => interact(async ()=>{
     const {spec: definition} = await api('/workflows/validate-document',{
@@ -230,6 +240,14 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     setUndo([]);setRedo([]);setRevision(revision+1);setDraft(null);setLayoutTab('Canvas');
     setNotice('Definition validated and applied. Save the workflow to persist it.');
   });
+  const run = inputs => interact(async () => {
+    try {
+      const receipt = await runWorkflow(session.user.id, id, api, sessionStorage, inputs);
+      navigate('executions/' + receipt.execution_id);
+    } finally {
+      setRunPending(Boolean(sessionStorage.getItem('orqestra:run:' + session.user.id + ':' + id)));
+    }
+  });
   return <div className="editor-workspace" onKeyDown={event=>{
     if (event.key==='Escape'&&focusMode) setFocusMode(false);
     if (!/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName) && (event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='z'){
@@ -239,19 +257,53 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   }}>
     <Heading title={id ? workflow.name || 'Edit workflow' : 'New workflow'} actions={<>
       {dirty&&<span className="status neutral">Unsaved changes</span>}
-      {id && <button disabled={busy||dirty} className="button" onClick={() => interact(async () => {
-        try {
-          const receipt = await runWorkflow(session.user.id, id, api);
-          navigate('executions/' + receipt.execution_id);
-        } finally {
-          setRunPending(Boolean(sessionStorage.getItem('orqestra:run:' + session.user.id + ':' + id)));
-        }
-      })}>{runPending ? 'Retry run request' : 'Run saved workflow'}</button>}
+      {id && <button disabled={busy||dirty} className="button" aria-expanded={inputFields.length ? showInputs : undefined}
+        onClick={() => inputFields.length ? setShowInputs(value => !value) : run()}>
+        {runPending ? 'Retry run request' : 'Run saved workflow'}</button>}
+      {id && <button className="button" aria-expanded={review} aria-controls={review ? 'workflow-change-review' : undefined}
+        disabled={!dirty && !review} onClick={() => setReview(value => !value)}>{review ? 'Hide changes' : 'Review changes'}</button>}
       <button className="button primary" disabled={busy || Boolean(graphError)} onClick={save}>Save workflow</button>
     </>} />
     {busy && <Notice>Working…</Notice>}
     {error && <Notice error={error} />}
     {notice && <Notice>{notice}</Notice>}
+    {showInputs && inputFields.length > 0 && <section className="panel workflow-review" aria-labelledby="run-input-heading">
+      <div className="workflow-review-intro"><h2 id="run-input-heading">Run inputs</h2>
+        <p className="muted">Inputs are saved with this execution. Use non-secret values.</p>
+        {runPending && <p>Supply the same values to retry the pending request.</p>}</div>
+      <form className="grid gap-3 run-input-form" onSubmit={event => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const inputs = Object.fromEntries(inputFields.filter(field => data.get(field.name) !== '').map(field => {
+          const value = data.get(field.name);
+          return [field.name, field.type === 'integer' ? Number(value) : field.type === 'boolean' ? value === 'true' : value];
+        }));
+        void run(inputs);
+      }}>
+        {inputFields.map(field => <label key={field.name}>{field.name}{field.required && !Object.hasOwn(field, 'default') ? ' (required)' : ''}
+          {field.type === 'boolean' ? <select name={field.name} required={field.required && !Object.hasOwn(field, 'default')}>
+            <option value="">{Object.hasOwn(field, 'default') ? 'Default: ' + field.default : 'Choose a value'}</option>
+            <option value="true">True</option><option value="false">False</option>
+          </select> : <input name={field.name} type={field.type === 'integer' ? 'number' : 'text'} step="1" maxLength="1024"
+            required={field.required && !Object.hasOwn(field, 'default')}
+            aria-describedby={Object.hasOwn(field, 'default') ? 'input-default-' + field.name : undefined}/>}
+          {field.type !== 'boolean' && Object.hasOwn(field, 'default') &&
+            <small className="muted" id={'input-default-' + field.name}>Default: {field.default}</small>}
+        </label>)}
+        <button className="button primary" disabled={busy || dirty}>Submit run</button>
+      </form>
+    </section>}
+    {review && <section className="panel workflow-review" id="workflow-change-review" aria-labelledby="workflow-change-heading">
+      <div className="workflow-review-intro"><h2 id="workflow-change-heading">Changes to this workflow</h2>
+        <p className="muted">Compared with the definition you opened or last saved.</p>
+        {draft !== null && <p>Apply the definition edits to include them in this preview.</p>}
+        {error?.status === 412 && <p>Open the saved workflow in another tab to compare it with this draft.</p>}
+      </div>
+      {changes.length ? <ul className="workflow-change-list">{changes.map(({ kind, label, detail }) =>
+        <li key={kind + ':' + label}><span className="change-kind" data-kind={kind}>{kind}</span>
+          <span className="change-label">{label}{detail && <small>{detail}</small>}</span></li>)}</ul> :
+        <p className="muted">No definition changes to review.</p>}
+    </section>}
     <section className="panel editor-definition">
       <h2>Definition</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">

@@ -88,10 +88,10 @@ for (const name of ['create', 'import', 'validate']) {
   command(workflows, name + ' <file>', name === 'validate' ? 'Validate a JSON or YAML file through the API' : 'Create a workflow from a JSON or YAML file',
     async ({ api }, file) => api('/workflows/' + route, { method: 'POST', data: await documentFrom(file) }));
 }
-command(workflows, 'edit <id> <file>', 'Replace an owned workflow definition from a file', async ({ api }, id, file) => {
+command(workflows, 'edit <id> <file>', 'Replace an owned workflow definition from a file', async ({ api }, id, file, options) => {
   const { spec } = await api('/workflows/validate-document', { method: 'POST', data: await documentFrom(file) });
-  return api('/workflows/' + idOf(id), { method: 'PUT', data: spec });
-});
+  return api('/workflows/' + idOf(id), { method: 'PUT', data: spec, revision: options.revision });
+}).option('--revision <revision>', 'require the revision from workflow inspect');
 command(workflows, 'delete <id>', 'Delete an owned workflow and its execution history', ({ api }, id, options) => {
   if (!options.yes) throw new Error('Deletion requires --yes and removes the workflow execution history');
   return api('/workflows/' + idOf(id), { method: 'DELETE' });
@@ -99,13 +99,21 @@ command(workflows, 'delete <id>', 'Delete an owned workflow and its execution hi
 command(workflows, 'export <id>', 'Export a workflow document to standard output', ({ api }, id, options) =>
   api('/workflows/' + idOf(id) + '/export?format=' + formatOf(options.format), { raw: true })
 ).option('--format <format>', 'json or yaml', 'json');
-command(workflows, 'run <id>', 'Start a manual execution with a stable idempotency key', ({ api }, id, options) => {
+command(workflows, 'run <id>', 'Start a manual execution with a stable idempotency key', async ({ api }, id, options) => {
   const route = '/executions/' + idOf(id) + '/trigger';
   const key = options.key || randomUUID();
   if (!SAFE_KEY.test(key)) throw new Error('Invalid idempotency key');
+  let data;
+  if (options.inputs) {
+    const file = await documentFrom(options.inputs);
+    if (file.format !== 'json' || Buffer.byteLength(file.document) > 32768) throw new Error('Use a JSON input file up to 32 KiB');
+    try { data = { inputs: JSON.parse(file.document) }; }
+    catch { throw new Error('Invalid JSON input file'); }
+  }
   process.stderr.write('Idempotency key: ' + key + '\n');
-  return api(route, { method: 'POST', key });
-}).option('--key <key>', 'reuse this key to retry the same intended run');
+  return api(route, { method: 'POST', key, ...(data && { data }) });
+}).option('--key <key>', 'reuse this key to retry the same intended run')
+  .option('--inputs <file>', 'supply a JSON object of named workflow inputs');
 
 const executions = program.command('execution').description('Inspect workflow runs and step evidence');
 command(executions, 'history', 'List your recent runs with cursor pagination', ({ api }, options) => {

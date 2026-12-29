@@ -1,13 +1,17 @@
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { test } = require('node:test');
-const { chromium } = require('playwright');
+const { chromium, firefox, webkit } = require('playwright');
 const { expect } = require('@playwright/test');
 const { withDatabase } = require('./environment');
 const { runMigrations } = require('../src/config/migrations');
 const { allocatePorts, services, waitFor } = require('./process-fixtures');
 
-test('the built public experience is isolated and the dashboard completes a real log-only DAG', { timeout: 150000 }, () =>
+const browsers = { chromium, firefox, webkit };
+const engine = process.env.ORQESTRA_TEST_BROWSER || 'chromium';
+assert.ok(Object.hasOwn(browsers, engine), 'Unsupported Playwright engine');
+
+test(`${engine}: public experience is isolated and the dashboard completes a real DAG`, { timeout: 150000 }, () =>
   withDatabase('browser', async (pool, databaseUrl) => {
     await runMigrations(pool, { apply: true });
     const [port, workerPort, schedulerPort] = await allocatePorts(3);
@@ -37,9 +41,9 @@ test('the built public experience is isolated and the dashboard completes a real
       assert.doesNotMatch(landing, /preload-helper|flow-.*\.js|docs\/api\/index\.js/);
       const { dashboardScenario } = await import('../browser/scenario.mjs');
       const { publicScenario, auditLanding } = await import('../browser/public-scenario.mjs');
-      browser = await chromium.launch();
+      browser = await browsers[engine].launch();
       const publicPage = await browser.newPage();
-      try { await publicScenario(publicPage,origin); } finally { await publicPage.close(); }
+      try { await publicScenario(publicPage,origin,{clipboardPermissions:engine === 'chromium'}); } finally { await publicPage.close(); }
       await auditLanding(browser,origin);
       const reference = await browser.newPage();
       const outbound = [];
@@ -66,6 +70,45 @@ test('the built public experience is isolated and the dashboard completes a real
       const { rows: [row] } = await pool.query('SELECT status, workflow_id FROM executions WHERE id=$1', [run.execution]);
       assert.deepEqual(row, { status: 'success', workflow_id: run.workflow });
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM api_idempotency')).rows[0].count, 1);
+      await page.close();
+      const inputPage = await browser.newPage({viewport:{width:768,height:940}});
+      await inputPage.goto(origin + '/dashboard/');
+      const { selectOrCreate } = await import('../browser/session.mjs');
+      await selectOrCreate(inputPage, { email: 'parameters-browser@example.test', password: randomUUID() }, true);
+      await expect(inputPage.getByRole('heading',{name:'Overview'})).toBeVisible();
+      await inputPage.goto(origin + '/dashboard/#workflows/new?template=typed-report');
+      await expect(inputPage.getByLabel('Workflow name')).toHaveValue('Prepare a report request');
+      await inputPage.getByRole('button',{name:'Save workflow'}).click();
+      await inputPage.getByRole('button',{name:'Run saved workflow'}).click();
+      await inputPage.getByLabel('region (required)').fill('west');
+      await preview(inputPage,'18-run-inputs-tablet');
+      await inputPage.getByRole('button',{name:'Submit run'}).click();
+      await expect(inputPage.getByRole('heading',{name:/^Execution #/})).toBeVisible();
+      const inputExecution = Number(new URL(inputPage.url()).hash.split('/').at(-1));
+      await waitFor(async () => (await pool.query("SELECT 1 FROM executions WHERE id=$1 AND status='success'", [inputExecution])).rowCount,
+        'successful parameterized workflow');
+      const { rows: [inputStep] } = await pool.query("SELECT output FROM execution_steps WHERE execution_id=$1 AND step_id='report-request'", [inputExecution]);
+      assert.deepEqual(inputStep.output, { values: { region: 'west', days: 7 }, missing: [] });
+      if (process.env.ORQESTRA_GRAPH_TIMING === '1') {
+        const durations = [];
+        const size = 40;
+        const steps = Array.from({ length: size }, (_, index) => ({ id: 'step-' + index, type: 'log',
+          depends_on: index < 8 ? [] : ['step-' + (index - 8)] }));
+        const { rows: [fixture] } = await pool.query(
+          "INSERT INTO workflows (user_id,name,trigger_type,config) SELECT id,'Representative graph','manual',$1 FROM users WHERE email=$2 RETURNING id",
+          [{ steps }, 'parameters-browser@example.test']);
+        for (let index = 0; index < 3; index++) {
+          await inputPage.getByRole('link', { name: 'Workflows', exact: true }).first().click();
+          await expect(inputPage.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+          const start = await inputPage.evaluate(id => {
+            window.location.hash = '#workflows/' + id;
+            return performance.now();
+          }, fixture.id);
+          await expect(inputPage.locator('.react-flow__node')).toHaveCount(size + 1);
+          durations.push(Math.round(await inputPage.evaluate(() => performance.now()) - start));
+        }
+        console.log(JSON.stringify({ engine, nodes: size + 1, routeToNodesMs: durations }));
+      }
     } finally {
       try { await browser?.close(); } finally { await group.close(); }
     }

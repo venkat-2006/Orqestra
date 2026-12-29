@@ -6,13 +6,14 @@ export class RequestError extends Error {
   }
 }
 
-export async function request(path, { token, method = 'GET', data, key, signal, raw } = {}) {
+export async function request(path, { token, method = 'GET', data, key, signal, raw, revision } = {}) {
   const response = await fetch(path, {
     method, redirect: 'error', credentials: 'same-origin',
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(key ? { 'Idempotency-Key': key } : {})
+      ...(key ? { 'Idempotency-Key': key } : {}),
+      ...(revision ? { 'If-Workflow-Revision': revision } : {})
     },
     body: data === undefined ? undefined : JSON.stringify(data),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000)
@@ -32,16 +33,17 @@ export function errorText(error) {
   return error.message;
 }
 
-export function runWorkflow(user, workflow, send, storage = globalThis.sessionStorage) {
+export function runWorkflow(user, workflow, send, storage = globalThis.sessionStorage, inputs) {
   const slot = 'orqestra:run:' + user + ':' + workflow;
   const previous = storage.getItem(slot);
   const key = previous || crypto.randomUUID();
   storage.setItem(slot, key);
-  return send('/executions/' + workflow + '/trigger', { method: 'POST', key }).then(receipt => {
+  return send('/executions/' + workflow + '/trigger', { method: 'POST', key, ...(inputs && { data: { inputs } }) }).then(receipt => {
     storage.removeItem(slot);
     return receipt;
   }, error => {
-    if (error.status && error.status < 500 && ![401, 429].includes(error.status)) storage.removeItem(slot);
+    if (error.status && error.status < 500 && ![401, 429].includes(error.status) &&
+        !(previous && [400, 409].includes(error.status))) storage.removeItem(slot);
     throw error;
   });
 }

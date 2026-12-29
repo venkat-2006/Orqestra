@@ -72,6 +72,12 @@ registerLocalAction('collect', {
   execute: (_step, { dependencyOutputs }) => dependencyOutputs
 });
 registerLocalAction('select-fields', require('./actions/selectFields'));
+add('workflow-inputs', step => {
+  if (step.depends_on?.length) throw new Error('Workflow inputs must be a root step');
+}, async (_step, { acceptedInputs } = {}) => {
+  if (!acceptedInputs) throw new Error('Workflow inputs are missing from the execution snapshot');
+  return structuredClone(acceptedInputs);
+});
 
 Object.defineProperties(registry, {
   validateAction: { value: validateAction },

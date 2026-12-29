@@ -125,6 +125,14 @@ The private verification listener completed one log-only DAG for execution `4626
 
 The API, worker, dispatcher, DLQ consumer and scheduler are healthy, and cron polling remains paused. The API is bound to `127.0.0.1:3001`. The site is at `/`, the workspace at `/dashboard/`, and the same-origin Scalar reference at `/docs/api/`. The machine-readable contract remains at `/openapi.json`. The public demos use browser fixtures.
 
+### 1.0.0-rc.5 cutover requirements
+
+The candidate uses existing tables and the immutable JSONB execution snapshot. Preflight should report no pending migrations. Capture fresh PostgreSQL and Redis backups, verify their checksums and isolated restores, and compare the frozen original database digests, six migration entries, historical unmanaged executions and actual retained Redis job evidence. Keep cron polling paused and verify all five loopback services and their heartbeats during the log-only smoke.
+
+Before enabling intake, confirm that all workers run the candidate. An earlier worker does not know the `workflow-inputs` action. If parameterized executions were accepted after cutover, freeze intake and preserve their snapshots, receipts, checkpoints and queue evidence before deciding on rollback. Use a forward fix if reverting would leave an accepted workflow unsupported. Do not use live parameterized workflows for release smoke. Verify the feature in the isolated browser and checkpoint suites.
+
+**Recovered host hold.** The rc.5 review identified first-match PostgreSQL `trust` on loopback and unauthenticated Redis access. The running rc.4 application is healthy. Keep the release cutover on hold pending a separately authorized infrastructure maintenance window. Determine which native clients require PostgreSQL or Redis, capture their baseline connectivity, retain an ACL-restricted copy of PostgreSQL and Redis configuration, and rehearse the configuration changes against disposable services. Use SCRAM for required local PostgreSQL roles and restrict the listener after confirming client requirements. Use Redis ACL credentials shared privately with all Orqestra roles and retain loopback binding. Test valid and invalid local connections before checking application health, preserved evidence and paused cron. Roll back using the protected configuration copies and previous private service settings if authorized clients cannot reconnect. [Host findings](SECURITY.md#recovered-host-network-findings)
+
 ### Verified 1.0.0-rc.4 cutover
 
 Candidate `cd9cb7f` passed Linux CI, including 31 unit tests, 22 isolated backend tests, Chromium, a clean installation with least-privilege PostgreSQL, packaging, and security checks. Two Windows packaging runs produced the same 251-file archive. The local tarball has SHA-256 `7ee6cbaff82d27002c5703f7c495e87b70c3c95e5cdb042ac3c43bbcfc6328c6`. [Successful CI and artifact](https://github.com/venkat-2006/Orqestra/actions/runs/52613962742)

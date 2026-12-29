@@ -117,6 +117,20 @@ body{background:var(--bg);color:var(--fg)}
 .workspace th{font:11px var(--mono);letter-spacing:.03em}
 .workspace-auth .auth-emblem{width:120px;height:120px;background:var(--surface);border-radius:var(--r)}
 .workspace .editor-toolbar input{width:min(155px,100%)}
+.workflow-review{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);gap:1.25rem;margin-block:1rem;border-inline-start:3px solid var(--accent-2)}
+.workflow-review-intro p{margin-block:.45rem 0;max-width:34ch}
+.workflow-change-list{min-width:0;margin:0;padding:0;list-style:none}
+.workflow-change-list li{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:.5rem;padding:.5rem 0;align-items:start}
+.workflow-change-list li+li{border-top:1px solid var(--line)}
+.change-kind{justify-self:start;padding:.16rem .48rem;border-radius:4px;background:var(--accent-wash);font-weight:650;font-size:.78rem;letter-spacing:.02em}
+.change-kind[data-kind="Layout"]{background:transparent;border:1px solid var(--line)}
+.change-kind[data-kind="Added"]::before{content:'+ ';white-space:pre}
+.change-kind[data-kind="Removed"]::before{content:'− ';white-space:pre}
+.change-label{overflow-wrap:anywhere;font-weight:600}
+.change-label small{display:block;margin-top:.2rem;font-weight:400}
+.run-input-form small{display:block;margin-top:.2rem}
+.workspace .run-input-form button{justify-self:start}
+@media(max-width:720px){.workflow-review{grid-template-columns:minmax(0,1fr);gap:.75rem}.workflow-change-list li{grid-template-columns:7rem minmax(0,1fr)}}
 .workspace .editor-focus{position:fixed;inset:0;z-index:35;overflow:auto;overscroll-behavior:contain;margin:0;border-radius:0}
 .editor-focus .flow-canvas{height:max(340px,64dvh)}
 .workspace:has(.editor-focus) :is(.workspace-sidebar,.workspace-top){visibility:hidden}

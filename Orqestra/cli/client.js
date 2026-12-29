@@ -32,7 +32,7 @@ class ApiError extends Error {
   }
 }
 
-async function request(origin, route, { token, method = 'GET', data, key, raw } = {}) {
+async function request(origin, route, { token, method = 'GET', data, key, raw, revision } = {}) {
   const res = await fetch(origin + route, {
     method,
     redirect: 'error',
@@ -40,7 +40,8 @@ async function request(origin, route, { token, method = 'GET', data, key, raw } 
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(data !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(key ? { 'Idempotency-Key': key } : {})
+      ...(key ? { 'Idempotency-Key': key } : {}),
+      ...(revision ? { 'If-Workflow-Revision': revision } : {})
     },
     body: data === undefined ? undefined : JSON.stringify(data)
   });

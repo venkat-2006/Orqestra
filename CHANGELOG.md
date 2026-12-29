@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.5
+
+- Review proposed workflow changes before saving. Dashboard edits reject stale definitions, and API and CLI callers can opt into the same check.
+- Define typed manual inputs and use the `workflow-inputs` action to deliver accepted values to the graph. Retries and idempotent requests retain the original snapshot and defaults.
+- Try the report-request template and its isolated sample input simulation. The dashboard, CLI and Scalar reference support the production input contract.
+
 ## 1.0.0-rc.4
 
 - The landing page ships as pre-rendered HTML with small, progressively enhanced controls and an interactive checkpoint illustration.

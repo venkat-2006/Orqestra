@@ -24,6 +24,12 @@ rc.4 is verified locally. [Deployment, evidence and release artifact](OPERATIONS
 
 ## Longer-term opportunities
 
+### rc.5 delivery decisions
+
+- The draft preview and conditional updates address everyday edit conflicts. A future revision ledger needs a separately approved additive migration, owner-scoped retention rules and restore-as-new semantics. Do not infer authored revisions from prior execution snapshots.
+- Typed manual inputs and a deterministic reader support direct data transformation. Higher-priority follow-ups include previewing field declarations in the visual editor and improving comparison for larger graphs.
+- Branching remains a design item. A safe design needs a durable decision for each branch, explicit skipped-edge and join semantics, and compatibility tests across retries and snapshot versions. Generated clients remain deferred pending stabilization of the API contracts.
+
 | Problem and user impact | Proposed improvement | Priority and complexity | Security and reliability implications | Status and verification criteria |
 | --- | --- | --- | --- | --- |
 | A shared operator capability limits attribution and revocation. | Evaluate individual scoped operator identities and auditable grants. | Medium, high | Preserve the separate operator boundary and default deny. Establish secure rotation and migration procedures before rollout. | Design only. Prove scoped authorization, revocation, redacted audits and backward-compatible recovery before implementation. |

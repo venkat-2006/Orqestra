@@ -4,7 +4,7 @@ import {
   getViewportForBounds, useReactFlow
 } from '@xyflow/react';
 import type { Connection, Node, NodeProps, OnNodesChange, XYPosition } from '@xyflow/react';
-import { Box, Clock3, GitMerge, Globe2, ListFilter, Terminal, Zap } from 'lucide-react';
+import { Box, Clock3, GitMerge, Globe2, ListFilter, SlidersHorizontal, Terminal, Zap } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { arrange } from './graph.mjs';
@@ -18,7 +18,8 @@ type Props = { steps: Step[]; trigger?: string; states?: Record<string, string>;
   snap?: boolean;
   onLayoutChange?: (points: Array<XYPosition & { id: string }>) => void };
 
-const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect: GitMerge, 'select-fields': ListFilter };
+const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect: GitMerge,
+  'select-fields': ListFilter, 'workflow-inputs': SlidersHorizontal };
 const kickoff = '$trigger';
 const cardSize = { width: 174, height: 56 };
 function Card({ data, selected }: NodeProps<GraphNode>) {
@@ -62,7 +63,9 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     if (!width || !height) return;
     const placed = lastPositions.current;
     const bounds = getNodesBounds(layout.map(node => ({ ...node, position: Object.hasOwn(placed,node.id) ? placed[node.id] : node.position })));
-    void setViewport(getViewportForBounds(bounds, width, height, 0.05, 1.15, 0.16));
+    const inset = Math.min(16, width / 8, height / 8);
+    const viewport = getViewportForBounds(bounds, width - inset * 2, height - inset * 2, 0.05, 1.15, 0.16);
+    void setViewport({ ...viewport, x: viewport.x + inset, y: viewport.y + inset });
   }, [setViewport, viewportInitialized, layout]);
   useEffect(() => {
     const element = canvas.current;

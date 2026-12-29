@@ -38,7 +38,13 @@ curl.exe -X POST http://127.0.0.1:3001/executions/42/trigger `
 | Contended keyed request exceeds the database lock wait | `503`. Retry with the same key. |
 | Header omitted | Each valid request can create a new execution. |
 
-Keys are case-sensitive and allow 1–128 characters from `A–Z`, `a–z`, `0–9`, `.`, `_`, `~`, and `-`. A keyed trigger accepts no input. An omitted body and an empty JSON object are equivalent. Query parameters have no effect. Check current execution status using `GET /executions/{executionId}`. Use a fresh key to intentionally run a workflow again.
+Keys are case-sensitive and allow 1–128 characters from `A–Z`, `a–z`, `0–9`, `.`, `_`, `~`, and `-`. An omitted body, `{}`, and `{"inputs":{}}` are equivalent. For parameterized workflows, reuse the same explicitly supplied values with the original key. Object key order has no effect. Changing a value or explicitly supplying a previously omitted default returns `409`. Query parameters have no effect. Check current execution status using `GET /executions/{executionId}`. Use a fresh key to intentionally run a workflow again.
+
+### Workflow changes and run inputs
+
+The editor previews added and removed steps, configuration changes, dependency changes, trigger settings, and layout changes. For API edits, copy `revision` from `GET /workflows/{id}` to `If-Workflow-Revision` on `PUT /workflows/{id}`. A stale revision returns `412`. Copy your draft before reloading. Existing callers can omit the header for an unconditional edit. See the [OpenAPI contract](Orqestra/docs/openapi.json).
+
+The **Prepare a report request** template demonstrates a manual workflow with typed inputs. The trigger accepts `{"inputs":{"region":"west","days":7}}`. The CLI accepts the inner object as a local JSON file with `orqestra workflow run 42 --inputs inputs.json --key <request-key>`. Supply non-secret values because accepted inputs and the reader step's output persist with the execution. See the [workflow tutorial](DEVELOPMENT.md).
 
 PostgreSQL retains accepted receipts without automatic expiration, including after workflow deletion. A replay can therefore return an execution ID whose details have been deleted. Unsuccessful validation, authorization, workflow lookup, or an uncommitted transaction does not reserve a key. Store the key before sending the request and reuse it after a lost response or timeout. The key is scoped to the authenticated user and this API operation, and should contain no credentials or personal data. This feature governs inbound API acceptance. BullMQ delivery identity and downstream HTTP replay have separate guarantees.
 

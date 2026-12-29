@@ -39,3 +39,22 @@ Three alternating clean-profile runs per build shared one loopback server and th
 Chromium covered six public and sign-in routes across nine widths in light and dark themes. The axe sweep found no violations in the checked WCAG 2.2 AA rule set for those views. The isolated dashboard journey exercised both themes and the desktop, tablet and phone editor layouts. Firefox and WebKit binaries were unavailable. Screenshots and traces are local under `Orqestra/.previews/rc4-before`, `rc4-final` and `rc4-performance`.
 
 The editor and execution evidence emphasize the selected step, its dependencies and recorded timing. The first-workflow and API documentation keep a single path from example to verification. [n8n](https://n8n.io/) · [GitHub Actions](https://github.com/features/actions) · [Temporal](https://temporal.io/) · [Stripe documentation](https://docs.stripe.com/) · [Scalar](https://scalar.com/)
+
+## rc.5 workflow review
+
+The workflow review places action labels and step identities alongside a short comparison context. Layout changes have a separate label. The panel collapses to one column on narrow screens. The parameter form discloses persistence before submission and displays declared defaults at the controls. The parameter reader has its own node glyph and the inspector links its behavior to declarations in the portable definition.
+
+The first review used isolated desktop dark, phone light and tablet captures. In the second pass, category labels gained a distinct treatment, default values became persistent field help, and fitted nodes gained room for their connection handles at the canvas edges.
+
+| Lighthouse mobile, three alternating runs per build | rc.4 | rc.5 |
+| --- | ---: | ---: |
+| Median performance | 100 | 100 |
+| Median LCP | 1.210 s | 1.209 s |
+| Median TBT | 42 ms | 23 ms |
+| TBT range | 0–125 ms | 0–725 ms |
+| Median CLS | 0.0010 | 0.0008 |
+| JavaScript transferred as uncompressed resources | 4,564 B | 4,564 B |
+
+All six runs scored 100 in accessibility, best practices and SEO. Both builds served the heading as the largest contentful element. The slow candidate run had a lower Lighthouse benchmark index than the other five runs, a roughly 1,008 ms recorded heading render delay, and multiple unattributed long tasks. Main-thread attribution recorded about 1,065 ms of style and layout and 31 ms of script evaluation in that run. These measurements show substantial variance and no material LCP change. They do not identify the cause of the unattributed work. Results and Chrome trace files are under `Orqestra/.previews/rc5-performance`.
+
+Three warm Chromium navigations from the authenticated workflow list to a 40-step, five-layer editor fixture rendered all 41 graph nodes in 102, 88 and 81 ms. This includes the owned workflow API fetch and the wait for node insertion. It is separate from the landing profile and has no matched rc.4 editor baseline. Review screenshots are under `Orqestra/.previews/rc5-first` and `Orqestra/.previews/rc5-final`.

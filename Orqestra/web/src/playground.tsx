@@ -25,7 +25,7 @@ export default function Playground() {
   const [activity,setActivity] = useState<Receipt[]>([]);
   const [shareStatus,setShareStatus] = useState('');
   const receipts = useRef(new Map());
-  const plan = useMemo(() => simulationPlan(template.steps, scenario),[template,scenario]);
+  const plan = useMemo(() => simulationPlan(template.steps, scenario, template.demoInputs),[template,scenario]);
   const end = plan.at(-1)?.time ?? 0;
   const elapsed = Math.min(clock,end);
   const finished = elapsed >= end;
@@ -101,6 +101,7 @@ export default function Playground() {
           <div><dt>Depends on</dt><dd>{('depends_on' in inspect && inspect.depends_on?.join(', ')) || 'Trigger'}</dd></div></dl>
           {nextAttempt&&<p>Next attempt in {((nextAttempt.time-elapsed)/1000).toFixed(1)} s of simulated time.</p>}
           <p>{template.requirements || template.description}</p>
+          {template.demoInputs && <Code title="Sample run inputs" value={JSON.stringify(template.demoInputs,null,2)}/>}
           {state?.output ? <Code title="Simulated output" value={JSON.stringify(state.output,null,2)}/> : <p>Run the simulation to inspect a completed node.</p>}
         </aside>
       </div>

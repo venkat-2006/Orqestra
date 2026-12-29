@@ -19,12 +19,12 @@ test('managed checkpoint recovery with disposable PostgreSQL', { timeout: 20000 
     const registry = require('../src/engine/actionRegistry');
     const { executeManagedJob } = require('../src/engine/dag/managedExecutor');
 
-    async function fixture(steps) {
+    async function fixture(steps, inputs, supplied) {
       const { rows: [workflow] } = await pool.query(
         "INSERT INTO workflows (user_id,name,trigger_type,config) VALUES (1,'fixture','manual',$1) RETURNING id",
-        [{ steps }]
+        [{ steps, ...(inputs && { inputs }) }]
       );
-      const executionId = await acceptManual(workflow.id, 1);
+      const executionId = await acceptManual(workflow.id, 1, undefined, undefined, supplied);
       return { id: 'execution-' + executionId, data: { executionId, workflowId: workflow.id, userId: 1 } };
     }
 
@@ -60,6 +60,14 @@ test('managed checkpoint recovery with disposable PostgreSQL', { timeout: 20000 
     }
 
     try {
+      const parameters = await fixture([
+        { id: 'parameters', type: 'workflow-inputs' },
+        { id: 'result', type: 'select-fields', fields: ['region', 'days'], depends_on: ['parameters'] }
+      ], [{ name: 'region', type: 'string', required: true }, { name: 'days', type: 'integer', default: 7 }], { region: 'west' });
+      await pool.query("UPDATE workflows SET config='{\"steps\":[]}' WHERE id=$1", [parameters.data.workflowId]);
+      assert.equal((await executeManagedJob(parameters)).success, true);
+      assert.deepEqual((await getSteps(parameters)).get('result').output, { values: { region: 'west', days: 7 }, missing: [] });
+
       const parallel = await fixture([
         { id: 'join', type: 'log', depends_on: ['left', 'right'] },
         { id: 'left', type: 'log' }, { id: 'right', type: 'log' }

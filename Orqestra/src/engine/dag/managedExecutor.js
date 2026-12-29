@@ -63,7 +63,8 @@ async function runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy
 
     let output;
     try {
-      output = await handler(step, { idempotencyKey: state.action_idempotency_key, dependencyOutputs });
+      output = await handler(step, step.type === 'workflow-inputs' ? { acceptedInputs: claim.workflow_snapshot.accepted_inputs } :
+        { idempotencyKey: state.action_idempotency_key, dependencyOutputs });
     } catch (error) {
       if (external && (!canReplayHttp(state, policy) || state.retry_count >= MAX_STEP_RETRIES || !shouldRetry(error))) {
         return uncertain();

@@ -1,16 +1,15 @@
 const workflowModel = require('./workflow.model');
 const { HttpError } = require('../../utils/httpErrors');
 const { validateDefinition } = require('./workflowDefinition');
+const { readExpectedRevision, withRevision } = require('./workflowRevision');
 
-function createWorkflow(userId, data) {
+async function createWorkflow(userId, data) {
   const { name, triggerType, config, cronExpression, nextRunAt } = validateDefinition(data);
-  return workflowModel.createWorkflow(userId, name, triggerType, config, cronExpression, nextRunAt);
+  return withRevision(await workflowModel.createWorkflow(userId, name, triggerType, config, cronExpression, nextRunAt));
 }
 
-async function updateWorkflow(id, userId, data) {
-  const workflow = await workflowModel.updateWorkflow(id, userId, validateDefinition(data));
-  if (!workflow) throw new HttpError(404, 'Workflow not found');
-  return workflow;
+async function updateWorkflow(id, userId, data, revision) {
+  return withRevision(await workflowModel.updateWorkflow(id, userId, validateDefinition(data), readExpectedRevision(revision)));
 }
 
 async function getWorkflows(userId) {
@@ -24,7 +23,7 @@ async function getWorkflow(id, userId) {
     throw new HttpError(404, 'Workflow not found');
   }
 
-  return workflow;
+  return withRevision(workflow);
 }
 
 async function removeWorkflow(id, userId) {

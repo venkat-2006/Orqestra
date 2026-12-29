@@ -38,7 +38,14 @@ export const catalog = [
     requirements:'Uses local log and select-fields actions. No network access or credentials are needed.',
     output:'The original message and an explicit list of absent fields.',
     steps:[log('make-report','Report ready'),
-      { id:'select-fields',type:'select-fields',fields:['message','region'],depends_on:['make-report'] }] }
+      { id:'select-fields',type:'select-fields',fields:['message','region'],depends_on:['make-report'] }] },
+  { id:'typed-report', name:'Prepare a report request',category:'Data transformation',difficulty:'Beginner',
+    description:'Collect a region and reporting period, then shape them into a structured result.',
+    requirements:'Provide a region when running the workflow. Use non-secret values. All actions run locally.',
+    output:'An object containing the region and reporting period.', demoInputs:{ region:'west',days:7 },
+    inputs:[{ name:'region',type:'string',required:true },{ name:'days',type:'integer',default:7 }],
+    steps:[{ id:'parameters',type:'workflow-inputs' },
+      { id:'report-request',type:'select-fields',fields:['region','days'],depends_on:['parameters'] }] }
 ];
 
 export const templateById = id => catalog.find(item => item.id === id);
@@ -46,5 +53,5 @@ export const workflowDocument = (template, steps = template.steps) => ({
   apiVersion: 'orqestra/v1', kind: 'Workflow',
   spec: { name: template.name, trigger_type: template.cron ? 'cron' : 'manual',
     ...(template.cron && { cron_expression: template.cron, schedule_enabled: false }),
-    config: { steps } }
+    config: { steps, ...(template.inputs && { inputs: template.inputs }) } }
 });
