@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CircleDot, Pause, Play, RotateCcw, StepForward, Terminal } from 'lucide-react';
 import { catalog, templateById, workflowDocument } from './catalog.mjs';
 import { simulationPlan, simulatedRequest } from './simulation.mjs';
@@ -9,6 +9,7 @@ type Entry = { id:string; time:number; state:string; message:string; output?:unk
 type Receipt = ReturnType<typeof simulatedRequest>;
 const speeds = [0.5,1,2,4];
 const scenarios = ['success','transient','permanent'];
+const SimulationGraph = memo(Flow);
 export default function Playground() {
   const [id,setId] = useState(() => new URLSearchParams(location.search).get('workflow') ?? 'parallel');
   const template = templateById(id) || catalog[0];
@@ -29,8 +30,11 @@ export default function Playground() {
   const end = plan.at(-1)?.time ?? 0;
   const elapsed = Math.min(clock,end);
   const finished = elapsed >= end;
-  const visible: Entry[] = plan.filter(event => event.time <= elapsed);
-  const nodes: Record<string,Entry> = Object.fromEntries(visible.map(event => [event.id,event]));
+  const nextEvent = plan.findIndex(event => event.time > elapsed);
+  const visibleCount = nextEvent === -1 ? plan.length : nextEvent;
+  const visible: Entry[] = useMemo(() => plan.slice(0, visibleCount), [plan,visibleCount]);
+  const nodes: Record<string,Entry> = useMemo(() => Object.fromEntries(visible.map(event => [event.id,event])), [visible]);
+  const states = useMemo(() => Object.fromEntries(Object.entries(nodes).map(([key,value])=>[key,value.state])), [nodes]);
   useEffect(() => {
     if (!running || finished) return;
     let previous = performance.now();
@@ -92,8 +96,8 @@ export default function Playground() {
       </div>
       <div className="lab-status"><span><CircleDot size={14}/> Simulation · {label}</span><span>{(elapsed/1000).toFixed(1)} s / {(end/1000).toFixed(1)} s</span>
         {template.cron && <span>Paused cron · {template.cron} · weekdays at 09:00</span>}</div>
-      <div className="lab-grid"><Flow key={template.id+epoch} steps={template.steps} trigger={template.cron ? 'cron':'manual'}
-        selected={selection} states={Object.fromEntries(Object.entries(nodes).map(([key,value])=>[key,value.state]))} onSelect={setSelection}/>
+      <div className="lab-grid"><SimulationGraph key={template.id+epoch} steps={template.steps} trigger={template.cron ? 'cron':'manual'}
+        selected={selection} states={states} onSelect={setSelection}/>
         <aside className="lab-inspector"><span className="eyebrow">Node inspector</span>
           <label>Inspect node<select className="public-field" value={inspect.id} onChange={e=>setSelection(e.target.value)}>
             {template.steps.map(step=><option key={step.id}>{step.id}</option>)}</select></label>

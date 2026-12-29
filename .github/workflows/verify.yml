@@ -47,10 +47,12 @@ jobs:
       - run: npm run test:integration
       - run: npm exec --offline -- playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
-      - name: Verify Firefox and WebKit on the production build
-        run: |
-          ORQESTRA_TEST_BROWSER=firefox node scripts/test-integration.js browser
-          ORQESTRA_TEST_BROWSER=webkit node scripts/test-integration.js browser
+        id: chromium
+      - name: Verify Firefox on the production build
+        run: ORQESTRA_TEST_BROWSER=firefox node scripts/test-integration.js browser
+      - name: Verify WebKit on the production build
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: ORQESTRA_TEST_BROWSER=webkit node scripts/test-integration.js browser
       - name: Verify repeatable packaging
         run: |
           npm run release:pack

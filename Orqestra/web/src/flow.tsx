@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, getNodesBounds,
   getViewportForBounds, useReactFlow
@@ -10,7 +10,7 @@ import './flow.css';
 import { arrange } from './graph.mjs';
 
 type Step = { id: string; type: string; depends_on?: string[] };
-type GraphNode = Node<{ label: string; kind: string; state?: string }, 'orqestra'>;
+type GraphNode = Node<{ label: string; kind: string }, 'orqestra'>;
 type Props = { steps: Step[]; trigger?: string; states?: Record<string, string>; selected?: string;
   onSelect?: (id: string) => void; onConnect?: (source: string, target: string) => void;
   onDisconnect?: (source: string, target: string) => void; editable?: boolean; compact?: boolean;
@@ -22,17 +22,22 @@ const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect:
   'select-fields': ListFilter, 'workflow-inputs': SlidersHorizontal };
 const kickoff = '$trigger';
 const cardSize = { width: 174, height: 56 };
-function Card({ data, selected }: NodeProps<GraphNode>) {
+const emptyStates: Record<string,string> = {};
+const StepStates = createContext(emptyStates);
+
+function Card({ id, data, selected }: NodeProps<GraphNode>) {
   const Icon = icons[data.kind as keyof typeof icons] || Box;
-  return <div className={'flow-card' + (selected ? ' selected' : '')} data-status={data.state || 'idle'}>
+  const states = useContext(StepStates);
+  const state = Object.hasOwn(states,id) ? states[id] : undefined;
+  const label = state ? `${data.kind} · ${state}` : data.kind;
+  return <div className={'flow-card' + (selected ? ' selected' : '')} data-status={state || 'idle'}>
     {!['manual', 'cron'].includes(data.kind) && <Handle type="target" position={Position.Left} />}
     <span className={'flow-glyph ' + data.kind}><Icon size={17} /></span>
-    <span className="flow-label"><strong>{data.label}</strong><small title={data.state ? data.kind+' · '+data.state : data.kind}>{data.kind}{data.state ? ' · ' + data.state : ''}</small></span>
+    <span className="flow-label"><strong>{data.label}</strong><small title={label}>{label}</small></span>
     <Handle type="source" position={Position.Right} />
   </div>;
 }
 const nodeTypes = { orqestra: Card };
-const emptyStates: Record<string,string> = {};
 function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onSelect, onConnect, onDisconnect,
   editable = true, compact = false, layoutPoints = [], onLayoutChange, snap = false }: Props) {
   const [positions, setPositions] = useState<Record<string, XYPosition>>(() =>
@@ -51,8 +56,9 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     }
     return list;
   }, [steps, trigger]);
-  const nodes: GraphNode[] = layout.map(node => ({ ...node, position: Object.hasOwn(positions,node.id) ? positions[node.id] : node.position, selected: selected === node.id,
-    data:{ ...node.data, state: Object.hasOwn(states,node.id) ? states[node.id] : undefined } }));
+  const nodes: GraphNode[] = useMemo(() => layout.map(node => ({ ...node,
+    position: Object.hasOwn(positions,node.id) ? positions[node.id] : node.position, selected: selected === node.id
+  })), [layout,positions,selected]);
   const edges = steps.flatMap(step => (step.depends_on?.length ? step.depends_on : [kickoff]).map(source => ({
     id: JSON.stringify([source,step.id]), source, target: step.id, animated: states[step.id] === 'running',
     className: [states[step.id] === 'running' && 'active-edge', (source === selected || step.id === selected) && 'related-edge'].filter(Boolean).join(' ')
@@ -70,9 +76,16 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
-    const observer = new ResizeObserver(fit);
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [fit]);
   function connect({ source,target }: Connection) {
     if (source && target && source !== kickoff && target !== kickoff) onConnect?.(source,target);
@@ -93,7 +106,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     if (moved.length && changes.getByType('position').some(change => change.dragging === undefined)) commitPositions();
   };
   return <div className={'flow-canvas' + (compact ? ' compact' : '')} ref={canvas}>
-    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}
+    <StepStates.Provider value={states}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}
       onNodeClick={(_, node) => { if (node.id !== kickoff) onSelect?.(node.id); }}
       onNodeDragStop={(_,node,dragged)=>{
         const moved = (dragged.length ? dragged : [node]).filter(item=>item.id!==kickoff);
@@ -109,7 +122,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
       proOptions={{ hideAttribution: true }}>
       <Background color="var(--border)" gap={19} size={1.4}/>
       {!compact && <><Controls showInteractive={false}/><MiniMap pannable zoomable nodeColor="var(--accent-2)" maskColor="var(--accent-wash)"/></>}
-    </ReactFlow>
+    </ReactFlow></StepStates.Provider>
     {!compact && <button type="button" className="flow-layout p-button" onClick={() => {
       lastPositions.current = {};
       setPositions({});

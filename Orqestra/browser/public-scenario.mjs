@@ -23,6 +23,18 @@ export async function preview(page, filename, fullPage = true) {
   }
 }
 
+async function expectViewportFit(page, width, route) {
+  await expect.poll(() => page.evaluate(target => innerWidth === target ? document.documentElement.scrollWidth : Infinity, width),
+    { message: `${route} fits at ${width} CSS pixels` }).toBeLessThanOrEqual(width + 1).catch(async error => {
+    const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].flatMap(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.width && bounds.right > innerWidth + 1 && getComputedStyle(element).visibility === 'visible' ?
+        [{ tag: element.tagName, class: element.getAttribute('class'), right: Math.round(bounds.right) }] : [];
+    }).slice(0, 12));
+    throw new Error(`${route} overflow at ${width}: ` + JSON.stringify(overflow), { cause: error });
+  });
+}
+
 export async function publicScenario(page, origin, { clipboardPermissions = true } = {}) {
   const pageErrors = [];
   const unexpectedRequests = [];
@@ -43,8 +55,7 @@ export async function publicScenario(page, origin, { clipboardPermissions = true
   await preview(page,'01-landing-desktop');
   for(const width of [320,375,390,430,768,1024,1280,1440,1920,2560]){
     await page.setViewportSize({width,height:900});
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth),
-      'landing page fits viewport '+width).toBeLessThanOrEqual(width+1);
+    await expectViewportFit(page,width,'Landing page');
   }
   await page.setViewportSize({width:390,height:844});
   await preview(page,'02-landing-mobile');
@@ -71,6 +82,7 @@ export async function publicScenario(page, origin, { clipboardPermissions = true
   await page.getByRole('button',{name:'Send or repeat request'}).click();
   await page.getByRole('button',{name:'Send or repeat request'}).click();
   await expect(page.getByText(/original receipt/)).toBeVisible();
+  await expect(page.getByText('Simulation · Succeeded',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'Reuse key on a different workflow'}).click();
   await expect(page.getByText(/409 Conflict/)).toBeVisible();
   await page.getByRole('link',{name:'Templates',exact:true}).first().click();
@@ -84,7 +96,7 @@ export async function publicScenario(page, origin, { clipboardPermissions = true
   await page.getByRole('link',{name:'Docs',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Documentation.',exact:true})).toBeVisible();
   await page.setViewportSize({width:320,height:740});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+  await expectViewportFit(page,320,'Documentation');
   await page.setViewportSize({width:1440,height:960});
   await page.keyboard.press('Control+k');
   await page.getByRole('textbox',{name:'Search documentation'}).fill('idempotency');
