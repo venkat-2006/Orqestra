@@ -19,3 +19,23 @@ Browser captures are intentionally local and ignored under `Orqestra/.previews/r
 Chromium covered all five public routes at the nine requested widths in both themes. The workspace browser journey verified responsive graph fitting, persistent dragging, DAG validation, execution and protected diagnostics. The final automated axe sweep reported zero selected WCAG 2.2 AA rule violations on the checked public screens in both themes. Firefox and WebKit remained unavailable for the run.
 
 In the current machine's back-to-back mobile Lighthouse runs, rc.2 and rc.3 scored 70 and 69 for performance. LCP moved from 1.09 s to 0.96 s and CLS from 0.0033 to 0.00015. TBT varied from 4.11 s to 6.36 s, dominated by unattributed browser tasks in both traces. The older unloaded rc.2 test had 100 performance and 1 ms TBT. The rc.3 run scored 100 for accessibility, best practices and SEO. The landing shared runtime is about 77 kB gzip. The 1.24 MB gzip Scalar bundle loads only in the interactive reference. [Deployment verification](OPERATIONS.md#verified-100-rc3-cutover)
+
+## rc.4 review
+
+The first pass kept the Convergence mark and replaced the single-state hero diagram with a labeled success and failure comparison. Pre-rendering lets the page present the illustration and installation path before JavaScript. The editor gained focus mode, snapping, clear dependency highlighting and validated JSON/YAML edits. The workspace now connects the empty overview to a log template and a matching simulation.
+
+The second visual pass found clipped execution node labels and a missing duration despite recorded timestamps. The node detail now truncates inside the canvas, the execution summary uses recorded time when needed, and a timing waterfall opens the exact checkpoint row. The visual timing uses persisted step intervals and omits unrecorded starts or finishes.
+
+| Controlled Lighthouse mobile median | rc.3 | rc.4 |
+| --- | ---: | ---: |
+| Performance | 73 | 79 |
+| LCP | 1.07 s | 1.23 s |
+| CLS | 0 | 0.0010 |
+| TBT | 1.72 s | 0.90 s |
+| JavaScript requested, uncompressed | 262,212 B | 4,564 B |
+
+Three alternating clean-profile runs per build shared one loopback server and the same throttling. TBT ranged from 1.24 to 1.85 s for rc.3 and 0.58 to 1.91 s for rc.4. Long-task records include unassigned tasks plus document layout and paint. In the median-TBT traces script evaluation fell from about 237 ms to 49 ms. All six runs scored 100 for accessibility, best practices and SEO. A separate synthetic PostgreSQL comparison over 5,000 owner-scoped execution rows measured median overview query execution of 2.42 ms for rc.3 and 2.81 ms for the richer rc.4 aggregation, over ten measured plans per build.
+
+Chromium covered six public and sign-in routes across nine widths in light and dark themes. The axe sweep found no violations in the checked WCAG 2.2 AA rule set for those views. The isolated dashboard journey exercised both themes and the desktop, tablet and phone editor layouts. Firefox and WebKit binaries were unavailable. Screenshots and traces are local under `Orqestra/.previews/rc4-before`, `rc4-final` and `rc4-performance`.
+
+The editor and execution evidence emphasize the selected step, its dependencies and recorded timing. The first-workflow and API documentation keep a single path from example to verification. [n8n](https://n8n.io/) · [GitHub Actions](https://github.com/features/actions) · [Temporal](https://temporal.io/) · [Stripe documentation](https://docs.stripe.com/) · [Scalar](https://scalar.com/)

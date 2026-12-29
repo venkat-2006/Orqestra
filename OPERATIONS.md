@@ -125,6 +125,16 @@ The private verification listener completed one log-only DAG for execution `4626
 
 The API, worker, dispatcher, DLQ consumer and scheduler are healthy, and cron polling remains paused. The API is bound to `127.0.0.1:3001`. The site is at `/`, the workspace at `/dashboard/`, and the same-origin Scalar reference at `/docs/api/`. The machine-readable contract remains at `/openapi.json`. The public demos use browser fixtures.
 
+### Verified 1.0.0-rc.4 cutover
+
+Candidate `cd9cb7f` passed Linux CI, including 31 unit tests, 22 isolated backend tests, Chromium, a clean installation with least-privilege PostgreSQL, packaging, and security checks. Two Windows packaging runs produced the same 251-file archive. The local tarball has SHA-256 `7ee6cbaff82d27002c5703f7c495e87b70c3c95e5cdb042ac3c43bbcfc6328c6`. [Successful CI and artifact](https://github.com/venkat-2006/Orqestra/actions/runs/52613962742)
+
+Before cutover the Ubuntu distribution was stopped. Starting the existing distribution restored its configured Redis service. Fresh PostgreSQL and Redis backups passed checksums and isolated restores, and the restored data matched all original rows, checkpoints, receipts and six migration ledger entries. Redis restore matched 1,083 jobs by identity, state, score and execution reference. All five prior application process IDs were absent at cutover. Their entry points and listeners were checked before starting rc.4. The frozen state matched both backups, and preflight showed zero pending migrations.
+
+The private verification listener completed one log-only execution, `4627`, with two saved checkpoints. The installed CLI obtained the same ID when reusing its receipt key. After the smoke all original row and Redis job fingerprints matched, including the 184 historical unmanaged executions. The smoke added one completed job, bringing the retained total to 1,084.
+
+The API, worker, dispatcher, DLQ consumer and scheduler are healthy. The API and health listeners are bound to IPv4 loopback, and cron polling is paused. Chromium verified the new product site and playground, docs, template exports, Scalar, the version in `/openapi.json`, and dashboard sign-in on the normal API port. The prior rc.3 runtime and fresh backups are available for the recovery procedure below. Before any fallback, establish whether subsequent writes used rc.4-only workflow behavior and retain those records and job evidence.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.

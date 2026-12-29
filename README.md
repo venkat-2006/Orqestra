@@ -76,6 +76,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. The post-roadmap product design release is deployed locally as `1.0.0-rc.3`. The product site, interactive API reference and dashboard share the loopback API port, and cron polling remains paused. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Verified release](OPERATIONS.md#verified-100-rc3-cutover)
+All nine roadmap phases are complete. Orqestra `1.0.0-rc.4` is deployed locally. The product site, interactive API reference and dashboard share the loopback API port, and cron polling remains paused. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Verified release](OPERATIONS.md#verified-100-rc4-cutover) · [Product improvements](PRODUCT_IMPROVEMENTS.md)
 
 Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)
