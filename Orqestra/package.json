@@ -1,6 +1,6 @@
 {
   "name": "orqestra",
-  "version": "1.0.0-rc.2",
+  "version": "1.0.0-rc.3",
   "description": "Self-hosted developer workflow orchestration",
   "private": true,
   "main": "src/api.js",
@@ -63,6 +63,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
+    "@scalar/api-reference": "^1.89.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

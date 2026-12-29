@@ -14,6 +14,7 @@ async function registerDashboard(app, config) {
   if (!existsSync(path.join(root, 'dashboard/index.html'))) throw new Error('Build the dashboard before enabling DASHBOARD_ENABLED');
   await app.register(rateLimit, { global: false });
   const local = makeLimiter(app, config, 'HEALTH', req => req.ip);
+  const assets = makeLimiter(app, config, 'WEB_ASSET', req => req.ip);
   app.addHook('onRoute', route => {
     route.config = { ...route.config, apiLiveness: true };
   });
@@ -21,16 +22,17 @@ async function registerDashboard(app, config) {
     reply.header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Content-Type-Options', 'nosniff');
-    await local(req, reply);
+    const limit = /^\/(?:assets|brand)\//.test(req.routeOptions.url) ? assets : local;
+    await limit(req, reply);
   });
-  for (const page of ['dashboard', 'playground', 'templates', 'docs']) {
+  for (const page of ['dashboard', 'playground', 'templates', 'docs', 'docs/api']) {
     app.get('/' + page, async (_, reply) => reply.redirect('/' + page + '/'));
   }
   await app.register(require('@fastify/static'), {
     root,
     prefix: '/',
     wildcard: false,
-    allowedPath: name => /^\/?(?:(?:(?:dashboard|playground|templates|docs)\/)?(?:index\.html)?|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name),
+    allowedPath: name => /^\/?(?:(?:(?:dashboard|playground|templates|docs(?:\/api)?)\/)?(?:index\.html)?|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|app-icon\.svg|studies\.svg|mono-(?:light|dark)\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name),
     setHeaders(reply, file) {
       reply.header('Cache-Control', file.endsWith('.html') ? 'no-store' :
         /[\\/]assets[\\/]/.test(file) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');

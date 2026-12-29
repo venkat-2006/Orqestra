@@ -2,12 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.2",
-    "description": "Authenticated workflow automation API. General request limits are IP and account scoped. Idempotent receipt replay counts as a request and does not consume another execution admission. Ops routes require a separate capability and are available when configured."
+    "version": "1.0.0-rc.3",
+    "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Idempotent trigger replay counts as a request but does not consume another execution admission."
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:3001"
+      "url": "/",
+      "description": "Current Orqestra instance"
     }
   ],
   "paths": {
@@ -40,7 +41,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "getAccountSettings",
+        "tags": [
+          "Authentication"
+        ],
+        "description": "Read whether public signup is available on this instance."
       }
     },
     "/auth/signup": {
@@ -108,7 +114,11 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "Route is available when signup is enabled. Production disables registration by default."
+        "description": "Create an account when registration is enabled. Login and signup return a user JWT and public user fields.",
+        "operationId": "signup",
+        "tags": [
+          "Authentication"
+        ]
       }
     },
     "/auth/login": {
@@ -165,7 +175,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "login",
+        "tags": [
+          "Authentication"
+        ],
+        "description": "Exchange account credentials for a user JWT. Invalid accounts and passwords receive the same generic error."
       }
     },
     "/protected": {
@@ -221,7 +236,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "checkSession",
+        "tags": [
+          "Authentication"
+        ],
+        "description": "Validate the current user JWT. Use the Authorization bearer header."
       }
     },
     "/workflows": {
@@ -275,7 +295,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "listWorkflows",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "List owned workflows ordered newest first. This route does not paginate."
       },
       "post": {
         "summary": "Create a workflow",
@@ -334,7 +359,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "createWorkflow",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Validate and create an owned workflow. Set schedule_enabled to false to save a paused cron definition."
       }
     },
     "/workflows/{id}": {
@@ -397,7 +427,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "getWorkflow",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Read an owned workflow. Other owners receive the same 404 as a missing ID."
       },
       "put": {
         "summary": "Replace an owned workflow definition without changing existing snapshots",
@@ -468,7 +503,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "updateWorkflow",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Replace an owned workflow definition and its optional editor layout. Previously accepted executions retain their immutable snapshots."
       },
       "delete": {
         "summary": "Delete an owned workflow and its execution history",
@@ -539,7 +579,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "deleteWorkflow",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Permanently delete the workflow and its execution history. A workflow with an unfinished execution returns 409."
       }
     },
     "/workflows/actions": {
@@ -598,7 +643,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "listActions",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "List built-in and registered action types allowed for authoring."
       }
     },
     "/workflows/validate": {
@@ -665,7 +715,11 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "Valid cron definitions include schedule_preview with next_at and timezone. Validation does not change the schedule."
+        "description": "Validate action configuration and DAG dependencies without saving or running the workflow. Cron validation includes the next occurrence and timezone.",
+        "operationId": "validateWorkflow",
+        "tags": [
+          "Workflows"
+        ]
       }
     },
     "/workflows/validate-document": {
@@ -734,7 +788,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "validateWorkflowDocument",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Validate portable JSON or YAML without creating a workflow. Documents are limited to 256 KiB and YAML aliases are rejected."
       }
     },
     "/workflows/import": {
@@ -795,7 +854,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "importWorkflow",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Create a new owned workflow from a portable document. This does not import executions or ownership."
       }
     },
     "/workflows/{id}/export": {
@@ -862,7 +926,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "exportWorkflow",
+        "tags": [
+          "Workflows"
+        ],
+        "description": "Download an owned workflow definition as JSON or YAML. The export can contain sensitive action configuration."
       }
     },
     "/executions": {
@@ -996,7 +1065,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "listExecutions",
+        "tags": [
+          "Executions"
+        ],
+        "description": "List owned executions newest first. Pass next_before as before for the next page. Search matches the workflow name or exact execution ID."
       }
     },
     "/executions/overview": {
@@ -1068,7 +1142,11 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "Returns owner-scoped counts, running and queued totals, and seven days of database-calendar activity."
+        "description": "Read owner-scoped execution totals and the seven-day activity series.",
+        "operationId": "getExecutionOverview",
+        "tags": [
+          "Executions"
+        ]
       }
     },
     "/executions/{id}": {
@@ -1143,7 +1221,11 @@
             "$ref": "#/components/responses/Unavailable"
           }
         },
-        "description": "An owned managed execution includes immutable graph topology. Action settings, request URLs and inputs are omitted from that topology."
+        "description": "Read an owned execution, saved step output and a safe topology projection of its original snapshot. Legacy history can lack a snapshot.",
+        "operationId": "getExecution",
+        "tags": [
+          "Executions"
+        ]
       }
     },
     "/executions/{id}/trigger": {
@@ -1205,6 +1287,11 @@
                       "type": "string"
                     }
                   }
+                },
+                "example": {
+                  "execution_id": 42,
+                  "status": "pending",
+                  "message": "Workflow accepted"
                 }
               }
             },
@@ -1248,7 +1335,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "triggerExecution",
+        "tags": [
+          "Executions"
+        ],
+        "description": "Accept a manual execution and durable outbox intent. Supply no body. Replay the same Idempotency-Key for the same workflow after a lost response. Reuse on a different workflow returns 409."
       }
     },
     "/live": {
@@ -1282,15 +1374,6 @@
               }
             }
           },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "429": {
             "$ref": "#/components/responses/Throttled"
           },
@@ -1300,7 +1383,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "getLiveness",
+        "tags": [
+          "Health"
+        ],
+        "description": "Check that the API process can answer."
       }
     },
     "/health": {
@@ -1337,15 +1425,6 @@
               }
             }
           },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "429": {
             "$ref": "#/components/responses/Throttled"
           },
@@ -1355,7 +1434,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "getHealth",
+        "tags": [
+          "Health"
+        ],
+        "description": "Check the process and current rate-limit Redis availability."
       }
     },
     "/ready": {
@@ -1364,31 +1448,21 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "PostgreSQL and Redis are ready",
+            "description": "PostgreSQL and Redis are available",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    },
-                    "dependencies": {
-                      "type": "object"
-                    }
+                  "$ref": "#/components/schemas/Readiness"
+                },
+                "example": {
+                  "status": "ready",
+                  "dependencies": {
+                    "postgres": true,
+                    "redis": true
                   }
                 }
               }
             }
-          },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/Throttled"
@@ -1397,24 +1471,28 @@
             "$ref": "#/components/responses/InternalError"
           },
           "503": {
-            "description": "A dependency is unavailable",
+            "description": "One or more dependencies are unavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    },
-                    "dependencies": {
-                      "type": "object"
-                    }
+                  "$ref": "#/components/schemas/Readiness"
+                },
+                "example": {
+                  "status": "not_ready",
+                  "dependencies": {
+                    "postgres": true,
+                    "redis": false
                   }
                 }
               }
             }
           }
-        }
+        },
+        "operationId": "getReadiness",
+        "tags": [
+          "Health"
+        ],
+        "description": "Check PostgreSQL and Redis. Returns 503 when either dependency is unavailable."
       }
     },
     "/ops/status": {
@@ -1465,7 +1543,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "getOpsStatus",
+        "tags": [
+          "Operations"
+        ],
+        "description": "Read queue counts, PostgreSQL summary, service heartbeats and reconciliation capability. Requires the separate operator bearer token."
       }
     },
     "/ops/metrics": {
@@ -1505,7 +1588,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "getOpsMetrics",
+        "tags": [
+          "Operations"
+        ],
+        "description": "Read Prometheus text metrics with the operator bearer token."
       }
     },
     "/ops/executions": {
@@ -1565,7 +1653,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "listOpsExecutions",
+        "tags": [
+          "Operations"
+        ],
+        "description": "List up to 25 unresolved managed candidates after an ascending execution ID. Continue with next_after. Historical unmanaged executions are excluded."
       }
     },
     "/ops/executions/{id}": {
@@ -1628,7 +1721,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "inspectOpsExecution",
+        "tags": [
+          "Operations"
+        ],
+        "description": "Inspect redacted checkpoint, dispatch and queue evidence for one managed execution."
       }
     },
     "/ops/executions/{id}/reconcile": {
@@ -1711,7 +1809,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "reconcileOpsExecution",
+        "tags": [
+          "Operations"
+        ],
+        "description": "Request reconciliation if enabled. This can change a managed execution when evidence allows it. It does not replay workflow actions."
       }
     },
     "/openapi.json": {
@@ -1740,15 +1843,6 @@
               }
             }
           },
-          "400": {
-            "$ref": "#/components/responses/InvalidRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "429": {
             "$ref": "#/components/responses/Throttled"
           },
@@ -1758,7 +1852,12 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "operationId": "downloadOpenApi",
+        "tags": [
+          "Specification"
+        ],
+        "description": "Read the OpenAPI document as machine-readable JSON."
       }
     }
   },
@@ -1767,12 +1866,14 @@
       "user": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT"
+        "bearerFormat": "JWT",
+        "description": "User JWT from POST /auth/login. Workflows and execution data are scoped to its owner."
       },
       "operator": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "Separate operator capability"
+        "bearerFormat": "Separate operator capability",
+        "description": "Separate operator capability configured on the server. A normal user JWT cannot access these routes."
       }
     },
     "schemas": {
@@ -1884,10 +1985,52 @@
                   },
                   "additionalProperties": true
                 }
+              },
+              "editor_layout": {
+                "type": "array",
+                "maxItems": 100,
+                "description": "Optional visual positions keyed by unique existing step IDs. Applies only to the editor and is excluded from new execution snapshots.",
+                "items": {
+                  "$ref": "#/components/schemas/EditorPosition"
+                }
               }
             }
           }
-        }
+        },
+        "examples": [
+          {
+            "name": "Verify daily report",
+            "trigger_type": "manual",
+            "config": {
+              "steps": [
+                {
+                  "id": "prepare",
+                  "type": "log",
+                  "message": "Prepare report"
+                },
+                {
+                  "id": "collect",
+                  "type": "collect",
+                  "depends_on": [
+                    "prepare"
+                  ]
+                }
+              ],
+              "editor_layout": [
+                {
+                  "id": "prepare",
+                  "x": 220,
+                  "y": 0
+                },
+                {
+                  "id": "collect",
+                  "x": 440,
+                  "y": 0
+                }
+              ]
+            }
+          }
+        ]
       },
       "Workflow": {
         "type": "object",
@@ -2018,7 +2161,7 @@
             "type": "integer"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/ExecutionStatus"
           },
           "attempts_started": {
             "type": [
@@ -2037,6 +2180,71 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "EditorPosition": {
+        "type": "object",
+        "required": [
+          "id",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+          },
+          "x": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          },
+          "y": {
+            "type": "number",
+            "minimum": -50000,
+            "maximum": 50000
+          }
+        }
+      },
+      "ExecutionStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "queued",
+          "running",
+          "success",
+          "failed"
+        ]
+      },
+      "Readiness": {
+        "type": "object",
+        "required": [
+          "status",
+          "dependencies"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
+          },
+          "dependencies": {
+            "type": "object",
+            "required": [
+              "postgres",
+              "redis"
+            ],
+            "properties": {
+              "postgres": {
+                "type": "boolean"
+              },
+              "redis": {
+                "type": "boolean"
+              }
+            }
           }
         }
       }
@@ -2148,5 +2356,31 @@
         "description": "Seconds before reset"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "Account registration, login and session checks."
+    },
+    {
+      "name": "Workflows",
+      "description": "Owner-scoped definitions, supported actions, and portable JSON or YAML."
+    },
+    {
+      "name": "Executions",
+      "description": "Manual acceptance and owner-scoped history, overview and step evidence."
+    },
+    {
+      "name": "Health",
+      "description": "Public process and dependency probes."
+    },
+    {
+      "name": "Operations",
+      "description": "Read and reconcile managed execution evidence with an operator capability."
+    },
+    {
+      "name": "Specification",
+      "description": "Download the machine-readable OpenAPI contract."
+    }
+  ]
 }

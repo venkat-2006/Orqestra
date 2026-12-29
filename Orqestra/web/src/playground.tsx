@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CircleDot, Pause, Play, RotateCcw, Terminal } from 'lucide-react';
+import { ArrowRight, CircleDot, Pause, Play, RotateCcw, StepForward, Terminal } from 'lucide-react';
 import { catalog, templateById, workflowDocument } from './catalog.mjs';
 import { simulationPlan, simulatedRequest } from './simulation.mjs';
 import Flow from './flow';
@@ -37,6 +37,10 @@ export default function Playground() {
     return () => clearInterval(interval);
   },[running,end,speed,finished]);
   const reset = () => { setRunning(false); setClock(0); setActivity([]); receipts.current.clear(); };
+  const advance = () => {
+    setRunning(false);
+    setClock(plan.find(event=>event.time > elapsed)?.time ?? end);
+  };
   const inspect = template.steps.find(step => step.id === selection) || template.steps[0];
   const state = nodes[inspect.id];
   const label = elapsed === 0 ? 'Ready' : elapsed >= end
@@ -54,7 +58,7 @@ export default function Playground() {
   };
   return <div className="wrap public-page">
     <header className="page-intro"><span className="eyebrow">Interactive demo</span><h1>Workflow playground.</h1>
-      <p>Run a graph, inspect its checkpoints and see what happens when a branch fails. This simulation runs in your browser and makes no execution requests.</p></header>
+      <p>Pick a scenario, then run it or step through one event at a time. The simulation runs in your browser and makes no execution requests.</p></header>
     <section className="panel-public lab">
       <div className="lab-controls"><label>Workflow<select className="public-field" aria-label="Workflow" value={template.id} onChange={e => {
         const next = templateById(e.target.value);
@@ -71,6 +75,7 @@ export default function Playground() {
         setRunning(!(running && elapsed < end));
       }}>{running && elapsed < end ? <Pause size={15}/> : <Play size={15}/>}
         {running && elapsed < end ? 'Pause simulation' : elapsed >= end ? 'Replay' : elapsed ? 'Resume' : 'Run simulation'}</button>
+        <button className="p-button ghost" disabled={finished} onClick={advance}><StepForward size={15}/> Next event</button>
         <button className="p-button ghost" onClick={() => { reset();setEpoch(value => value+1); }}><RotateCcw size={15}/> Reset</button></div>
       </div>
       <div className="lab-status"><span><CircleDot size={14}/> Simulation · {label}</span><span>{(elapsed/1000).toFixed(1)} s / {(end/1000).toFixed(1)} s</span>

@@ -5,6 +5,18 @@ const { validateAction } = require('../../engine/actionRegistry');
 
 const stepId = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 
+function validateEditorLayout(layout, steps) {
+  if (layout === undefined) return;
+  if (!Array.isArray(layout) || layout.length > steps.length) throw new HttpError(400, 'Invalid workflow layout');
+  const available = new Set(steps.map(step => step.id));
+  for (const point of layout) {
+    if (!point || Object.keys(point).length !== 3 || !available.delete(point.id) ||
+        ![point.x, point.y].every(value => Number.isFinite(value) && Math.abs(value) <= 50000)) {
+      throw new HttpError(400, 'Invalid workflow layout');
+    }
+  }
+}
+
 function validateDefinition(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(400, 'Expected a workflow definition');
@@ -41,6 +53,7 @@ function validateDefinition(value) {
   } catch (error) {
     throw new HttpError(400, 'Invalid workflow graph: ' + error.message);
   }
+  validateEditorLayout(config.editor_layout, steps);
   let nextRunAt = null;
   let nextScheduledAt = null;
   let cronExpression = null;

@@ -65,7 +65,13 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       assert.deepEqual((await api('/workflows/validate-document', 200, { method: 'POST', token, data: doc })).spec, spec);
       const workflow = await api('/workflows/import', 200, { method: 'POST', token, data: doc });
       await api('/workflows/' + workflow.id + '/export', 404, { token: other.token });
-      await api('/workflows/' + workflow.id, 404, { token: other.token, method: 'PUT', data: spec });
+      const layout = [{ id: 'message', x: 216, y: -44 }];
+      const placed = { ...spec, config: { ...spec.config, editor_layout: layout } };
+      await api('/workflows/' + workflow.id, 404, { token: other.token, method: 'PUT', data: placed });
+      await api('/workflows/' + workflow.id, 404, { token: other.token });
+      await api('/workflows/' + workflow.id, 200, { token, method: 'PUT', data: placed });
+      assert.deepEqual((await api('/workflows/' + workflow.id, 200, { token })).config.editor_layout, layout);
+      assert.deepEqual((await api('/workflows/' + workflow.id + '/export', 200, { token })).spec.config.editor_layout, layout);
       await api('/executions', 401);
       const key = randomUUID();
       const receipt = await api('/executions/' + workflow.id + '/trigger', 202, { method: 'POST', token, key });

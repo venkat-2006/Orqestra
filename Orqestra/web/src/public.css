@@ -176,3 +176,67 @@ body{font-size:15px;line-height:1.6}
 .docs-next a{display:inline-flex;align-items:center;gap:6px}
 @media(max-width:925px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lab-grid{grid-template-columns:1fr}.lab-buttons{margin-left:0}}
 @media(max-width:565px){.catalog-grid,.docs-grid{grid-template-columns:1fr}.lab{padding:9px}.timeline li{grid-template-columns:48px minmax(75px,1fr) 1fr;font-size:10px}.lab-controls label{min-width:80px}.docs-nav nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The launch layout pairs an editorial lead with a single architectural illustration. */
+.hero.wrap{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);align-items:center;gap:clamp(24px,5vw,76px);padding-block:70px 48px;text-align:left}
+.hero::before,.hero-graph::before{display:none}
+.hero h1{margin:26px 0 21px;font-size:clamp(64px,8.2vw,122px);font-weight:685;letter-spacing:-.079em}
+.hero h1 em{color:var(--fg)}
+.hero-lead>p{max-width:390px;color:var(--muted);font-size:clamp(15px,1.35vw,18px);line-height:1.65}
+.hero-actions{justify-content:flex-start;margin:26px 0 0}
+.version-mark{padding:0;border:0;border-radius:0;background:none;text-transform:uppercase;letter-spacing:.08em}
+.version-mark i{background:var(--accent);border-radius:0;width:7px;height:7px}
+.version-mark span{color:var(--muted);padding-inline-start:9px;border-inline-start:1px solid var(--border)}
+.convergence{margin:0;min-width:0;border-block:1px solid var(--border);background:var(--surface);padding:14px 14px 0}
+.convergence svg{display:block;width:100%;height:auto}
+.coordinate-grid{color:var(--border);opacity:.62}
+.convergence-rails,.convergence-signal{fill:none;stroke:var(--accent-2);stroke-width:2}
+.convergence-rails{opacity:.74}
+.convergence-signal path{stroke:var(--accent);stroke-width:3;stroke-dasharray:28 460;animation:converge 4s ease-in-out infinite;animation-play-state:paused}
+.convergence.in-view .convergence-signal path{animation-play-state:running}
+.convergence-signal path:nth-child(2){animation-delay:.4s}.convergence-signal path:nth-child(3){animation-delay:.7s}
+@keyframes converge{from{stroke-dashoffset:140}to{stroke-dashoffset:-385}}
+.convergence-pins circle,.convergence-end{fill:var(--surface);stroke:var(--accent);stroke-width:2}
+.convergence-join{fill:var(--button)}
+.convergence-tick{stroke:var(--on-button);stroke-width:3;fill:none}
+.convergence-arrow,.convergence-label{fill:var(--accent)}
+.convergence-label{font:12px var(--mono);letter-spacing:1.05px}
+.convergence figcaption{display:flex;justify-content:space-between;gap:8px;padding:12px 2px;color:var(--muted);font:11px var(--mono)}
+.hero-trace .hero-console{box-shadow:none}
+.feature-layout .panel-public{border-radius:0;border-width:1px 0 0;background:transparent}
+.feature-layout{column-gap:32px;row-gap:0}
+.feature-small{padding-block:28px}
+.technical{background:var(--surface)}
+.installation{background:var(--accent-wash);border-radius:0;border-inline:0}
+button,.p-button{transition-duration:var(--quick)}
+@media(max-width:840px){.hero.wrap{padding-block:43px 30px;gap:28px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hero h1{font-size:clamp(51px,9vw,82px)}}
+@media(max-width:630px){.hero.wrap{grid-template-columns:1fr;gap:32px}.hero h1{font-size:clamp(60px,13vw,84px)}.hero-caption>*:nth-child(3){display:none}}
+
+
+.docs-mast{display:flex;justify-content:space-between;align-items:end;gap:16px;padding:38px 0 22px;border-bottom:1px solid var(--border)}
+.docs-mast h1{font-size:clamp(35px,5vw,66px);line-height:1;letter-spacing:-.07em;margin:8px 0 0}
+.docs-mast kbd{padding:1px 5px;border:1px solid var(--border);font:10px var(--mono);color:var(--faint)}
+.docs-grid{display:grid;grid-template-columns:190px minmax(0,1fr) 156px;gap:clamp(18px,3.2vw,48px);padding-top:23px}
+.docs-nav{position:sticky;top:86px;align-self:start;max-height:calc(100dvh - 110px);overflow:auto;padding:0 12px 20px 0;border-inline-end:1px solid var(--border)}
+.docs-nav nav{display:grid;gap:15px}.docs-nav nav section{display:grid}
+.docs-nav h3{margin:0 0 4px;font-size:12px;font-weight:700}
+.docs-nav nav a,.docs-toc a{font-size:12px;padding:5px 7px;line-height:1.45}
+.docs-nav nav a[aria-current]{border-inline-start:2px solid var(--accent);border-radius:0}
+.docs-mobile{display:none}.docs-toc{display:grid;gap:4px;align-self:start;position:sticky;top:90px;border-inline-start:1px solid var(--border);padding-inline-start:12px}
+.docs-toc strong,.docs-crumb{font:12px var(--mono);color:var(--muted)}.docs-crumb{display:flex;gap:12px}
+.docs-crumb span::before{content:'/';margin-inline-end:12px;color:var(--faint)}
+.docs-article{padding:4px 0 30px;border:0;min-width:0}
+.docs-article>h2{font-size:clamp(28px,4.7vw,53px);letter-spacing:-.065em;line-height:1.06;margin:19px 0 13px}
+.docs-article>p{font-size:16px;color:var(--muted);max-width:60ch}
+.docs-article [id]{scroll-margin-top:92px}
+.docs-search{width:min(560px,calc(100% - 28px));max-height:75dvh;padding:18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);color:var(--fg)}
+.docs-search::backdrop{background:#0009}.docs-search header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.docs-search header h2{font-size:18px;margin:0}
+.docs-search nav{display:grid;margin-top:8px}.docs-search nav a{padding:9px;border-bottom:1px solid var(--border)}.docs-search nav a:hover{background:var(--accent-wash)}
+@media(max-width:950px){.docs-grid{grid-template-columns:150px minmax(0,1fr)}.docs-toc{display:none}}
+@media(max-width:620px){.docs-grid{display:block}.docs-nav{position:static;max-height:none;padding:0 0 13px;border:0}.docs-nav .docs-desktop{display:none}.docs-mobile{display:block}.docs-mobile summary{border-bottom:1px solid var(--border);padding:7px 0 10px;font-size:13px}.docs-mobile nav{padding:12px 0}.docs-mast{padding-top:29px;align-items:center}.docs-mast .p-button{padding-inline:9px}.docs-mast kbd{display:none}}
+
+.template-diagram{display:block;width:100%;height:90px;margin:12px 0;background:var(--bg);border-block:1px solid var(--border)}
+.template-diagram path{fill:none;stroke:var(--accent-2);stroke-width:1.2}
+.template-diagram rect{fill:var(--surface-2);stroke:var(--border)}
+.template-diagram text{font:8px var(--mono);fill:var(--fg)}
+.catalog-grid .template{border-radius:var(--r)}

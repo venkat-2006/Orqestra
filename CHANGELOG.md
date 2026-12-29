@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.3
+
+- Convergence brand, editorial landing page, and refined light and dark workspace.
+- Self-hosted Scalar reference, documented REST operation IDs, and a searchable developer guide.
+- Owner-scoped editor layout in workflow definitions and portable exports. New execution snapshots exclude layout coordinates.
+- Step-by-step simulation controls and dependency previews in the template gallery.
+
 ## 1.0.0-rc.2
 
 - Introduces an Orqestra product website, browser-only workflow playground, portable template gallery and searchable documentation.

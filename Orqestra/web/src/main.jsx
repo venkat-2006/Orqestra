@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Eye, EyeOff, GitMerge } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { request } from './client.mjs';
 import { Heading, Notice, useData } from './components.jsx';
 import { Brand, ThemeControl } from './identity';
@@ -51,7 +51,7 @@ function Auth({ onSession, expired }) {
 
   return <main className="auth-page workspace-auth">
     <header className="auth-top"><Brand/><ThemeControl/></header>
-    <section className="auth-story"><div className="auth-emblem"><GitMerge size={70} strokeWidth={1.15}/></div>
+    <section className="auth-story"><div className="auth-emblem" aria-hidden="true"><img width="74" height="74" src="/brand/app-icon.svg" alt=""/></div>
       <span className="eyebrow">Workflow workspace</span><h2>Give your workflows a place to work.</h2>
       <p>Design a graph, run automations and inspect each step on your own infrastructure.</p>
       <a href="/playground/" className="button">Explore the playground</a></section>

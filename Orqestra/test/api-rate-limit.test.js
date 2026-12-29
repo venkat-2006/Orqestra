@@ -8,6 +8,7 @@ test('API rate policies use independent validated counts and millisecond windows
   assert.deepEqual(defaults.IP, { max: 120, timeWindow: 60000 });
   assert.deepEqual(defaults.SIGNUP_IP, { max: 5, timeWindow: 3600000 });
   assert.deepEqual(defaults.TRIGGER_ADMISSION, { max: 20, timeWindow: 60000 });
+  assert.deepEqual(defaults.WEB_ASSET, { max: 180, timeWindow: 60000 });
   const custom = readApiRateLimits({ API_RATE_LOGIN_IP_MAX: '3', API_RATE_LOGIN_IP_WINDOW_MS: '1500' });
   assert.deepEqual(custom.LOGIN_IP, { max: 3, timeWindow: 1500 });
   assert.deepEqual(custom.LOGIN_ACCOUNT, defaults.LOGIN_ACCOUNT);

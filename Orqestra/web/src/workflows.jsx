@@ -143,6 +143,8 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const steps = workflow.config.steps;
   const step = steps.find(current => current.id === selected);
   const edit = (field, value) => setWorkflow(previous => ({ ...previous, [field]: value }));
+  const positions = Array.isArray(workflow.config.editor_layout) ? workflow.config.editor_layout.filter(point=>
+    point && typeof point.id==='string' && [point.x,point.y].every(value=>Number.isFinite(value) && Math.abs(value)<=50000)) : [];
   const applySteps = list => edit('config', { ...workflow.config, steps: list });
   const setSteps = list => {
     setUndo(stack=>[...stack.slice(-29),steps]);setRedo([]);applySteps(list);
@@ -174,7 +176,9 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
 
   function spec() {
     const { name, trigger_type, config, cron_expression, schedule_enabled } = workflow;
-    return { name, trigger_type, config,
+    const { editor_layout: points, ...definition } = config;
+    const nodeIds = new Set(steps.map(node=>node.id));
+    return { name, trigger_type, config: points ? { ...definition, editor_layout: positions.filter(point=>nodeIds.has(point.id)) } : definition,
       ...(trigger_type === 'cron' ? { cron_expression, schedule_enabled } : {}) };
   }
 
@@ -253,21 +257,23 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         <h2>Workflow graph</h2>
         <div className="editor-toolbar"><button className="button" disabled={!undo.length} onClick={goBack}>Undo</button>
           <button className="button" disabled={!redo.length} onClick={goForward}>Redo</button>
-          <select aria-label="Action palette" value={action} onChange={e=>setAction(e.target.value)}>{actions.map(kind=><option key={kind}>{kind}</option>)}</select>
-          <button className="button primary" disabled={steps.length >= 100} onClick={()=>append(action)}>Add step</button></div>
+          <input list="workflow-actions" aria-label="Search action palette" placeholder="Search actions" value={action} onChange={e=>setAction(e.target.value)}/>
+          <datalist id="workflow-actions">{actions.map(kind=><option key={kind} value={kind}/>)}</datalist>
+          <button className="button primary" disabled={steps.length >= 100 || !actions.includes(action)} onClick={()=>append(action)}>Add step</button></div>
       </div>
       <div className="public-tabs editor-tabs">{['Canvas','JSON','YAML'].map(name=><button key={name} aria-pressed={name===layoutTab} onClick={()=>setLayoutTab(name)}>{name}</button>)}</div>
       {layoutTab==='Canvas' ? <div className="editor-grid"><div>
         {graphError&&<Notice error={graphError}/>}
         {columns?.length ? <Suspense fallback={<Notice>Loading graph…</Notice>}><Flow steps={steps} selected={selected}
-          trigger={workflow.trigger_type} onSelect={setSelected}
+          trigger={workflow.trigger_type} onSelect={setSelected} layoutPoints={positions}
+          onLayoutChange={points=>setWorkflow(current=>({ ...current, config:{ ...current.config, editor_layout:points } }))}
           onConnect={(source,target)=>{try {setSteps(connectDependency(steps,source,target));setRevision(revision+1);setError(undefined);}
             catch(failure){setError(failure);}}}
           onDisconnect={(source,target)=>{setSteps(steps.map(node=>node.id===target?{...node,depends_on:node.depends_on.filter(dependency=>dependency!==source)}:node));setRevision(revision+1);}}
         /></Suspense>:<Notice>Add a step to draw the workflow.</Notice>}
         <div className="step-picker">{steps.map(candidate=><button key={candidate.id} type="button" data-node={candidate.id}
           aria-pressed={candidate.id===selected} className="button" onClick={()=>setSelected(candidate.id)}>{candidate.id} {candidate.type}</button>)}</div>
-      </div><aside className="editor-inspector">
+      </div><aside className="editor-inspector"><details open><summary>Step inspector</summary>
       {step && <StepForm key={step.id+':'+revision} step={step} steps={steps} actions={actions}
         update={changed => {
           const next = renameStep(steps, step.id, changed.id).map(candidate => candidate.id === changed.id ? changed : candidate);
@@ -278,7 +284,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         duplicate={()=>append(step.type,step)}
         remove={() => { setSteps(deleteStep(steps, step.id)); setSelected(steps.find(candidate => candidate.id !== step.id)?.id); }}
       />}
-      </aside></div>:<Code title={'Workflow '+layoutTab} value={layoutTab==='JSON'?JSON.stringify(portable,null,2):stringify(portable)}/>}
+      </details></aside></div>:<Code title={'Workflow '+layoutTab} value={layoutTab==='JSON'?JSON.stringify(portable,null,2):stringify(portable)}/>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="button" disabled={busy} onClick={() => interact(async () => {
           const result = await api('/workflows/validate', { method: 'POST', data: spec() });

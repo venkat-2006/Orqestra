@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const target = process.env.ORQESTRA_DEV_API ?? 'http://127.0.0.1:3001';
 const root = new URL('.', import.meta.url);
-const pages = ['', 'playground/', 'templates/', 'docs/', 'dashboard/'];
+const pages = ['', 'playground/', 'templates/', 'docs/', 'docs/api/', 'dashboard/'];
 const publicOrigin = process.env.ORQESTRA_PUBLIC_ORIGIN;
 const origin = publicOrigin ? new URL(publicOrigin) : null;
 if (origin && (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search ||

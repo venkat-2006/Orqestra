@@ -6,20 +6,22 @@
 :root {
   font-family: 'Geist Variable', 'Segoe UI', sans-serif;
   --mono: 'Geist Mono Variable', Consolas, monospace;
-  --bg:#090a11; --surface:#11131d; --surface-2:#171a28; --surface-3:#202438;
-  --fg:#f5f4fc; --muted:#acafc6; --faint:#838aa7; --border:#303449;
-  --accent:#b5a6ff; --accent-2:#8a76f3; --accent-wash:#282042; --button:#aa97ff; --on-button:#17112f;
-  --green:#6be2b6; --yellow:#ffd286; --red:#ff9da7; --cyan:#8bdfee;
-  --shadow:0 18px 70px #0005; --r:12px; --page:1256px;
+  --bg:#141711; --surface:#1a1e17; --surface-2:#232820; --surface-3:#30382a;
+  --fg:#f2f2e9; --muted:#b7bead; --faint:#9ca791; --border:#3b4535;
+  --accent:#d1eb80; --accent-2:#9bb55b; --accent-wash:#28331e; --button:#d3ef79; --on-button:#172015;
+  --green:#7edeb1; --yellow:#ffd080; --red:#ffaaa4; --cyan:#9ed8e0;
+  --shadow:0 16px 48px #0003; --r:7px; --page:1260px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-6:24px; --space-8:32px;
+  --quick:160ms; --ease:cubic-bezier(.2,.7,.3,1);
   color:var(--fg); background:var(--bg); color-scheme:dark;
   font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased;
 }
 :root[data-theme=light] {
   color-scheme:light;
-  --bg:#f9f8fd; --surface:#fff; --surface-2:#efedf7; --surface-3:#e6e1f5; --fg:#201a31;
-  --muted:#504761; --faint:#675e78; --border:#d8d2e7; --accent:#5031a6; --accent-2:#6844c7;
-  --accent-wash:#ebe2ff; --button:#5733bd; --on-button:#fff; --green:#11634c; --yellow:#81470a;
-  --red:#a72c45; --cyan:#125c73; --shadow:0 18px 60px #4c327d18;
+  --bg:#f4f3ea; --surface:#fbfaf4; --surface-2:#edeee3; --surface-3:#e4e8d9; --fg:#242820;
+  --muted:#4d5849; --faint:#5a6652; --border:#cbd3c1; --accent:#3e5819; --accent-2:#658243;
+  --accent-wash:#e1e9cc; --button:#3e5819; --on-button:#fff; --green:#176347; --yellow:#7d4708;
+  --red:#983e3c; --cyan:#165a64; --shadow:0 18px 48px #28382116;
 }
 *,*::before,*::after{box-sizing:border-box}
 html,body,#root{min-height:100%;margin:0}

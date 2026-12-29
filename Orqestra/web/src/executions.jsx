@@ -63,6 +63,13 @@ export function Overview({ api, publicApi }) {
   </>;
 }
 
+function duration(milliseconds) {
+  if (!Number.isFinite(milliseconds)) return '—';
+  if (milliseconds < 1000) return milliseconds + ' ms';
+  if (milliseconds < 60000) return (milliseconds/1000).toFixed(1) + ' s';
+  return Math.floor(milliseconds/60000) + ' min ' + Math.floor(milliseconds/1000%60) + ' s';
+}
+
 function ExecutionTable({ rows }) {
   if (!rows.length) return <Notice>No executions found.</Notice>;
   return <div className="table-wrap"><table>
@@ -72,7 +79,7 @@ function ExecutionTable({ rows }) {
       <td><a className="table-link" href={'#workflows/' + row.workflow_id}>{row.workflow_name}</a></td>
       <td><Status value={row.status} />{row.moved_to_dlq && <span className="status bad ml-2">DLQ</span>}</td>
       <td>{row.trigger_type || '—'}</td><td>{row.attempts_started ?? '—'}</td><td>{displayDate(row.started_at)}</td>
-      <td>{row.duration_ms==null?'—':row.duration_ms+' ms'}</td>
+      <td>{duration(row.duration_ms)}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -144,7 +151,7 @@ export function ExecutionDetails({ api, id }) {
           <div><dt>Trigger</dt><dd>{execution.trigger_type || 'Unknown'}</dd></div>
           <div><dt>Workflow</dt><dd><a href={'#workflows/' + execution.workflow_id}>#{execution.workflow_id}</a></dd></div>
           <div><dt>Worker attempts</dt><dd>{execution.attempts_started ?? '—'}</dd></div>
-          <div><dt>Duration</dt><dd>{execution.duration_ms === null ? '—' : execution.duration_ms + ' ms'}</dd></div>
+          <div><dt>Duration</dt><dd>{duration(execution.duration_ms)}</dd></div>
           <div><dt>Started</dt><dd>{displayDate(execution.started_at)}</dd></div>
           <div><dt>Finished</dt><dd>{displayDate(execution.finished_at)}</dd></div>
           <div><dt>DLQ</dt><dd>{execution.moved_to_dlq ? 'Moved to DLQ' : 'No'}</dd></div>
@@ -158,11 +165,12 @@ export function ExecutionDetails({ api, id }) {
           states={Object.fromEntries(steps.map(step=>[step.step_id,step.status]))} onSelect={inspect}/></Suspense>:
           <Notice>The stored graph cannot be laid out. Step evidence is available below.</Notice>}</section>}
       <section className="panel mt-5">
-        <h2>Steps and output</h2>
+        <h2>Step timeline</h2>
+        {steps.length>0 && <p className="muted">Open a checkpoint to inspect its timing, retry count and recorded output.</p>}
         {steps.length === 0 && <Notice>No step results have been recorded.</Notice>}
         {steps.map(step => <details className="step-result" key={step.id} id={'execution-step-'+step.step_id}>
           <summary><strong>{step.step_id}</strong><span className="muted">{step.step_type}</span><Status value={step.status} />
-            <span className="muted">Attempt count {step.retry_count ?? 0}</span></summary>
+            <span className="muted">Retries {step.retry_count ?? 0}</span></summary>
           {step.error_message && <p className="notice">{step.error_message}</p>}
           <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)}</p>
           {step.output === null ? <p className="muted mt-2">No output recorded.</p> : <Code title="Persisted output" value={JSON.stringify(step.output,null,2)}/>}

@@ -42,8 +42,10 @@ try {
     ['cli', name => /\.js$/.test(name)],
     ['migrations', name => /\/\d{4}_[a-z0-9_]+\.sql$/.test(name)],
     ['examples', name => /\.(?:yaml|json)$/.test(name)],
-    ['dist/dashboard', name => /^dist\/dashboard\/(?:(?:(?:dashboard|playground|docs|templates)\/)?index\.html|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name)]
+    ['dist/dashboard', name => /^dist\/dashboard\/(?:(?:(?:dashboard|playground|docs(?:\/api)?|templates)\/)?index\.html|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|app-icon\.svg|studies\.svg|mono-(?:light|dark)\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name)]
   ]) includeTree(folder, allowed);
+  copy('node_modules/@scalar/api-reference/LICENSE', 'notices/scalar-api-reference.txt');
+  copy('node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES', 'notices/scalar-third-party.txt');
   for (const file of ['docs/openapi.json', 'scripts/migrate.js', 'scripts/backup-local.js', 'scripts/baseline-evidence.js',
     'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js']) {
     copy(file, file);
@@ -75,7 +77,7 @@ try {
   ], { cwd: work, encoding: 'utf8' }))[0];
   const names = packed.files.map(file => file.path);
   if (!['.env.example', 'dist/dashboard/index.html', 'dist/dashboard/dashboard/index.html', 'dist/dashboard/playground/index.html',
-    'dist/dashboard/templates/index.html', 'dist/dashboard/docs/index.html','dist/dashboard/brand/social.png',
+    'dist/dashboard/templates/index.html', 'dist/dashboard/docs/index.html', 'dist/dashboard/docs/api/index.html', 'dist/dashboard/brand/social.png',
     'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt']
     .every(name => names.includes(name)) || names.some(name => /(^|\/)(?:\.env(?!\.example$)|node_modules|ref[12]\.txt|logs?)(?:\/|$)/i.test(name))) {
     throw new Error('Unexpected release inventory');

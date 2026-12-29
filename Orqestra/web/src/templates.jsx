@@ -4,7 +4,27 @@ import { stringify } from 'yaml';
 import { catalog, workflowDocument } from './catalog.mjs';
 import { downloadFile } from './components.jsx';
 import { Code } from './identity';
+import { arrange } from './graph.mjs';
 import './public.css';
+
+function Miniature({ item }) {
+  const layers = arrange(item.steps);
+  const position = new Map(layers.flatMap((layer,column)=>layer.map((step,row)=>[
+    step.id,[24+column*73,36+(row-(layer.length-1)/2)*24]
+  ])));
+  return <svg className="template-diagram" viewBox="0 0 270 72" role="img" aria-label={item.steps.map(step=>step.id).join(', ')}>
+    {item.steps.flatMap(target=>(target.depends_on||[]).map(source=>{
+      const [x,y]=position.get(source);
+      const [toX,toY]=position.get(target.id);
+      return <path key={source+'-'+target.id} d={`M${x+22} ${y} C${x+40} ${y} ${toX-40} ${toY} ${toX-22} ${toY}`}/>;
+    }))}
+    {item.steps.map(step=>{
+      const [x,y]=position.get(step.id);
+      return <g key={step.id} transform={`translate(${x} ${y})`}><rect x="-22" y="-9" width="44" height="18" rx="3"/>
+        <text textAnchor="middle" dy="3">{step.type}</text></g>;
+    })}
+  </svg>;
+}
 
 export function Templates({ inside = false }) {
   const [search,setSearch] = useState('');
@@ -28,7 +48,7 @@ export function Templates({ inside = false }) {
     {filtered.length ? <div className="catalog-grid">{filtered.map(item=><article className="panel-public template" key={item.id}>
       <div className="template-top"><span className="console-icon"><GitMerge size={19}/></span><span>{item.category} · {item.difficulty}</span></div>
       <h2>{item.name}</h2><p>{item.description}</p>
-      <div className="template-graph" aria-label="Workflow steps">{item.steps.map(step=><span key={step.id}>{step.type}</span>)}</div>
+      <Miniature item={item}/>
       <p className="template-output"><strong>Expected output</strong> {item.output}</p>
       {item.requirements&&<p className="template-requirements">{item.requirements}</p>}
       <div className="template-actions">

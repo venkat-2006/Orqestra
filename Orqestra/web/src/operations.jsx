@@ -16,9 +16,11 @@ function OperatorStatus({ operatorApi }) {
       <div className="flex items-center justify-between gap-3"><h2>Service status</h2>
         <button className="button" onClick={() => setRefresh(refresh + 1)}>Refresh</button></div>
       <Data state={status}>{data => <>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="ops-heartbeats mt-3">
           {Object.entries(data.heartbeats?.services ?? {}).map(([name, service]) =>
-            <div key={name} className="service"><span>{name}</span> <Status value={service.state} /></div>)}
+            <div key={name} className="service"><span>{name}</span>
+              <small>{service.last_seen_age_ms==null?'No heartbeat':Math.floor(service.last_seen_age_ms/1000)+' s ago'}</small>
+              <Status value={service.state} /></div>)}
         </div>
         {data.heartbeats?.partial && <Notice>The heartbeat scan is partial.</Notice>}
         <div className="ops-overview">
@@ -56,7 +58,13 @@ function OperatorStatus({ operatorApi }) {
       </form>
       {selected && <div className="mt-3">
         <h3>Execution #{selected}</h3>
-        <Data state={evidence}>{result => <><Code title="Operator evidence" value={JSON.stringify(result,null,2)}/>
+        <Data state={evidence}>{result => <><div className="ops-evidence-summary">
+          <Status value={result.execution?.status}/>
+          <span>Queue: {result.queue?.workflow?.state ?? 'Unavailable'}</span>
+          <span>{result.checkpoints?.length ?? 0} checkpoints</span>
+          {result.requires_operator_review&&<span className="status bad">Review required</span>}
+        </div><details open className="step-result"><summary>Raw operator evidence</summary>
+          <Code title="Operator evidence" value={JSON.stringify(result,null,2)}/></details>
           {status.data?.recovery_enabled && ['pending','queued','running'].includes(result.execution?.status) &&
             (confirm === selected ? <div className="workspace-filters"><p>Reconcile confirmed infrastructure failure without replaying the workflow?</p>
             <button className="button" disabled={operation.busy} onClick={async()=> {

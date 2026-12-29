@@ -18,25 +18,30 @@ const signals = [
   ['Manual trigger','Accepted'], ['Parallel branches','Completed'], ['Merge results','Checkpointed'], ['Publish summary','Succeeded']
 ];
 
-function HeroGraph() {
-  const [playing,setPlaying] = useState(true);
-  const [run,setRun] = useState(0);
+function useAnimationVisibility() {
   const [inView,setInView] = useState(true);
   const [visible,setVisible] = useState(!document.hidden);
-  const consoleRef = useRef(null);
+  const ref = useRef(null);
   useEffect(()=>{
     const observer = new IntersectionObserver(([entry])=>setInView(entry.isIntersecting));
-    observer.observe(consoleRef.current);
+    observer.observe(ref.current);
     const change=()=>setVisible(!document.hidden);
     document.addEventListener('visibilitychange',change);
     return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',change);};
   },[]);
+  return [ref, inView && visible];
+}
+
+function HeroGraph() {
+  const [playing,setPlaying] = useState(true);
+  const [run,setRun] = useState(0);
+  const [consoleRef, visible] = useAnimationVisibility();
   return <div className="hero-console" ref={consoleRef}>
     <div className="console-top">
       <div className="console-project"><span className="console-icon"><GitPullRequest size={17}/></span><span><strong>Report pipeline</strong><small>SIMULATED WORKFLOW</small></span></div>
       <button className="p-button ghost" aria-pressed={!playing} onClick={() => setPlaying(!playing)}>{playing ? 'Pause animation' : 'Play animation'}</button>
     </div>
-    <div className={'hero-graph ' + (playing && inView && visible ? 'playing' : '')} key={run}>
+    <div className={'hero-graph ' + (playing && visible ? 'playing' : '')} key={run}>
       <svg aria-hidden="true" viewBox="0 0 900 250" preserveAspectRatio="none">
         {graphPaths.map((path,index) => <path key={index} className="signal-track" d={path}/>)}
         {graphPaths.map((path,index) => <path key={index} className={'signal signal-' + index} d={path} pathLength="100"/>)}
@@ -91,13 +96,40 @@ const faq = [
 ];
 
 export default function Landing() {
+  const [illustration, visible] = useAnimationVisibility();
   return <>
     <section className="hero wrap">
-      <div className="version-mark"><i/> Release candidate <span>{VERSION}</span></div>
-      <h1>Make everything<br/>work <em>together.</em></h1>
-      <p>Build, run and observe reliable workflows on your own infrastructure. From a single task to complex parallel execution.</p>
+      <div className="hero-lead"><div className="version-mark"><i/> Self-hosted orchestration <span>{VERSION}</span></div>
+      <h1>Everything<br/>in <em>sync.</em></h1>
+      <p>Build workflows as connected steps. Run independent work in parallel and see exactly where execution left off.</p>
       <div className="hero-actions"><a href="/playground/" className="p-button primary"><Play size={16} fill="currentColor"/> Try the playground <ArrowRight size={16}/></a>
-        <a href="/docs/#installation" className="p-button ghost">Get started <ArrowUpRight size={15}/></a></div>
+        <a href="/docs/#installation" className="p-button ghost">Get started <ArrowUpRight size={15}/></a></div></div>
+      <figure ref={illustration} className={'convergence' + (visible ? ' in-view' : '')}>
+        <svg viewBox="0 0 520 340" role="img" aria-labelledby="convergence-title">
+          <title id="convergence-title">Three independent tasks merge into one checkpoint</title>
+          <defs><pattern id="coordinate-grid" width="26" height="26" patternUnits="userSpaceOnUse">
+            <path d="M26 0H0V26" fill="none" stroke="currentColor" strokeWidth="1"/>
+          </pattern></defs>
+          <rect width="520" height="340" fill="url(#coordinate-grid)" className="coordinate-grid"/>
+          <g className="convergence-rails">
+            <path d="M48 79 H140 C200 79 200 171 270 171 H441"/>
+            <path d="M48 171 H441"/>
+            <path d="M48 263 H140 C200 263 200 171 270 171"/>
+          </g>
+          <g className="convergence-signal"><path d="M48 79 H140 C200 79 200 171 270 171 H441"/>
+            <path d="M48 171 H441"/><path d="M48 263 H140 C200 263 200 171 270 171"/></g>
+          <g className="convergence-pins"><circle cx="48" cy="79" r="11"/><circle cx="48" cy="171" r="11"/><circle cx="48" cy="263" r="11"/></g>
+          <circle cx="270" cy="171" r="20" className="convergence-join"/>
+          <path className="convergence-tick" d="M260 171l7 7 13-14"/>
+          <rect x="421" y="151" width="40" height="40" className="convergence-end"/>
+          <path d="m434 164 13 7-13 7z" className="convergence-arrow"/>
+          <g className="convergence-label"><text x="33" y="53">FETCH</text><text x="33" y="145">ENRICH</text><text x="33" y="237">VERIFY</text>
+            <text x="233" y="222">CHECKPOINT</text><text x="414" y="131">DELIVER</text></g>
+        </svg>
+        <figcaption><span>Converging branches</span><span>Illustrative trace</span></figcaption>
+      </figure>
+    </section>
+    <section className="wrap hero-trace" aria-label="Simulated workflow trace">
       <HeroGraph/>
       <div className="hero-caption"><span><Server size={15}/> Self-hosted</span><span><GitMerge size={15}/> DAG execution</span><span><Terminal size={15}/> CLI &amp; API</span><a href="#product">Explore the product <ArrowDown size={15}/></a></div>
     </section>
@@ -151,7 +183,7 @@ export default function Landing() {
 
     <section className="story wrap developer-section"><div className="section-head"><span className="eyebrow"><Braces size={15}/> Developer experience</span>
       <h2>Yours to script.</h2><p>The dashboard, CLI and API work against the same orchestration engine. Start with a portable definition, then automate how you run it.</p>
-      <a href="/openapi.json" className="p-button ghost">OpenAPI reference <ArrowUpRight size={15}/></a></div><DeveloperCode/></section>
+      <a href="/docs/api/" className="p-button ghost">API reference <ArrowUpRight size={15}/></a></div><DeveloperCode/></section>
 
     <section className="story wrap install-section"><div className="installation panel-public">
       <div><span className="eyebrow">Native installation · {VERSION}</span><h2>Run it where<br/>you do your work.</h2>

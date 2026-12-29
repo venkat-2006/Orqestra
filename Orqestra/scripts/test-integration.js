@@ -23,8 +23,11 @@ function pgTool(name) {
 }
 
 function runTool(name, args) {
+  // Native initdb syncs the disposable cluster to disk. Windows security
+  // scanning can make this slower than subsequent PostgreSQL commands.
+  const timeout = windows && name === 'initdb' ? 90000 : 30000;
   const result = spawnSync(pgTool(name), args, {
-    env: isolatedEnv, stdio: 'ignore', windowsHide: true, timeout: 30000
+    env: isolatedEnv, stdio: 'ignore', windowsHide: true, timeout
   });
   if (result.status !== 0) {
     const outcome = result.error?.code || result.signal || result.status;
@@ -212,7 +215,10 @@ async function main() {
     const testFiles = cases.map(file => path.join(__dirname, '../integration', file));
     // The temporary working directory also keeps dotenv away from the application's .env.
     // Test files launch their own processes and concurrent workers. Limit file-level fan-out.
-    tests = spawn(process.execPath, ['--test', '--test-concurrency=3', ...testFiles], {
+    // Windows runs native PostgreSQL and reaches the disposable Redis through
+    // WSL. Serial test files keep those two fixture runtimes from contending.
+    const concurrency = windows ? 1 : 3;
+    tests = spawn(process.execPath, ['--test', '--test-concurrency=' + concurrency, ...testFiles], {
       cwd: dir, windowsHide: true, stdio: 'inherit',
       env: {
         ...isolatedEnv,

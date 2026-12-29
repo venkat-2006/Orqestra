@@ -45,3 +45,7 @@ The review covered HTTP input limits and validation, owner scoping, separate ope
 Keep the release internal until the owner confirms licensing and approves publication. The build includes runtime dependency notices and tests the package inventory. CI uses read-only repository permissions and immutable actions. The existing shared operator capability, local audit log retention and browser memory-only credentials remain deployment considerations. [Production controls](PRODUCTION.md)
 
 The final candidate passed the registry audit and working-tree and staged secret scans. The history scan reported the same three previously reviewed synthetic fixture matches. The local cutover confirmed loopback-only application listeners and verified backups, original rows and retained queue evidence. [Release verification](OPERATIONS.md#verified-100-rc1-cutover)
+
+## Interactive API reference
+
+The bundled API reference sends test requests only to the current origin under the normal authorization and rate limits. It keeps authentication values in memory, disables Scalar authentication persistence and external proxying, and asks for confirmation before mutating requests. Ordinary and operator bearer tokens remain separate. Use an isolated account for examples and download the OpenAPI JSON directly when generating clients.

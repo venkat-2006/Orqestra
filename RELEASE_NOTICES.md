@@ -6,4 +6,6 @@ The internal release candidate includes Orqestra's code, compiled dashboard asse
 
 The rc.2 website also bundles React Flow and Lucide and self-hosts Geist and Geist Mono. Their supplied MIT, ISC and OFL notices are included under `notices/`. The Orqestra brand artwork is original to this project.
 
+The rc.3 archive bundles Scalar API Reference under its MIT license. The package includes Scalar's license and supplied third-party notices. Scalar is loaded on the API reference route and is not installed as a runtime server dependency.
+
 The archive is an internal candidate for evaluation. Packaging and CI artifacts do not constitute a GitHub Release or registry publication. The release owner must review this notice and any distribution obligations before authorization.

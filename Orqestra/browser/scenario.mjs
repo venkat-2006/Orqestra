@@ -2,15 +2,21 @@ import { expect } from '@playwright/test';
 import { selectOrCreate } from './session.mjs';
 import { expectGraphToFit, preview } from './public-scenario.mjs';
 
-export async function dashboardScenario(page, { origin, user, operator, createUser, name, collect = true }) {
+export async function dashboardScenario(page, { origin, user, operator, createUser, name, collect = true, verifyLayout = false }) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.name));
+  const failed = [];
+  page.on('response',response=>{
+    if(response.status()>=400) failed.push(response.status()+' '+new URL(response.url()).pathname);
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + '/dashboard/');
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await preview(page,'07-sign-in-mobile');
   await selectOrCreate(page, user, createUser);
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible().catch(error=>{
+    throw new Error('Dashboard sign-in did not reach Overview. HTTP failures: '+failed.join(', '),{cause:error});
+  });
   await expect(page.getByText('No executions found.')).toBeVisible();
   await page.getByRole('button', { name: 'Open workspace navigation' }).click();
   await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible();
@@ -54,6 +60,22 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
   await page.setViewportSize({width:1280,height:900});
   const workflow = Number(new URL(page.url()).hash.split('/').at(-1));
+  if (verifyLayout) {
+    const node = page.locator('.react-flow__node').filter({ has:page.getByText('step-2',{exact:true}) });
+    const bounds = await node.boundingBox();
+    await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x+bounds.width/2+20,bounds.y+bounds.height/2-42,{steps:8});
+    await page.mouse.up();
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
+    await page.getByRole('button',{name:'Save workflow'}).click();
+    await expect(page.getByText('Workflow saved.')).toBeVisible();
+    await page.getByRole('link',{name:'Workflows',exact:true}).first().click();
+    await page.getByRole('link',{name,exact:true}).click();
+    await page.getByRole('button',{name:'JSON',exact:true}).click();
+    await expect(page.locator('.code-panel pre')).toContainText('editor_layout');
+    await page.getByRole('button',{name:'Canvas',exact:true}).click();
+  }
   await page.getByRole('button', { name: 'Export YAML' }).click();
   await expect(page.getByRole('button', { name: 'Export YAML' })).toBeEnabled();
   await page.getByRole('button', { name: 'Run saved workflow' }).click();

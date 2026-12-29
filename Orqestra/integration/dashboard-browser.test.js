@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
+const { expect } = require('@playwright/test');
 const { withDatabase } = require('./environment');
 const { runMigrations } = require('../src/config/migrations');
 const { allocatePorts, services, waitFor } = require('./process-fixtures');
@@ -37,10 +38,28 @@ test('the built public experience is isolated and the dashboard completes a real
       const publicPage = await browser.newPage();
       try { await publicScenario(publicPage,origin); } finally { await publicPage.close(); }
       await auditLanding(browser,origin);
+      const reference = await browser.newPage();
+      const outbound = [];
+      reference.on('request', request => {
+        if (!request.url().startsWith(origin+'/')) outbound.push(request.url());
+      });
+      await reference.goto(origin+'/docs/api/');
+      await reference.getByRole('heading',{name:'Orqestra API',exact:true}).waitFor();
+      assert.match((await (await reference.request.get(origin+'/openapi.json')).json()).info.version, /^1\.0\.0-rc\.3$/);
+      const { preview } = await import('../browser/public-scenario.mjs');
+      await preview(reference,'15-api-reference',false);
+      await reference.getByRole('button',{name:/Test Request.*auth\/settings/i}).click();
+      const send = reference.getByRole('button',{name:/^Send Request/});
+      const [reply] = await Promise.all([reference.waitForResponse(
+        response=>response.url()===origin+'/auth/settings' && response.request().method()==='GET'),send.click()]);
+      assert.equal(reply.status(),200);
+      assert.equal(typeof (await reply.json()).registration_enabled,'boolean');
+      expect(outbound).toEqual([]);
+      await reference.close();
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM executions')).rows[0].count,0);
       const page = await browser.newPage();
       const run = await dashboardScenario(page, { origin, operator, createUser: true,
-        user: { email: 'dashboard@example.test', password: randomUUID() }, name: 'Dashboard smoke' });
+        user: { email: 'dashboard@example.test', password: randomUUID() }, name: 'Dashboard smoke', verifyLayout: true });
       const { rows: [row] } = await pool.query('SELECT status, workflow_id FROM executions WHERE id=$1', [run.execution]);
       assert.deepEqual(row, { status: 'success', workflow_id: run.workflow });
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM api_idempotency')).rows[0].count, 1);

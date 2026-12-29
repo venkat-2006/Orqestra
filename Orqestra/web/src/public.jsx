@@ -14,7 +14,7 @@ const pages = {
 const path = location.pathname.split('/')[1];
 const Page = pages[path] || Landing;
 const links = [['/#product','Product'], ['/playground/','Playground'], ['/templates/','Templates'],
-  ['/#architecture','Architecture'], ['/docs/','Docs']];
+  ['/docs/','Docs'], ['/docs/api/','API reference']];
 
 function Header() {
   const [expanded,setExpanded] = useState(false);
@@ -36,7 +36,7 @@ function Footer() {
   return <footer className="site-footer"><div className="wrap footer-inner">
     <div><Brand/><p>Workflow automation on your infrastructure.</p></div>
     <div><strong>Product</strong><a href="/#product">Overview</a><a href="/playground/">Playground</a><a href="/templates/">Templates</a></div>
-    <div><strong>Developers</strong><a href="/docs/">Documentation</a><a href="/openapi.json">OpenAPI</a><a href="/docs/#installation">Installation</a></div>
+    <div><strong>Developers</strong><a href="/docs/">Documentation</a><a href="/docs/api/">API reference</a><a href="/docs/#installation">Installation</a></div>
     <div><strong>Project</strong><External href={REPO}>Repository</External><External href={repositoryFile('CHANGELOG.md')}>Changelog</External>
       <External href={repositoryFile('SECURITY.md')}>Security</External></div>
   </div><div className="wrap footer-meta"><span>Orqestra {VERSION}</span><a href={repositoryFile('RELEASE_NOTICES.md')}>Release and licensing status</a></div></footer>;

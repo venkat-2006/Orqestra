@@ -1,53 +1,96 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
-import { Code, External, REPO, repositoryFile } from './identity';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
+import { Code, External, VERSION, repositoryFile } from './identity';
 
 const topics = [
   ['getting-started','Getting started','Build a workflow from supported actions, validate the dependencies, and save before triggering. Begin with a log action so you can inspect the persisted result without a network request.', 'node cli/index.js --help','DEVELOPMENT.md'],
   ['installation','Installation','Use a maintained Node.js release (22.13 or newer), PostgreSQL 16 and Redis 7. Extract a verified candidate archive and compare its SHA-256 with the paired manifest. Configure private environment values before starting each role.', 'npm ci --omit=dev\nnpm run preflight\nnode scripts/service.js api','INSTALL.md'],
+  ['configuration','Configuration','Use a private environment file to configure database and Redis connections, the bind address and the JWT secret. Start cron polling only after reviewing existing schedules. Dashboard serving is controlled by DASHBOARD_ENABLED.', 'DASHBOARD_ENABLED=true\nSCHEDULER_ENABLED=false','PRODUCTION.md'],
+  ['first-workflow','First workflow','Open the template gallery and use the parallel log template in the dashboard. Save the definition, run the saved workflow and open execution details. The log and collect actions require no external services.', null,'DEVELOPMENT.md'],
   ['architecture','Architecture','Fastify atomically records the execution and its outbox intent in PostgreSQL. The dispatcher publishes the job to BullMQ. Workers execute the saved graph and record durable checkpoints. PostgreSQL owns the execution state; Redis handles delivery and retained job evidence.', null,'PRODUCTION.md'],
   ['workflows','Workflow and action reference','A workflow has a trigger, named actions and dependencies. Log writes a message, HTTP requests an approved endpoint, and Collect returns successful dependency outputs. Trusted action extensions must be vetted and side-effect-free. Exported definitions use orqestra/v1.', 'apiVersion: orqestra/v1\nkind: Workflow\nspec:\n  name: Hello\n  trigger_type: manual\n  config:\n    steps:\n      - id: hello\n        type: log\n        message: Hello from Orqestra','DEVELOPMENT.md'],
   ['dag','DAG execution','Ready steps run in parallel up to worker limits. Steps wait for successful dependencies and are skipped if a prerequisite fails. Recovered executions resume from durable checkpoints where safe.', null,'DEVELOPMENT_ROADMAP.md'],
   ['scheduling','Scheduling','Use a five- or six-field cron expression supported by the parser. The deployment should use a consistent scheduler timezone. A configured schedule stays inactive while global polling is paused.', '0 9 * * 1-5  # weekdays at 09:00 in the scheduler timezone','OPERATIONS.md'],
+  ['retries','Retries, timeouts and checkpoints','Action retries handle eligible transient errors within the action policy. Infrastructure retries recover eligible delivery failures. Completed checkpoints are preserved. If an HTTP action stops after sending and before recording its outcome, recovery requires established idempotency or operator review.', null,'OPERATIONS.md'],
   ['cli','CLI commands','Use your API origin and a user JWT for workflow access. CLI logs show persisted step output. Saved CLI login uses Windows DPAPI.', 'node cli/index.js health\nnode cli/index.js workflow list\nnode cli/index.js execution history','DEVELOPMENT.md'],
   ['api','REST API and authentication','Authenticated resources are owner-scoped. Supply a JWT as a bearer token and use OpenAPI to check the request and response schemas. Operator access uses a distinct capability.', 'GET /executions\nAuthorization: Bearer <session-jwt>','Orqestra/docs/openapi.json'],
   ['idempotency','Idempotency and rate limits','Repeat a manual trigger with its original Idempotency-Key to receive the same execution identity. Reusing a key with different request semantics returns 409. Respect Retry-After on 429 responses.', 'POST /executions/42/trigger\nIdempotency-Key: <unique-request-key>','README.md'],
+  ['dead-letter','Dead-letter queue and recovery','The DLQ consumes eligible delivery failure notices. PostgreSQL retains the durable evidence. Reconciliation checks execution checkpoints and retained jobs before making an eligible transition. Review uncertain external outcomes manually.', null,'OPERATIONS.md'],
+  ['portability','JSON and YAML','Portable orqestra/v1 documents contain the workflow definition and optional visual layout. Exports omit ownership and execution history. Review imported actions and schedules before running them.', null,'DEVELOPMENT.md'],
+  ['trusted-actions','Trusted action registry','Register vetted side-effect-free handlers on the server. Validate action arguments before execution and return bounded JSON output. Use the built-in HTTP action for reviewed network requests.', null,'DEVELOPMENT.md'],
   ['monitoring','Monitoring and recovery','Use liveness for process health and readiness for PostgreSQL and Redis. Authorized operators can inspect service heartbeats, queues, outbox and durable failure evidence. Review uncertain external effects before any disposition.', 'GET /live\nGET /ready\nGET /ops/status','OPERATIONS.md'],
   ['troubleshooting','Troubleshooting','Check readiness, then view scoped execution evidence and inspect dispatcher and worker heartbeats. Keep original receipts and job evidence while investigating. Rehearse backup restoration in isolated services.', 'npm run preflight\nnode cli/index.js health','OPERATIONS.md'],
   ['production','Production deployment and security','Keep listeners on loopback and configure a private HTTPS proxy where authorized. Use least-privilege PostgreSQL, authenticated Redis, protected environment values and verified backups. Never enable external ingress from the local deployment by default.', null,'PRODUCTION.md'],
+  ['backups','Backup and restore','Capture PostgreSQL and Redis evidence in a private directory outside Git. Verify checksums and rehearse both restores in isolation. Compare the original records, checkpoints, receipts and retained jobs before opening intake.', null,'OPERATIONS.md'],
   ['limitations','Known limitations','The current release candidate does not include a webhook trigger endpoint, automatic data retention, MFA or per-operator identities. HTTP side effects are not guaranteed exactly once. Public release requires publication approval and license confirmation.', null,'RELEASE_NOTICES.md']
 ];
-function readTopic() { return location.hash.slice(1) || topics[0][0]; }
+const groups = [
+  ['Getting started',['getting-started','installation','configuration','first-workflow']],
+  ['Core concepts',['architecture','workflows','dag','scheduling']],
+  ['Reliability',['retries','idempotency','dead-letter']],
+  ['Developer tools',['cli','api','portability','trusted-actions']],
+  ['Operations',['monitoring','production','backups','troubleshooting','limitations']]
+];
+const ordered = groups.flatMap(([,ids])=>ids.map(id=>topics.find(topic=>topic[0]===id)));
+function readTopic() { return location.hash.slice(1).split('--')[0] || topics[0][0]; }
 export default function Docs() {
   const [selected,setSelected] = useState(readTopic);
   const [query,setQuery] = useState('');
+  const [platform,setPlatform] = useState('Linux');
+  const [language,setLanguage] = useState('HTTP');
+  const search = useRef(null);
   useEffect(()=>{const change=()=>setSelected(readTopic());window.addEventListener('hashchange',change);
     return ()=>window.removeEventListener('hashchange',change);},[]);
-  const index = Math.max(0,topics.findIndex(topic=>topic[0]===selected));
-  const [slug,title,description,code,file] = topics[index];
   useEffect(()=>{
-    if (location.hash) document.getElementById(slug)?.scrollIntoView({block:'start'});
-  },[slug]);
-  const results = topics.filter(topic=>topic.slice(1,3).join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+    const keyboard = event => {
+      if ((event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='k') {
+        event.preventDefault();
+        if (!search.current.open) search.current.showModal();
+      }
+    };
+    addEventListener('keydown',keyboard);
+    return ()=>removeEventListener('keydown',keyboard);
+  },[]);
+  const index = Math.max(0,ordered.findIndex(topic=>topic[0]===selected));
+  const [slug,title,description,code,file] = ordered[index];
+  const results = ordered.filter(topic=>topic.slice(1,3).join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const group = groups.find(([,ids])=>ids.includes(slug))[0];
+  const links = valid => groups.map(([heading,ids]) => {
+    const matches = valid.filter(([id])=>ids.includes(id));
+    return matches.length > 0 && <section key={heading}><h3>{heading}</h3>{matches.map(([id,name])=>
+      <a key={id} href={'#'+id} aria-current={id===slug?'location':undefined}>{name}</a>)}</section>;
+  });
+  const command = slug === 'installation' && platform === 'Windows' ? code.replaceAll('npm ','npm.cmd ') :
+    slug === 'api' && language === 'cURL' ? 'curl -H "Authorization: Bearer <session-jwt>" http://127.0.0.1:3001/executions' : code;
   return <div className="wrap public-page docs-layout">
-    <header className="page-intro"><span className="eyebrow">Developer documentation</span><h1>Documentation.</h1>
-      <p>Install Orqestra, define a workflow and understand what happens at each execution boundary.</p></header>
-    <div className="docs-grid"><aside className="docs-nav panel-public">
-      <label><Search size={16}/><input className="public-field" placeholder="Search documentation" aria-label="Search documentation"
-        value={query} onChange={event=>setQuery(event.target.value)}/></label>
-      <nav aria-label="Documentation topics">{results.map(([id,name])=><a key={id} href={'#'+id}
-        aria-current={id===slug?'location':undefined}>{name}</a>)}</nav>
+    <header className="docs-mast"><div><span className="eyebrow">Developer guide · {VERSION}</span><h1>Documentation.</h1></div>
+      <button className="p-button ghost" onClick={()=>search.current.showModal()}><Search size={16}/> Search <kbd>Ctrl K</kbd></button></header>
+    <dialog ref={search} className="docs-search" aria-labelledby="search-title">
+      <header><h2 id="search-title">Search documentation</h2><button aria-label="Close search" className="p-button ghost" onClick={()=>search.current.close()}><X size={16}/></button></header>
+      <input className="public-field" autoFocus placeholder="Find a topic" aria-label="Search documentation" value={query}
+        onChange={event=>setQuery(event.target.value)}/>
+      <nav aria-label="Search results">{results.map(([id,name])=><a key={id} href={'#'+id} onClick={()=>search.current.close()}>{name}</a>)}</nav>
       {!results.length&&<p role="status">No topics match your search.</p>}
+    </dialog>
+    <div className="docs-grid"><aside className="docs-nav">
+      <details className="docs-mobile"><summary>Documentation topics</summary><nav aria-label="Mobile documentation topics">{links(ordered)}</nav></details>
+      <nav className="docs-desktop" aria-label="Documentation topics">{links(ordered)}<a className="p-button ghost" href="/docs/api/">Interactive API reference</a></nav>
     </aside>
-    <article className="docs-article panel-public" id={slug} key={slug}>
-      <span className="eyebrow">Orqestra documentation</span><h2>{title}</h2><p>{description}</p>
-      {code&&<Code title="Example" value={code}/>}
-      <div className="docs-references"><External href={repositoryFile(file)}>Source guide on GitHub</External>
-        <External href="/openapi.json">OpenAPI</External><External href={REPO}>Repository</External></div>
+    <article className="docs-article" id={slug} key={slug}>
+      <nav aria-label="Breadcrumb" className="docs-crumb"><a href="/docs/">Docs</a><span>{group}</span></nav>
+      <h2>{title}</h2><p>{description}</p>
+      {slug==='installation' && <div className="public-tabs" role="group" aria-label="Platform">{['Linux','Windows'].map(value=>
+        <button key={value} aria-pressed={value===platform} onClick={()=>setPlatform(value)}>{value}</button>)}</div>}
+      {slug==='api' && <div className="public-tabs" role="group" aria-label="Example language">{['HTTP','cURL'].map(value=>
+        <button key={value} aria-pressed={value===language} onClick={()=>setLanguage(value)}>{value}</button>)}</div>}
+      {command&&<div id={slug+'--example'}><Code title="Example" value={command}/></div>}
+      <div id={slug+'--references'} className="docs-references"><External href={repositoryFile(file)}>Source guide</External>
+        <External href="/docs/api/">Interactive API reference</External></div>
       <nav className="docs-next" aria-label="Adjacent topics">
-        {topics[index-1]&&<a href={'#'+topics[index-1][0]}><ArrowLeft size={14}/>{topics[index-1][1]}</a>}
-        {topics[index+1]&&<a href={'#'+topics[index+1][0]}>{topics[index+1][1]}<ArrowRight size={14}/></a>}
+        {ordered[index-1]&&<a href={'#'+ordered[index-1][0]}><ArrowLeft size={14}/>{ordered[index-1][1]}</a>}
+        {ordered[index+1]&&<a href={'#'+ordered[index+1][0]}>{ordered[index+1][1]}<ArrowRight size={14}/></a>}
       </nav>
-    </article></div>
+    </article><nav aria-label="On this page" className="docs-toc"><strong>On this page</strong><a href={'#'+slug}>{title}</a>
+      {command&&<a href={'#'+slug+'--example'}>Example</a>}<a href={'#'+slug+'--references'}>References</a></nav></div>
   </div>;
 }

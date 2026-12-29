@@ -1,4 +1,4 @@
-﻿# Orqestra 🚀
+# Orqestra 🚀
 
 Orqestra is a developer automation control plane that unifies CI/CD, cron jobs, and backend workflows into one system.
 
@@ -6,7 +6,7 @@ Define versioned DAG workflows, trigger them manually or on a schedule, and insp
 
 ## Install the release candidate
 
-Use the versioned `1.0.0-rc.2` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Release notices](RELEASE_NOTICES.md)
+Use the versioned `1.0.0-rc.3` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Release notices](RELEASE_NOTICES.md)
 
 The public site at `/` links to the browser-only playground, workflow templates and developer documentation. Authenticated workflow management stays at `/dashboard/`. The playground uses local simulation data and never submits work to the API.
 
@@ -62,7 +62,7 @@ Set `API_RATE_<POLICY>_MAX` and `API_RATE_<POLICY>_WINDOW_MS` for each override.
 
 The response reports `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` for the last evaluated policy or the policy that blocked the request. Reset is in seconds. A `429` includes `Retry-After` in seconds. An accepted receipt replay uses request budgets and leaves the new-execution allowance unchanged. Retry with the same `Idempotency-Key` after a `429`, `503`, timeout, or lost response. The 60-request budget leaves room to retry while the separate 20-admission budget limits new work.
 
-The API returns `503` with `Retry-After` when it cannot enforce a Redis-backed policy. No new execution is accepted on that path. `/health` stays independent of the Redis counters and reports `rate_limit_redis` as `available` or `unavailable`. Its per-process counter keeps diagnostics usable during an outage. Forwarded IP headers are ignored in the current deployment. See [proxy and operations guidance](OPERATIONS.md#phase-75-api-rate-limiting).
+The API returns `503` with `Retry-After` when it cannot enforce a Redis-backed policy. No new execution is accepted on that path. `/health` stays independent of the Redis counters and reports `rate_limit_redis` as `available` or `unavailable`. Its per-process counter keeps diagnostics usable during an outage. Static bundled assets use a separate per-process, per-IP counter of 180 requests per minute by default. Forwarded IP headers are ignored in the current deployment. See [proxy and operations guidance](OPERATIONS.md#phase-75-api-rate-limiting).
 
 ## Operations and recovery
 

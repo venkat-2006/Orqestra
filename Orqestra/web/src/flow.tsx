@@ -13,7 +13,9 @@ type Step = { id: string; type: string; depends_on?: string[] };
 type GraphNode = Node<{ label: string; kind: string; state?: string }, 'orqestra'>;
 type Props = { steps: Step[]; trigger?: string; states?: Record<string, string>; selected?: string;
   onSelect?: (id: string) => void; onConnect?: (source: string, target: string) => void;
-  onDisconnect?: (source: string, target: string) => void; editable?: boolean; compact?: boolean };
+  onDisconnect?: (source: string, target: string) => void; editable?: boolean; compact?: boolean;
+  layoutPoints?: Array<XYPosition & { id: string }>;
+  onLayoutChange?: (points: Array<XYPosition & { id: string }>) => void };
 
 const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect: GitMerge };
 const kickoff = '$trigger';
@@ -30,9 +32,10 @@ function Card({ data, selected }: NodeProps<GraphNode>) {
 const nodeTypes = { orqestra: Card };
 const emptyStates: Record<string,string> = {};
 function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onSelect, onConnect, onDisconnect,
-  editable = true, compact = false }: Props) {
-  const [positions, setPositions] = useState<Record<string, XYPosition>>({});
-  const lastPositions = useRef<Record<string, XYPosition>>({});
+  editable = true, compact = false, layoutPoints = [], onLayoutChange }: Props) {
+  const [positions, setPositions] = useState<Record<string, XYPosition>>(() =>
+    Object.fromEntries(layoutPoints.map(({ id,x,y }) => [id,{ x,y }])));
+  const lastPositions = useRef(positions);
   const canvas = useRef<HTMLDivElement>(null);
   const { setViewport, viewportInitialized } = useReactFlow();
   const layout = useMemo(() => {
@@ -46,8 +49,8 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     }
     return list;
   }, [steps, trigger]);
-  const nodes: GraphNode[] = layout.map(node => ({ ...node, position: positions[node.id] ?? node.position, selected: selected === node.id,
-    data:{ ...node.data, state: states[node.id] } }));
+  const nodes: GraphNode[] = layout.map(node => ({ ...node, position: Object.hasOwn(positions,node.id) ? positions[node.id] : node.position, selected: selected === node.id,
+    data:{ ...node.data, state: Object.hasOwn(states,node.id) ? states[node.id] : undefined } }));
   const edges = steps.flatMap(step => (step.depends_on?.length ? step.depends_on : [kickoff]).map(source => ({
     id: JSON.stringify([source,step.id]), source, target: step.id, animated: states[step.id] === 'running',
     className: states[step.id] === 'running' ? 'active-edge' : ''
@@ -56,7 +59,8 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     if (!viewportInitialized || !canvas.current) return;
     const { clientWidth: width, clientHeight: height } = canvas.current;
     if (!width || !height) return;
-    const bounds = getNodesBounds(layout.map(node => ({ ...node, position: lastPositions.current[node.id] ?? node.position })));
+    const placed = lastPositions.current;
+    const bounds = getNodesBounds(layout.map(node => ({ ...node, position: Object.hasOwn(placed,node.id) ? placed[node.id] : node.position })));
     void setViewport(getViewportForBounds(bounds, width, height, 0.05, 1.15, 0.16));
   }, [setViewport, viewportInitialized, layout]);
   useEffect(() => {
@@ -78,6 +82,12 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
       lastPositions.current = { ...lastPositions.current, ...Object.fromEntries(moved) };
       setPositions(lastPositions.current);
     }
+    if (changes.getByType('position').some(change => !change.dragging)) {
+      onLayoutChange?.(Object.entries(lastPositions.current).map(([id,point]) => ({
+        id, x: Math.max(-50000,Math.min(50000,Math.round(point.x))),
+        y: Math.max(-50000,Math.min(50000,Math.round(point.y)))
+      })));
+    }
   };
   return <div className={'flow-canvas' + (compact ? ' compact' : '')} ref={canvas}>
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}
@@ -92,6 +102,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     {!compact && <button type="button" className="flow-layout p-button" onClick={() => {
       lastPositions.current = {};
       setPositions({});
+      onLayoutChange?.([]);
       fit();
     }}>Auto-layout</button>}
   </div>;

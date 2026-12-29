@@ -14,12 +14,12 @@ export async function expectGraphToFit(page) {
   })).toBe(true);
 }
 
-export async function preview(page, filename) {
+export async function preview(page, filename, fullPage = true) {
   const output = process.env.ORQESTRA_PREVIEWS;
   if (output) {
     await mkdir(output, { recursive:true });
     await page.evaluate(() => { window.scrollTo(0,0); });
-    await page.screenshot({path:join(output, filename+'.png'), animations:'disabled', fullPage:true});
+    await page.screenshot({path:join(output, filename+'.png'), animations:'disabled', fullPage});
   }
 }
 
@@ -35,7 +35,7 @@ export async function publicScenario(page, origin) {
   await page.emulateMedia({ reducedMotion:'reduce',colorScheme:'dark' });
   await page.setViewportSize({width:1440,height:960});
   await page.goto(origin+'/');
-  await expect(page.getByRole('heading',{name:'Make everything work together.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Everything in sync.'})).toBeVisible();
   await preview(page,'01-landing-desktop');
   for(const width of [320,375,390,430,768,1024,1280,1440,1920,2560]){
     await page.setViewportSize({width,height:900});
@@ -76,8 +76,9 @@ export async function publicScenario(page, origin) {
   expect(download.suggestedFilename()).toBe('parallel.yaml');
   await page.getByRole('link',{name:'Docs',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Documentation.',exact:true})).toBeVisible();
-  await page.getByLabel('Search documentation').fill('idempotency');
-  await page.getByRole('link',{name:'Idempotency and rate limits',exact:true}).first().click();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('textbox',{name:'Search documentation'}).fill('idempotency');
+  await page.getByRole('navigation',{name:'Search results'}).getByRole('link',{name:'Idempotency and rate limits',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Idempotency and rate limits'})).toBeVisible();
   await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin});
   await page.getByRole('button',{name:'Copy',exact:true}).click();
@@ -99,10 +100,10 @@ export async function auditLanding(browser,origin) {
   try {
     const page=await context.newPage();
     await page.goto(origin+'/');
-    await expect(page.getByRole('heading',{name:'Make everything work together.'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Everything in sync.'})).toBeVisible();
     await page.addScriptTag({content:axe.source});
     const violations=await page.evaluate(async()=>{
-      const results=await window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+      const results=await window.axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});
       return results.violations.map(({id,nodes})=>({id,targets:nodes.map(node=>node.target)}));
     });
     expect(violations).toEqual([]);

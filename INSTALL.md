@@ -1,4 +1,4 @@
-# Install Orqestra 1.0.0-rc.2
+# Install Orqestra 1.0.0-rc.3
 
 Orqestra runs developer workflow DAGs from manual requests or cron schedules. It uses one API with a packaged dashboard and four background processes. Use an up-to-date Node.js 22 LTS (22.13 or newer) or 24 LTS, npm, PostgreSQL 16, and Redis 7. Docker is optional. Windows can use native PostgreSQL and Redis in WSL Ubuntu. Linux can run both native services.
 
@@ -8,18 +8,18 @@ Obtain the application tarball and SHA256SUMS.txt from the approved release cand
 
 ~~~powershell
 Get-Content SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.2.tgz
-New-Item -ItemType Directory ./orqestra-rc2
-tar -xzf ./orqestra-1.0.0-rc.2.tgz -C ./orqestra-rc2
-Set-Location ./orqestra-rc2/package
+Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.3.tgz
+New-Item -ItemType Directory ./orqestra-rc3
+tar -xzf ./orqestra-1.0.0-rc.3.tgz -C ./orqestra-rc3
+Set-Location ./orqestra-rc3/package
 npm.cmd ci --omit=dev
 ~~~
 
 ~~~sh
 sha256sum -c SHA256SUMS.txt
-mkdir orqestra-rc2
-tar -xzf ./orqestra-1.0.0-rc.2.tgz -C orqestra-rc2
-cd orqestra-rc2/package
+mkdir orqestra-rc3
+tar -xzf ./orqestra-1.0.0-rc.3.tgz -C orqestra-rc3
+cd orqestra-rc3/package
 npm ci --omit=dev
 ~~~
 
@@ -39,6 +39,6 @@ node scripts/service.js dlq
 node scripts/service.js scheduler
 ~~~
 
-Check http://127.0.0.1:3001/ready. Open http://127.0.0.1:3001/ for the product site or http://127.0.0.1:3001/dashboard/ for the authenticated workspace. For a fresh production database, provision the first account with signup temporarily enabled in the closed loopback maintenance window as described in [Production deployment](PRODUCTION.md). Start with [the log example](examples/log-workflow.yaml). Use node cli/index.js --help, node cli/index.js health, and node cli/index.js execution history. Reuse the same idempotency key after an ambiguous manual trigger. [OpenAPI reference](docs/openapi.json)
+Check http://127.0.0.1:3001/ready. Open http://127.0.0.1:3001/ for the product site or http://127.0.0.1:3001/dashboard/ for the authenticated workspace. For a fresh production database, provision the first account with signup temporarily enabled in the closed loopback maintenance window as described in [Production deployment](PRODUCTION.md). Start with [the log example](examples/log-workflow.yaml). Use node cli/index.js --help, node cli/index.js health, and node cli/index.js execution history. Reuse the same idempotency key after an ambiguous manual trigger. Use the interactive reference at http://127.0.0.1:3001/docs/api/ or download the [OpenAPI JSON](docs/openapi.json).
 
 Stop intake and the scheduler first, drain work, then send Ctrl+C on Windows or SIGTERM via the Linux supervisor. Follow the deployment and upgrade gates in [Production deployment](PRODUCTION.md). See [CHANGELOG.md](CHANGELOG.md) and [release notices](RELEASE_NOTICES.md).

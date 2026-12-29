@@ -10,7 +10,8 @@ const defaults = {
   TRIGGER_REQUEST: [60, minute],
   TRIGGER_ADMISSION: [20, minute],
   EXECUTION_READ: [120, minute],
-  HEALTH: [60, minute]
+  HEALTH: [60, minute],
+  WEB_ASSET: [180, minute]
 };
 
 function readLimit(env, name, fallback, min, max) {

@@ -1,0 +1,14 @@
+.reference-header{display:flex;align-items:center;gap:20px;padding:10px max(20px,4vw);border-bottom:1px solid var(--border);background:var(--surface)}
+.reference-back{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.reference-version{margin-left:auto;color:var(--muted);font:11px var(--mono)}
+.reference-policy{margin:0;padding:10px max(20px,4vw);border-bottom:1px solid var(--border);font-size:13px;background:var(--accent-wash);color:var(--fg)}
+.reference-page :is(.light-mode,.dark-mode),.reference-page{
+  --scalar-background-1:var(--bg);--scalar-background-2:var(--surface);--scalar-background-3:var(--surface-2);
+  --scalar-color-1:var(--fg);--scalar-color-2:var(--muted);--scalar-color-3:var(--faint);
+  --scalar-color-accent:var(--accent);--scalar-border-color:var(--border);
+  --scalar-font:Geist Variable,Segoe UI,sans-serif;--scalar-font-code:var(--mono)
+}
+@media(max-width:590px){.reference-header{gap:9px;padding-inline:12px}.reference-header .identity{font-size:17px;gap:6px}
+  .reference-header .identity img{width:26px;height:26px}.reference-version{display:none}.reference-header .theme-control{margin-left:auto}
+  .reference-header .p-button{padding-inline:7px;font-size:11px}.reference-header .p-button svg,.reference-back svg{display:none}}
+@media(max-width:355px){.reference-header .identity span{display:none}}

@@ -4,11 +4,16 @@ const { HttpError } = require('../../utils/httpErrors');
 const { MANUAL_TRIGGER_OPERATION, describeManualRequest } = require('./manualIdempotency');
 
 async function insertIntent(client, workflow, occurrence = null) {
+  let snapshot = workflow.config;
+  if (snapshot && Object.hasOwn(snapshot, 'editor_layout')) {
+    const { editor_layout: _layout, ...definition } = snapshot;
+    snapshot = definition;
+  }
   const { rows: [execution] } = await client.query(
     `INSERT INTO executions (workflow_id, user_id, status, execution_version, workflow_snapshot, scheduled_for, started_at)
      VALUES ($1, $2, 'pending', 1, $3, $4, NULL)
      RETURNING id`,
-    [workflow.id, workflow.user_id, workflow.config, occurrence]
+    [workflow.id, workflow.user_id, snapshot, occurrence]
   );
   await client.query('UPDATE executions SET queue_job_id = $2 WHERE id = $1',
     [execution.id, 'execution-' + execution.id]);
