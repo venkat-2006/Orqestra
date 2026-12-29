@@ -4,9 +4,25 @@ Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The CommonJS package lives
 
 Phase 7 is complete and deployed. Phase 7.3.8 inventoried 184 historical queued executions, which retain their original identities and states. Phase 7.4 deployed at `e5c65c8` with migration `0006`. Phase 7.5 deployed at `87e4815` after verified backup restoration and live rate-limit and idempotency checks. Phase 7.6 deployed at `026d427` with protected monitoring and bounded recovery. Cron polling remains paused pending separate approval.
 
-Phase 8 is complete and deployed at `da30fa2`. It adds the developer CLI, React dashboard, extensible action registry, portable workflow definitions and OpenAPI onboarding. The release reuses PostgreSQL execution snapshots and the existing API auth, limits and outbox. All six previously applied migrations remain in place. The dashboard and CLI were verified against a single live log-only execution with the same idempotency receipt. Phase 9 is ready for planning when approved. [Developer guide](DEVELOPMENT.md) · [Phase 8 deployment record](OPERATIONS.md#phase-8-developer-interfaces)
+Phase 8 is complete and deployed at `da30fa2`. It adds the developer CLI, React dashboard, extensible action registry, portable workflow definitions and OpenAPI onboarding. The dashboard and CLI were verified against one live log-only execution with the same idempotency receipt. [Developer guide](DEVELOPMENT.md) · [Phase 8 deployment record](OPERATIONS.md#phase-8-developer-interfaces)
+
+Phase 9 is complete. Release candidate `1.0.0-rc.1` passed Linux CI at `707a645` and was installed and verified locally. The original roadmap is closed. Public publication awaits license confirmation and owner approval. [Phase 9 deployment record](OPERATIONS.md#phase-9-release-and-supervised-startup) · [Release notices](RELEASE_NOTICES.md)
 
 The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
+
+## Original roadmap completion
+
+| Phase | Completed deliverable | Evidence |
+|---|---|---|
+| 1 | Fastify foundation, PostgreSQL, user authentication and health | `eeeaf27` |
+| 2 | Owner-scoped workflow API and validation | `c701c56` |
+| 3 | Execution tracking and registered actions | `6b18784` |
+| 4 | Redis-backed BullMQ delivery and background worker | `0783b77` |
+| 5 | Cron scheduling and upcoming-run tracking | `ff2a155` |
+| 6 | DAG validation, dependency ordering and parallel step lifecycle | `342aae5`, `3c4e7a8` |
+| 7 | Reliability hardening, transactional dispatch, checkpoints, DLQ, idempotency, distributed limits, monitoring and recovery | `026d427`, `1d76515` |
+| 8 | CLI, dashboard, portability, action extensibility and OpenAPI | `da30fa2`, `dc0b36b` |
+| 9 | Native deployment, verified distribution, benchmark and local installation | `df67fa6`, `707a645` |
 
 ## Baseline architecture
 

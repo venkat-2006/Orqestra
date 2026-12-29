@@ -90,6 +90,19 @@ The Linux template expects the approved release at `/opt/orqestra/current` and t
 
 For every release, link the commit's actual CI run, verify the published candidate artifact checksum, and record the isolated smoke result. Keep publication approval separate from preparing artifacts. [Release notices](RELEASE_NOTICES.md)
 
+### Verified 1.0.0-rc.1 cutover
+
+Linux GitHub Actions passed on `707a645` after isolating the test PostgreSQL listener from the system socket directory, keeping heartbeat polling within the existing rate limit, and making the disposable worker-crash fixture bypass graceful shutdown. The changes after `df67fa6` affect test execution only. CI passed 25 unit tests, 22 integration tests, the Chromium dashboard smoke, the clean-install test with least-privilege PostgreSQL, lint, 121 JavaScript syntax checks, the registry audit and secret scanning. It rebuilt the candidate byte-for-byte and uploaded the verified artifact. [Successful run and artifact](https://github.com/venkat-2006/Orqestra/actions/runs/52489354026)
+
+| Archive | SHA-256 of the tarball |
+|---|---|
+| Local Windows build in `Orqestra/dist/release/` | `f14db080e8a19a5b146d84478813bdbb276229f5ddc66de0af156b8c0ef4bb81` |
+| Linux CI build in `orqestra-release-candidate` | `358478e2f3859a24e074b8d7012b692ab4f7817aabee2621c788e58d4620b5bc` |
+
+Use the checksum manifest paired with each archive. The local running files matched all 107 packaged files. Fresh PostgreSQL and Redis archives passed checksums and isolated restores before startup. The PostgreSQL restore matched all original row fingerprints and six migration checksums. The Redis restore matched 1,080 retained jobs, scores and execution references. No migration was applied to the original database.
+
+The dashboard completed log-only execution `4624` with two saved checkpoints. The installed CLI inspected it and repeated its acceptance using the same idempotency receipt. Exact post-smoke fingerprints confirmed that the original rows, receipts, queue evidence and all 184 historical unmanaged executions were preserved. The smoke added one completed Redis job for a retained total of 1,081. The API, worker, dispatcher, DLQ consumer and scheduler were running. The scheduler reported paused, and the API and two service health listeners were bound to IPv4 loopback. Readiness, dashboard, OpenAPI and protected operator metrics passed on the installed release.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.
