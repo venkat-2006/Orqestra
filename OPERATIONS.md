@@ -103,6 +103,18 @@ Use the checksum manifest paired with each archive. The local running files matc
 
 The dashboard completed log-only execution `4624` with two saved checkpoints. The installed CLI inspected it and repeated its acceptance using the same idempotency receipt. Exact post-smoke fingerprints confirmed that the original rows, receipts, queue evidence and all 184 historical unmanaged executions were preserved. The smoke added one completed Redis job for a retained total of 1,081. The API, worker, dispatcher, DLQ consumer and scheduler were running. The scheduler reported paused, and the API and two service health listeners were bound to IPv4 loopback. Readiness, dashboard, OpenAPI and protected operator metrics passed on the installed release.
 
+### Verified 1.0.0-rc.2 cutover
+
+The post-roadmap redesign at `950a13c` passed Linux CI and is deployed locally. The Linux job ran unit and backend integration tests, Chromium browser checks, a clean installation with least-privilege PostgreSQL, lint, type and syntax checks, a dependency audit, secret scans, and repeatable packaging. [Successful run and candidate artifact](https://github.com/venkat-2006/Orqestra/actions/runs/52498085490)
+
+The Windows build produced identical archives on two consecutive runs. `Orqestra/dist/release/orqestra-1.0.0-rc.2.tgz` has SHA-256 `1e886b7d48ee67793c0686304611517befc730bf2817dcbf29dff22d48ce8759`. Use the checksum manifest distributed with each platform build.
+
+Both fresh backups passed checksum checks and isolated restores. PostgreSQL matched the six migration checksums and all original row fingerprints, including workflows, checkpoints, idempotency receipts and all 184 historical unmanaged executions. In Redis, the restored snapshot matched 1,081 job identities, states, scores and execution references. The frozen source matched the restored backup before startup. The original database required no migration.
+
+The isolated verification listener accepted one log-only dashboard execution (`4625`) and produced two successful checkpoints. The installed CLI replayed its idempotency key and received the same execution ID. The post-smoke comparison matched all original rows and retained job fingerprints. The run added one completed Redis job for a total of 1,082. The API reopened at `127.0.0.1:3001`, the worker, dispatcher, DLQ consumer and scheduler passed process checks, and operator metrics confirmed scheduler polling was paused. The live Chromium pass verified the public site, interactive simulation, templates and docs.
+
+The public product site is at `/`, with the playground at `/playground/`, templates at `/templates/`, docs at `/docs/`, and the signed-in workspace at `/dashboard/`. Continue to bind the application to loopback. The public pages and simulation use browser fixtures for demonstrations. Health and operator endpoints retain their existing access controls.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.

@@ -76,6 +76,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. Release candidate `1.0.0-rc.1` passed Linux CI and is deployed locally. The dashboard is available on the loopback API port and cron polling remains paused. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Verified release](OPERATIONS.md#verified-100-rc1-cutover)
+All nine roadmap phases are complete. The post-roadmap product redesign is deployed locally as `1.0.0-rc.2`. The product site and dashboard share the loopback API port, and cron polling remains paused. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Verified release](OPERATIONS.md#verified-100-rc2-cutover)
 
 Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)

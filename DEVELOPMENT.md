@@ -97,4 +97,8 @@ The browser test serves the production build and uses disposable PostgreSQL, Red
 
 Run `npm run typecheck` for the typed graph and simulation UI. The browser suite checks public route isolation, responsive landing widths and axe checks on the landing page. With Chromium installed, set `ORQESTRA_PREVIEWS` to a private output folder when collecting screenshots. After a production build, `npm run test:lighthouse` writes a local landing-page audit under `.previews/`.
 
+For `1.0.0-rc.2`, Chromium covered landing widths from 320 to 2,560 pixels and graph fitting after viewport changes. The dark landing page had zero axe WCAG 2.1 AA violations. An unloaded Windows run of Lighthouse 13.9.1 using its simulated mobile profile scored 100 for performance, accessibility, best practices and SEO. It reported 0.92 seconds LCP, 0.003 CLS and 1 millisecond TBT. These lab results measure the landing route on loopback. The initial shared JavaScript was about 77 kB gzip, and the roughly 86 kB gzip canvas library loads on graph routes. Browser automation currently covers Chromium.
+
+Canvas position changes are local to the editor session. Portable workflow definitions save step configuration and dependencies. The public playground resets its simulated workflows and receipts when reloaded. Its HTTP examples use fixtures. An actual HTTP action still requires an allowed destination and an explicit replay contract where applicable.
+
 Run `npm run syntax`, `npm run release:pack` after the dashboard build, and `npm run test:release` to verify a freshly extracted runtime installation. The release verifies real database grants and uses only disposable services. Run `npm run benchmark` for the bounded synthetic measurements. [Benchmark and interpretation](BENCHMARK.md)
