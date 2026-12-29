@@ -80,6 +80,8 @@ Build with Node.js 22.13 or newer from the package directory using `npm.cmd ci` 
 
 Phase 8 needs no migration. Use the controlled drain, protected backups and isolated restore gates below before restarting the matched API and background services. Verify a log-only run through the dashboard and use the CLI with the same receipt key to confirm a replay returns the original execution. Verify execution and checkpoint results, bound the smoke to a new test workflow and account for the exact added records and retained job. Confirm unchanged row and queue evidence before reopening the usual port.
 
+Release `da30fa2` passed 24 unit tests, 22 isolated backend integration tests, a Chromium end-to-end test, the production build, lint and secret scans. Both cutover backups passed checksum and isolated restore checks. The live dashboard accepted one new log-only run, saved two successful checkpoints and displayed the result. The CLI verified the execution and returned the same execution ID after retrying its original receipt key. The original row and job fingerprints matched after the smoke, including all 184 historical unmanaged executions, existing idempotency receipts and all 1,079 prior workflow jobs. The retained workflow total became 1,080. All five application processes were healthy and the scheduler reported paused. The dashboard and OpenAPI document are served on the usual API port.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.

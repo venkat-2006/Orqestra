@@ -70,4 +70,4 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-Phase 7 is complete and deployed. The local scheduler runs with cron polling paused. [Development roadmap](DEVELOPMENT_ROADMAP.md)
+Phases 7 and 8 are complete and deployed. The local dashboard is available on the API port and cron polling remains paused. [Development roadmap](DEVELOPMENT_ROADMAP.md)
