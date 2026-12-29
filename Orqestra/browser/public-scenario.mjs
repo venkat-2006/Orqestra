@@ -76,6 +76,9 @@ export async function publicScenario(page, origin) {
   expect(download.suggestedFilename()).toBe('parallel.yaml');
   await page.getByRole('link',{name:'Docs',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Documentation.',exact:true})).toBeVisible();
+  await page.setViewportSize({width:320,height:740});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+  await page.setViewportSize({width:1440,height:960});
   await page.keyboard.press('Control+k');
   await page.getByRole('textbox',{name:'Search documentation'}).fill('idempotency');
   await page.getByRole('navigation',{name:'Search results'}).getByRole('link',{name:'Idempotency and rate limits',exact:true}).click();

@@ -73,6 +73,10 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
   function connect({ source,target }: Connection) {
     if (source && target && source !== kickoff && target !== kickoff) onConnect?.(source,target);
   }
+  const commitPositions = () => onLayoutChange?.(Object.entries(lastPositions.current).map(([id,point]) => ({
+    id, x: Math.max(-50000,Math.min(50000,Math.round(point.x))),
+    y: Math.max(-50000,Math.min(50000,Math.round(point.y)))
+  })));
   const move: OnNodesChange<GraphNode> = changes => {
     const moved = changes.applyTo(nodes).flatMap((node,index) => {
       const old = nodes[index]?.position;
@@ -82,16 +86,17 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
       lastPositions.current = { ...lastPositions.current, ...Object.fromEntries(moved) };
       setPositions(lastPositions.current);
     }
-    if (changes.getByType('position').some(change => !change.dragging)) {
-      onLayoutChange?.(Object.entries(lastPositions.current).map(([id,point]) => ({
-        id, x: Math.max(-50000,Math.min(50000,Math.round(point.x))),
-        y: Math.max(-50000,Math.min(50000,Math.round(point.y)))
-      })));
-    }
+    if (moved.length && changes.getByType('position').some(change => change.dragging === undefined)) commitPositions();
   };
   return <div className={'flow-canvas' + (compact ? ' compact' : '')} ref={canvas}>
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}
       onNodeClick={(_, node) => { if (node.id !== kickoff) onSelect?.(node.id); }}
+      onNodeDragStop={(_,node,dragged)=>{
+        const moved = (dragged.length ? dragged : [node]).filter(item=>item.id!==kickoff);
+        lastPositions.current = { ...lastPositions.current, ...Object.fromEntries(moved.map(item=>[item.id,item.position])) };
+        setPositions(lastPositions.current);
+        commitPositions();
+      }}
       onEdgeDoubleClick={(_, edge) => { if (edge.source !== kickoff) onDisconnect?.(edge.source, edge.target); }}
       nodesDraggable={editable} nodesConnectable={editable && Boolean(onConnect)} deleteKeyCode={null}
       minZoom={0.05} maxZoom={2}

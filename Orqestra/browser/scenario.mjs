@@ -66,11 +66,14 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
     const node = canvas.locator('.react-flow__node').filter({ has:page.locator('strong',{hasText:/^log$/}) });
     await canvas.scrollIntoViewIfNeeded();
     await node.hover();
-    const [bounds,area] = await Promise.all([node.boundingBox(),canvas.boundingBox()]);
-    await node.dragTo(canvas,{
-      sourcePosition:{x:bounds.width/2,y:bounds.height/2},
-      targetPosition:{x:bounds.x-area.x+bounds.width/2+14,y:bounds.y-area.y+bounds.height/2-54}
-    });
+    const bounds = await node.boundingBox();
+    const x = bounds.x+bounds.width/2, y = bounds.y+bounds.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+14,y-18,{steps:3});
+    await expect.poll(async ()=>Math.abs((await node.boundingBox()).y-bounds.y)).toBeGreaterThan(4);
+    await page.mouse.move(x+14,y-54,{steps:4});
+    await page.mouse.up();
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('button',{name:'Save workflow'}).click();
     await expect(page.getByText('Workflow saved.')).toBeVisible();
