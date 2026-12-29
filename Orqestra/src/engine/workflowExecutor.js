@@ -4,7 +4,7 @@ async function executeWorkflow(workflowConfig) {
   const results = [];
 
   for (const step of workflowConfig.steps) {
-    const handler = registry[step.type];
+    const handler = registry.getAction(step.type);
 
     if (!handler) {
       throw new Error(`Unknown action type: ${step.type}`);

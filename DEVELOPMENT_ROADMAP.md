@@ -2,7 +2,9 @@
 
 Phase 7.3 started at `bc12eba` on branch `phase-7.3`. The Node.js 20+ CommonJS package lives in `Orqestra/`. Phase 7.3.6 was published at `ca24e37`, and Phase 7.3.7A was published at `a3bb9f6`. See [OPERATIONS.md](OPERATIONS.md) for deployment verification, startup commands, and historical recovery options.
 
-Phase 7 is complete and deployed. Phase 7.3.8 inventoried 184 historical queued executions, which retain their original identities and states. Phase 7.4 deployed at `e5c65c8` with migration `0006`. Phase 7.5 deployed at `87e4815` after verified backup restoration and live rate-limit and idempotency checks. Phase 7.6 deployed at `026d427` with protected monitoring and bounded recovery. Cron polling remains paused pending separate approval. Phase 8 is ready for planning when approved.
+Phase 7 is complete and deployed. Phase 7.3.8 inventoried 184 historical queued executions, which retain their original identities and states. Phase 7.4 deployed at `e5c65c8` with migration `0006`. Phase 7.5 deployed at `87e4815` after verified backup restoration and live rate-limit and idempotency checks. Phase 7.6 deployed at `026d427` with protected monitoring and bounded recovery. Cron polling remains paused pending separate approval.
+
+Phase 8 covers the developer CLI, React dashboard, extensible action registry, portable workflow definitions and API onboarding. The release reuses PostgreSQL execution snapshots and the existing API auth, limits and outbox. It requires no database migration. See [the developer guide](DEVELOPMENT.md) for supported tools and commands.
 
 The repository owner resolved the GitGuardian false positive associated with PR #2. Continue development on `main` using the workflow in [AGENTS.md](AGENTS.md) and the secret-scanning procedure in [SECURITY.md](SECURITY.md).
 

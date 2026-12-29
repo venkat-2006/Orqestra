@@ -1,6 +1,16 @@
 const controller = require('./workflow.controller');
 const { createWorkflowSchema } = require('./workflow.schema');
 const { idParams } = require('../../utils/httpErrors');
+const service = require('./workflow.service');
+const { validateDefinition } = require('./workflowDefinition');
+const { listActions } = require('../../engine/actionRegistry');
+const { parseWorkflow, serializeWorkflow } = require('../../portability/workflowDocument');
+
+const format = { type: 'string', enum: ['json', 'yaml'] };
+const documentSchema = {
+  type: 'object', required: ['format', 'document'],
+  properties: { format, document: { type: 'string', maxLength: 262144 } }
+};
 
 async function routes(fastify) {
   const { user, workflowRead, workflowWrite } = fastify.apiLimits;
@@ -26,6 +36,29 @@ async function routes(fastify) {
     { preHandler: read, schema: { params: idParams } },
     controller.getWorkflow
   );
+  fastify.get('/actions', { preHandler: read }, async () => ({ actions: listActions() }));
+  fastify.put('/:id', { preHandler: write, schema: { ...createWorkflowSchema, params: idParams } },
+    req => service.updateWorkflow(req.params.id, req.user.id, req.body));
+  fastify.post('/validate', { preHandler: read, schema: createWorkflowSchema }, async req => {
+    validateDefinition(req.body);
+    return { valid: true };
+  });
+  fastify.post('/validate-document', { preHandler: read, schema: { body: documentSchema } }, async req => ({
+    valid: true, spec: parseWorkflow(req.body.document, req.body.format)
+  }));
+  fastify.post('/import', { preHandler: write, schema: { body: documentSchema } },
+    req => service.createWorkflow(req.user.id, parseWorkflow(req.body.document, req.body.format)));
+  fastify.get('/:id/export', {
+    preHandler: read,
+    schema: { params: idParams, querystring: { type: 'object', properties: { format } } }
+  }, async (req, reply) => {
+    const workflow = await service.getWorkflow(req.params.id, req.user.id);
+    const yaml = req.query.format === 'yaml';
+    return reply.header('Cache-Control', 'no-store')
+      .header('Content-Disposition', 'attachment; filename="workflow-' + workflow.id + (yaml ? '.yaml' : '.json') + '"')
+      .type(yaml ? 'application/yaml' : 'application/json')
+      .send(Buffer.from(serializeWorkflow(workflow, req.query.format)));
+  });
 
   fastify.delete(
     '/:id',

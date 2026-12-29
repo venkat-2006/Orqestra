@@ -1,36 +1,16 @@
 const workflowModel = require('./workflow.model');
-const { CronExpressionParser } = require('cron-parser');
 const { HttpError } = require('../../utils/httpErrors');
+const { validateDefinition } = require('./workflowDefinition');
 
-const {
-  validateWorkflowGraph
-} = require('../../engine/dag/graphValidator');
-async function createWorkflow(userId, data) {
+function createWorkflow(userId, data) {
+  const { name, triggerType, config, cronExpression, nextRunAt } = validateDefinition(data);
+  return workflowModel.createWorkflow(userId, name, triggerType, config, cronExpression, nextRunAt);
+}
 
-  try {
-    validateWorkflowGraph(data.config);
-  } catch {
-    throw new HttpError(400, 'Invalid workflow graph');
-  }
-
-  let nextRunAt = null;
-
-  if (data.trigger_type === 'cron') {
-    try {
-      nextRunAt = CronExpressionParser.parse(data.cron_expression).next().toDate();
-    } catch {
-      throw new HttpError(400, 'Invalid cron expression');
-    }
-  }
-
-  return workflowModel.createWorkflow(
-    userId,
-    data.name,
-    data.trigger_type,
-    data.config,
-    data.cron_expression || null,
-    nextRunAt
-  );
+async function updateWorkflow(id, userId, data) {
+  const workflow = await workflowModel.updateWorkflow(id, userId, validateDefinition(data));
+  if (!workflow) throw new HttpError(404, 'Workflow not found');
+  return workflow;
 }
 
 async function getWorkflows(userId) {
@@ -63,6 +43,7 @@ async function removeWorkflow(id, userId) {
 
 module.exports = {
   createWorkflow,
+  updateWorkflow,
   getWorkflows,
   getWorkflow,
   removeWorkflow

@@ -1,0 +1,10 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Local log example
+  trigger_type: manual
+  config:
+    steps:
+      - id: hello
+        type: log
+        message: Orqestra is running

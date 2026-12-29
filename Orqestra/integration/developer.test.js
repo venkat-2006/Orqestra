@@ -1,0 +1,125 @@
+const assert = require('node:assert/strict');
+const { randomBytes, randomUUID } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { mkdtemp, readFile, readdir, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { isAbsolute, join, relative, resolve } = require('node:path');
+const { test } = require('node:test');
+const { withDatabase } = require('./environment');
+const { runMigrations } = require('../src/config/migrations');
+const { allocatePorts, services, waitFor } = require('./process-fixtures');
+
+test('developer endpoints preserve ownership and snapshots, and the CLI works against the real API', { timeout: 65000 }, () =>
+  withDatabase('developer', async (pool, databaseUrl) => {
+    await runMigrations(pool, { apply: true });
+    const [port] = await allocatePorts(1);
+    const operator = randomBytes(32).toString('hex');
+    const origin = 'http://127.0.0.1:' + port;
+    const redisPort = Number(process.env.ORQESTRA_TEST_REDIS_PORT);
+    assert.ok(redisPort > 1024 && ![6379, 6380].includes(redisPort));
+    const group = services({ ...process.env, PORT: String(port), DATABASE_URL: databaseUrl, DASHBOARD_ENABLED: 'false',
+      REDIS_HOST: '127.0.0.1', REDIS_PORT: String(redisPort), REDIS_PASSWORD: process.env.ORQESTRA_TEST_REDIS_PASSWORD,
+      REDIS_PREFIX: 'developer-' + process.env.ORQESTRA_TEST_ID, OPS_TOKEN: operator, OPS_RECOVERY_ENABLED: 'false' });
+    const tempRoot = resolve(tmpdir());
+    const localProfile = await mkdtemp(join(tempRoot, 'orqestra-cli-test-'));
+    const localRelative = relative(tempRoot, resolve(localProfile));
+    assert.ok(!isAbsolute(localRelative) && /^orqestra-cli-test-[A-Za-z0-9]+$/.test(localRelative));
+    const password = randomUUID();
+    const credentials = name => ({ email: name + '@developer.example.test', password });
+    async function api(route, status, { method = 'GET', token, data, key } = {}) {
+      const response = await fetch(origin + route, { method, signal: AbortSignal.timeout(7000),
+        headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: 'Bearer ' + token } : {}),
+          ...(key ? { 'idempotency-key': key } : {}) }, body: data ? JSON.stringify(data) : undefined });
+      assert.equal(response.status, status, method + ' ' + route);
+      return response.headers.get('content-type')?.includes('yaml') ? response.text() : response.json();
+    }
+    function cli(args, { token = '', input, expected = 0 } = {}) {
+      return new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [join(__dirname, '../cli/index.js'), '--api', origin, '--json', ...args], {
+          windowsHide: true, env: { ...process.env, ORQESTRA_TOKEN: token, LOCALAPPDATA: localProfile }, timeout: 15000
+        });
+        let out = '', err = '';
+        child.stdout.setEncoding('utf8').on('data', data => { out += data; });
+        child.stderr.setEncoding('utf8').on('data', data => { err += data; });
+        child.on('error', reject);
+        child.on('close', code => {
+          try {
+            assert.equal(code, expected, 'CLI exit for ' + args.slice(0, 2).join(' '));
+            assert.ok(!out.includes(password) && !err.includes(password));
+            if (token) assert.ok(!out.includes(token) && !err.includes(token));
+            resolve(out);
+          } catch (error) { reject(error); }
+        });
+        child.stdin.end(input);
+      });
+    }
+    group.start('server.js');
+    try {
+      await waitFor(() => fetch(origin + '/ready').then(r => r.ok, () => false), 'isolated developer API');
+      const owner = await api('/auth/signup', 200, { method: 'POST', data: credentials('owner') });
+      const other = await api('/auth/signup', 200, { method: 'POST', data: credentials('other') });
+      const token = owner.token;
+      const spec = { name: 'portable fixture', trigger_type: 'manual',
+        config: { steps: [{ id: 'message', type: 'log', message: 'before' }, { id: 'summary', type: 'collect', depends_on: ['message'] }] } };
+      const doc = { format: 'yaml', document: 'apiVersion: orqestra/v1\nkind: Workflow\nspec:\n  name: portable fixture\n  trigger_type: manual\n  config:\n    steps:\n      - id: message\n        type: log\n        message: before\n      - id: summary\n        type: collect\n        depends_on: [message]\n' };
+      assert.deepEqual((await api('/workflows/validate-document', 200, { method: 'POST', token, data: doc })).spec, spec);
+      const workflow = await api('/workflows/import', 200, { method: 'POST', token, data: doc });
+      await api('/workflows/' + workflow.id + '/export', 404, { token: other.token });
+      await api('/workflows/' + workflow.id, 404, { token: other.token, method: 'PUT', data: spec });
+      await api('/executions', 401);
+      const key = randomUUID();
+      const receipt = await api('/executions/' + workflow.id + '/trigger', 202, { method: 'POST', token, key });
+      const updated = { ...spec, name: 'Edited', config: { steps: [{ id: 'message', type: 'log', message: 'after' }] } };
+      await api('/workflows/' + workflow.id, 200, { method: 'PUT', token, data: updated });
+      const replay = await api('/executions/' + workflow.id + '/trigger', 202, { method: 'POST', token, key });
+      assert.equal(replay.execution_id, receipt.execution_id);
+      const { rows: [row] } = await pool.query('SELECT workflow_snapshot FROM executions WHERE id=$1', [receipt.execution_id]);
+      assert.deepEqual(row.workflow_snapshot, spec.config);
+      assert.equal((await api('/executions/overview', 200, { token })).unfinished, 1);
+      assert.equal((await api('/executions/overview', 200, { token: other.token })).executions, 0);
+      assert.deepEqual((await api('/executions?workflow_id=' + workflow.id, 200, { token: other.token })).executions, []);
+      const history = await api('/executions?limit=1', 200, { token });
+      assert.equal(history.executions[0].id, receipt.execution_id);
+      assert.equal(history.next_before, null);
+      await api('/ops/status', 401, { token });
+      await api('/ops/status', 200, { token: operator });
+      assert.equal((await api('/openapi.json', 200)).openapi, '3.1.0');
+
+      const cron = { ...spec, trigger_type: 'cron', cron_expression: '0 10 * * *', schedule_enabled: false };
+      const paused = await api('/workflows/' + workflow.id, 200, { token, method: 'PUT', data: cron });
+      assert.equal(paused.next_run_at, null);
+      const enabled = await api('/workflows/' + workflow.id, 200, { token, method: 'PUT', data: { ...cron, schedule_enabled: true } });
+      assert.ok(enabled.next_run_at);
+      const renamed = await api('/workflows/' + workflow.id, 200, { token, method: 'PUT', data: { ...cron, schedule_enabled: true, name: 'Renamed' } });
+      assert.equal(renamed.next_run_at, enabled.next_run_at);
+      const yaml = await api('/workflows/' + workflow.id + '/export?format=yaml', 200, { token });
+      assert.match(yaml, /schedule_enabled: true/);
+      await api('/workflows/validate', 400, { method: 'POST', token, data: { ...spec, config: { steps: [
+        { id: 'a', type: 'log', depends_on: ['b'] }, { id: 'b', type: 'log', depends_on: ['a'] }
+      ] } } });
+
+      assert.equal(JSON.parse(await cli(['health'])).status, 'ready');
+      assert.equal(JSON.parse(await cli(['execution', 'status', String(receipt.execution_id)], { token })).execution.id, receipt.execution_id);
+      assert.equal(JSON.parse(await cli(['workflow', 'run', String(workflow.id), '--key', key], { token })).execution_id, receipt.execution_id);
+      await cli(['workflow', 'inspect', String(workflow.id)], { token: other.token, expected: 4 });
+      if (process.platform === 'win32') {
+        try {
+          const result = JSON.parse(await cli(['auth', 'login', credentials('owner').email], { input: password + '\n' }));
+          assert.equal(result.token, undefined);
+          assert.equal(JSON.parse(await cli(['auth', 'status'])).user.id, owner.user.id);
+          const dir = join(localProfile, 'Orqestra', 'sessions');
+          const [file] = await readdir(dir);
+          assert.match(file, /\.dpapi$/);
+          assert.ok(!(await readFile(join(dir, file), 'utf8')).includes(token));
+          await cli(['auth', 'logout']);
+          await cli(['auth', 'status'], { expected: 3 });
+        } catch (error) {
+          throw new Error('Windows CLI credential storage integration failed', { cause: error });
+        }
+      }
+    } finally {
+      await group.close();
+      await rm(localProfile, { recursive: true, force: true });
+    }
+  })
+);

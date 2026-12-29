@@ -129,7 +129,7 @@ async function executeDAGWorkflow(workflowConfig, executionId) {
     const batchResults = await Promise.all(
       currentBatch.map(async (nodeId) => {
         const step = stepMap[nodeId];
-        const handler = Object.hasOwn(registry, step.type) ? registry[step.type] : undefined;
+        const handler = registry.getAction(step.type);
 
         if (!handler) {
 

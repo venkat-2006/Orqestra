@@ -24,7 +24,7 @@ function canReplayHttp(state, policy) {
 
 async function runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy) {
   const external = step.type === 'http';
-  const handler = Object.hasOwn(registry, step.type) ? registry[step.type] : undefined;
+  const handler = registry.getAction(step.type);
 
   async function save(status, fields) {
     assertHealthy();

@@ -74,6 +74,12 @@ For an incident, check readiness and heartbeat age, then list unresolved managed
 
 Use `retained_bytes` to inventory execution, checkpoint, outbox, DLQ, and API receipt storage without deleting data. Inventory retained Redis jobs using the queue counts and inspect Redis `INFO memory` for capacity. Track growth over time and keep backup sizes and restore duration with the inventory. Preserve idempotency receipts indefinitely under the current contract. Any future deletion of terminal history or queue evidence needs a separately reviewed retention policy, a verified backup, and evidence that in-flight reconciliation and replay decisions are unaffected. Unresolved executions, runs with uncertain external effects, and historical unmanaged records need an explicit disposition decision.
 
+## Phase 8 developer interfaces
+
+Build with Node.js 22.13 or newer from the package directory using `npm.cmd ci` and `npm.cmd run web:build`. Enable `DASHBOARD_ENABLED=true` in the API process and open `http://127.0.0.1:3001/dashboard/`. The dashboard uses the API origin, with the same maintenance hold and access boundary. Keep `SCHEDULER_ENABLED=false` in the scheduler process. Operator diagnostics use the same protected capability as before.
+
+Phase 8 needs no migration. Use the controlled drain, protected backups and isolated restore gates below before restarting the matched API and background services. Verify a log-only run through the dashboard and use the CLI with the same receipt key to confirm a replay returns the original execution. Verify execution and checkpoint results, bound the smoke to a new test workflow and account for the exact added records and retained job. Confirm unchanged row and queue evidence before reopening the usual port.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.

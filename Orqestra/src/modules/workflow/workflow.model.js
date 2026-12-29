@@ -60,6 +60,16 @@ async function getWorkflowById(id, userId) {
   return result.rows[0];
 }
 
+async function updateWorkflow(id, userId, { name, triggerType, config, cronExpression, nextRunAt }) {
+  const { rows: [workflow] } = await pool.query(
+    `UPDATE workflows SET name = $3, trigger_type = $4, config = $5, cron_expression = $6,
+         next_run_at = CASE WHEN trigger_type = 'cron' AND $4 = 'cron' AND cron_expression = $6
+           AND next_run_at IS NOT NULL AND $7::timestamp IS NOT NULL THEN next_run_at ELSE $7::timestamp END
+     WHERE id = $1 AND user_id = $2 RETURNING *`,
+    [id, userId, name, triggerType, config, cronExpression, nextRunAt]);
+  return workflow;
+}
+
 async function deleteWorkflow(id, userId) {
   const client = await pool.connect();
   try {
@@ -113,6 +123,7 @@ module.exports = {
   createWorkflow,
   getWorkflowsByUser,
   getWorkflowById,
+  updateWorkflow,
   deleteWorkflow,
   getDueCronWorkflows
 };

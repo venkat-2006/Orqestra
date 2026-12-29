@@ -27,6 +27,8 @@ build/
 
 # coverage
 coverage/
+playwright-report/
+test-results/
 
 # misc
 *.local

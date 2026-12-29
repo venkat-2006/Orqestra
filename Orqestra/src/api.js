@@ -7,6 +7,8 @@ const { createBoundedRedis } = require('./queue/boundedRedis');
 const { startHeartbeat } = require('./observability/heartbeat');
 const { observeHttp } = require('./observability/httpMetrics');
 const { registerDiagnostics, opsSettings } = require('./observability/routes');
+const { dashboardEnabled, registerDashboard } = require('./dashboard');
+const openapi = require('../docs/openapi.json');
 
 function createApi(config = readApiRateLimits()) {
   const settings = opsSettings();
@@ -23,6 +25,7 @@ function createApi(config = readApiRateLimits()) {
     if (!req.routeOptions.config?.apiLiveness) await globalLimit(req, reply);
   });
   app.register(async health => registerDiagnostics(health, redis, config, metrics, settings));
+  if (dashboardEnabled()) app.register(dashboard => registerDashboard(dashboard, config));
   app.register(async api => {
     const limits = await createDistributedLimits(api, redis, config);
     globalLimit = limits.ip;
@@ -31,6 +34,7 @@ function createApi(config = readApiRateLimits()) {
     await api.register(require('./modules/auth/auth.routes'), { prefix: '/auth' });
     await api.register(require('./modules/workflow/workflow.routes'), { prefix: '/workflows' });
     await api.register(require('./modules/execution/execution.routes'), { prefix: '/executions' });
+    api.get('/openapi.json', async () => openapi);
 
     api.get('/protected', { preHandler: [api.authenticate, limits.user] }, async req => ({
       message: 'You are authenticated', user: req.user

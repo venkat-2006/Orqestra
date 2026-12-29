@@ -68,4 +68,4 @@ function lookupPublicAddress(hostname, options, callback) {
   }, () => callback(new ActionError('HTTP destination lookup failed')));
 }
 
-module.exports = { allowedUrl, lookupPublicAddress };
+module.exports = { allowedUrl, lookupPublicAddress, parseHttpUrl };

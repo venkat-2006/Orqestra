@@ -18,6 +18,10 @@ module.exports = {
           type: 'string'
         },
 
+        schedule_enabled: {
+          type: 'boolean'
+        },
+
         config: {
           type: 'object',
           required: ['steps'],

@@ -1,14 +1,82 @@
 const httpAction = require('./actions/httpAction');
 const logAction = require('./actions/logAction');
-const unstableAction =
-  require('./actions/unstableAction');
-  const slowAction= require('./actions/slowAction');
+const { parseHttpUrl } = require('./actions/httpPolicy');
+const unstableAction = require('./actions/unstableAction');
+const slowAction = require('./actions/slowAction');
 
-const registry = {
-  http: httpAction,
-  log: logAction,
-   unstable: unstableAction,
-   slow: slowAction
-};
+const registry = Object.create(null);
+const definitions = new Map();
+const actionName = /^[a-z][a-z0-9-]{0,31}$/;
+
+function add(type, validate, execute, visible = true) {
+  if (!actionName.test(type) || definitions.has(type)) throw new Error('Invalid or duplicate action type');
+  definitions.set(type, { validate, visible });
+  registry[type] = execute;
+}
+
+function registerLocalAction(type, { validate, execute, timeoutMs = 5000 }) {
+  if (typeof validate !== 'function' || typeof execute !== 'function' ||
+      !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) {
+    throw new Error('Invalid local action definition');
+  }
+  add(type, validate, async (step, context = {}) => {
+    validate(step);
+    const signal = AbortSignal.timeout(timeoutMs);
+    const timeoutError = new Error('Local action timed out');
+    let onAbort;
+    const expired = new Promise((_, reject) => {
+      onAbort = () => reject(timeoutError);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      const result = await Promise.race([Promise.resolve().then(() => execute(step, {
+        signal, dependencyOutputs: structuredClone(context.dependencyOutputs ?? {})
+      })), expired]);
+      const serialized = JSON.stringify(result);
+      if (serialized === undefined || Buffer.byteLength(serialized) > 1024 * 1024) {
+        throw new Error('Invalid local action output');
+      }
+      return JSON.parse(serialized);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  });
+}
+
+function validateAction(step) {
+  const definition = definitions.get(step.type);
+  if (!definition?.visible) throw new Error('Unknown action type');
+  definition.validate(step);
+}
+
+add('log', step => {
+  if (step.message !== undefined && (typeof step.message !== 'string' || step.message.length > 4096)) {
+    throw new Error('Invalid log message');
+  }
+}, logAction);
+add('http', step => {
+  if (!parseHttpUrl(step.url) ||
+      (step.method !== undefined && (typeof step.method !== 'string' ||
+        !/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/i.test(step.method))) ||
+      (step.timeout !== undefined && (!Number.isInteger(step.timeout) || step.timeout < 1 || step.timeout > 30000))) {
+    throw new Error('Invalid HTTP configuration');
+  }
+}, httpAction);
+// Keep legacy snapshot execution available for the two original diagnostic actions.
+add('unstable', () => {}, unstableAction, false);
+add('slow', () => {}, slowAction, false);
+registerLocalAction('collect', {
+  validate(step) {
+    if (!step.depends_on?.length) throw new Error('Collect needs at least one dependency');
+  },
+  execute: (_step, { dependencyOutputs }) => dependencyOutputs
+});
+
+Object.defineProperties(registry, {
+  validateAction: { value: validateAction },
+  getAction: { value: type => definitions.has(type) ? registry[type] : undefined },
+  listActions: { value: () => Array.from(definitions).filter(([, entry]) => entry.visible).map(([type]) => type) }
+});
+require('./trustedActions')(registerLocalAction);
 
 module.exports = registry;

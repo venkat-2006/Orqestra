@@ -1,0 +1,18 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Paused morning checks
+  trigger_type: cron
+  cron_expression: "0 9 * * 1-5"
+  schedule_enabled: false
+  config:
+    steps:
+      - id: check-a
+        type: log
+        message: First check
+      - id: check-b
+        type: log
+        message: Second check
+      - id: results
+        type: collect
+        depends_on: [check-a, check-b]

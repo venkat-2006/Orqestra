@@ -1,8 +1,12 @@
 const controller = require('./execution.controller');
 const { idParams } = require('../../utils/httpErrors');
+const { history, historyQuery, overview } = require('./executionHistory');
 
 async function routes(fastify) {
   const { user, triggerRequest, triggerAdmission, executionRead } = fastify.apiLimits;
+  const read = [fastify.authenticate, user, executionRead];
+  fastify.get('/', { preHandler: read, schema: { querystring: historyQuery } }, history);
+  fastify.get('/overview', { preHandler: read }, overview);
   fastify.post(
     '/:id/trigger',
     {
@@ -15,7 +19,7 @@ async function routes(fastify) {
   fastify.get(
     '/:id',
     {
-      preHandler: [fastify.authenticate, user, executionRead],
+      preHandler: read,
       schema: { params: idParams }
     },
     controller.getExecution

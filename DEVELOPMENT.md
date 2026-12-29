@@ -1,0 +1,96 @@
+# Developer guide
+
+Use Node.js 22.13 or newer, PostgreSQL 16, and Redis 7. The recovered Windows setup uses the existing native PostgreSQL service and WSL Ubuntu Redis. The backend, dashboard and CLI share one CommonJS package and one lockfile.
+
+## Run locally
+
+From the repository root:
+
+~~~powershell
+Set-Location Orqestra
+npm.cmd ci
+Copy-Item .env.example .env
+~~~
+
+Copy the example only for a fresh setup. Fill in the PostgreSQL connection and a unique JWT secret in the private local configuration. Keep the Redis namespace consistent between the API and background processes. Keep the scheduler paused during development around recovered data. Follow the database and process instructions in [OPERATIONS.md](OPERATIONS.md). Application startup leaves the schema alone.
+
+Run the backend and background services according to the runbook. For frontend development, use another terminal:
+
+~~~powershell
+npm.cmd run web:dev
+~~~
+
+Open [the Vite dashboard](http://127.0.0.1:5173/dashboard/). Vite proxies the application API on loopback. Set ORQESTRA_DEV_API to a different developer API origin if necessary. Use npm run web:build and DASHBOARD_ENABLED=true to serve the production bundle on the API origin at /dashboard/. This keeps production requests same-origin and avoids opening a second listener.
+
+## CLI
+
+Use npm.cmd run cli -- from the package directory or install the package binary locally with npm link and use orqestra. The default origin is http://127.0.0.1:3001. Use --api or ORQESTRA_API_URL to select another server. Remote origins require HTTPS. The CLI refuses redirects when sending credentials.
+
+~~~powershell
+npm.cmd run cli -- auth login you@example.test
+npm.cmd run cli -- auth status
+npm.cmd run cli -- workflow validate examples/log-workflow.yaml
+npm.cmd run cli -- workflow import examples/log-workflow.yaml
+npm.cmd run cli -- --json workflow list
+npm.cmd run cli -- workflow inspect 42
+npm.cmd run cli -- workflow run 42 --key ([guid]::NewGuid().ToString())
+npm.cmd run cli -- execution history --workflow 42 --limit 10
+npm.cmd run cli -- execution status 100
+npm.cmd run cli -- execution logs 100
+npm.cmd run cli -- workflow export 42 --format yaml
+npm.cmd run cli -- workflow edit 42 examples/log-workflow.yaml
+npm.cmd run cli -- health
+npm.cmd run cli -- auth logout
+~~~
+
+Replace the example IDs with IDs returned by the API. workflow create and workflow import both create a workflow from a document. workflow delete <id> --yes deletes the selected workflow and its execution history and is unavailable if it has unfinished executions. workflow run prints the request key to standard error before sending. Use that same key after an ambiguous response. A separate intended run gets a fresh key. execution logs reads saved step outputs and error summaries. It does not stream process logs.
+
+The CLI stores per-origin sessions using Windows DPAPI under the current Windows user. Input passwords are read from a hidden prompt or standard input. Supply ORQESTRA_TOKEN via your secret manager for non-Windows or scripted access. Logout removes the saved session and reports if an environment override remains. Never pass real credentials as command arguments. ops status, ops metrics, ops unresolved, and ops execution <id> require OPS_TOKEN in the private process environment. Standard output contains the requested data. --json emits parseable responses, while YAML exports and Prometheus output remain in their native formats. Exit codes are 0 for success, 1 for other failures, 2 for invalid CLI usage, 3 for auth, 4 for not found, and 5 for throttling, an explicit dependency outage or a timeout.
+
+## Portable definitions
+
+A document uses apiVersion orqestra/v1, kind Workflow, and one spec containing name, trigger_type, config.steps, and cron_expression and schedule_enabled for cron workflows. Files can be JSON or YAML up to 256 KiB. YAML aliases, duplicate mapping keys and custom tags are rejected. Exports omit ownership, timestamps and execution history. Treat exports as sensitive configuration. For a paused import, set schedule_enabled to false. The scheduler process must also be enabled for any cron to run. Legacy webhook definitions can be preserved, but there is no webhook trigger endpoint.
+
+Use the [manual log example](Orqestra/examples/log-workflow.yaml) or [paused graph template](Orqestra/examples/paused-schedule.yaml). The dashboard checks graph structure while editing, and the backend checks graph structure, action configuration and cron expressions. Step IDs are unique, dependencies must exist, and cycles are rejected. Editing a workflow affects new acceptances. Existing executions retain their original workflow snapshots.
+
+[OpenAPI specification](Orqestra/docs/openapi.json) is available from GET /openapi.json. [Rate limits and request semantics](README.md#api-rate-limits)
+
+## Register a trusted action
+
+Add a reviewed module and register it explicitly in [trustedActions.js](Orqestra/src/engine/trustedActions.js).
+
+~~~javascript
+module.exports = function registerTrustedActions(register) {
+  register('uppercase', {
+    validate(step) {
+      if (typeof step.text !== 'string') throw new Error('Expected text');
+    },
+    execute(step, { signal }) {
+      signal.throwIfAborted();
+      return { value: step.text.toUpperCase() };
+    },
+    timeoutMs: 1000
+  });
+};
+~~~
+
+The registry accepts deterministic, side-effect-free local handlers only. A validator runs at authoring time and again before a registered local handler runs. The execution context contains an AbortSignal and cloned outputs keyed by direct dependency ID. The handler must honor cancellation. The timeout bounds the caller’s wait and cannot preempt synchronous execution. Return a JSON-serializable value no larger than one MiB. Raw exceptions are sanitized at the worker boundary. Retry timing and durable attempt limits follow the existing engine policy. A worker may rerun a local handler after interruption, so custom handlers must avoid network, filesystem writes, shell execution and other external effects.
+
+Use HTTP for network actions. The existing allowlist, DNS checks, deadlines and persisted replay contracts still apply. Trusted local registration cannot opt into HTTP replay. Legacy slow and unstable actions remain available to existing snapshots and are omitted from the authoring catalog. The collect action returns direct dependency outputs without making external calls. Keep existing action type semantics stable while snapshots can reference them. Register a new type for incompatible changes.
+
+## Verify changes
+
+From the package directory:
+
+~~~powershell
+$env:TEST_PG_BIN = 'C:/Program Files/PostgreSQL/16/bin'
+$env:TEST_REDIS_WSL_DISTRO = 'Ubuntu'
+npm.cmd test
+npm.cmd run test:integration
+npm.cmd run lint
+npm.cmd run web:build
+npx.cmd playwright install chromium
+npm.cmd run test:browser
+~~~
+
+The browser test serves the production build and uses disposable PostgreSQL, Redis and application processes. It exercises registration, visual DAG edits, cycle rejection, execution, and protected diagnostics. Never point the test harness at the recovered environment. The deployment smoke is a separate step in the operations runbook.

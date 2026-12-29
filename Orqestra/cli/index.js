@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+const { Command } = require('commander');
+const { randomUUID } = require('node:crypto');
+const { readFile, stat } = require('node:fs/promises');
+const { createInterface } = require('node:readline');
+const { Writable } = require('node:stream');
+const { request, originOf, idOf, SAFE_KEY, ApiError, safeText } = require('./client');
+const { sessionStore } = require('./session');
+
+function formatOf(value) {
+  if (!['json', 'yaml'].includes(value)) throw new Error('Expected json or yaml');
+  return value;
+}
+
+async function documentFrom(file) {
+  if ((await stat(file)).size > 262144) throw new Error('Workflow document exceeds 256 KiB');
+  const format = formatOf(/\.ya?ml$/i.test(file) ? 'yaml' : 'json');
+  return { format, document: await readFile(file, 'utf8') };
+}
+
+async function readPassword() {
+  const output = new Writable({ write(_chunk, _encoding, cb) { cb(); } });
+  const lines = createInterface({ input: process.stdin, output, terminal: Boolean(process.stdin.isTTY) });
+  if (process.stdin.isTTY) process.stderr.write('Password: ');
+  try {
+    return await new Promise((resolve, reject) => {
+      lines.once('line', resolve);
+      lines.once('close', () => reject(new Error('A password is required on standard input')));
+      lines.once('SIGINT', () => reject(new Error('Login cancelled')));
+    });
+  } finally {
+    lines.close();
+    if (process.stdin.isTTY) process.stderr.write('\n');
+  }
+}
+
+function output(value, json) {
+  if (typeof value === 'string') process.stdout.write(value.endsWith('\n') ? value : value + '\n');
+  else if (json) console.log(JSON.stringify(value, null, 2));
+  else console.dir(value, { depth: null, colors: Boolean(process.stdout.isTTY), maxArrayLength: null });
+}
+
+const program = new Command();
+program.name('orqestra').description('Manage Orqestra workflows and inspect executions')
+  .version(require('../package.json').version)
+  .option('--api <origin>', 'API origin', process.env.ORQESTRA_API_URL || 'http://127.0.0.1:3001')
+  .option('--json', 'print machine-readable JSON')
+  .showHelpAfterError()
+  .exitOverride();
+
+function command(parent, syntax, description, action) {
+  return parent.command(syntax).description(description).action(async (...args) => {
+    const { api, json } = program.opts();
+    const origin = originOf(api);
+    const session = sessionStore(origin);
+    const context = {
+      session,
+      publicRequest: (route, options) => request(origin, route, options),
+      async api(route, options) {
+        const token = await session.read();
+        if (!token) throw new ApiError(401, { error: 'Run orqestra auth login first' });
+        return request(origin, route, { ...options, token });
+      },
+      ops(route, options) {
+        if (!process.env.OPS_TOKEN) throw new ApiError(401, { error: 'Load the operator capability into OPS_TOKEN' });
+        return request(origin, route, { ...options, token: process.env.OPS_TOKEN });
+      }
+    };
+    output(await action(context, ...args), json);
+  });
+}
+
+const auth = program.command('auth').description('Manage the API session');
+command(auth, 'login <email>', 'Sign in using a hidden prompt or standard input', async ({ publicRequest, session }, email) => {
+  const password = await readPassword();
+  const { user, token } = await publicRequest('/auth/login', { method: 'POST', data: { email, password } });
+  await session.save(token);
+  return { user };
+});
+command(auth, 'logout', 'Remove the saved session for this API', ({ session }) => session.clear());
+command(auth, 'status', 'Verify the active API session', ({ api }) => api('/protected'));
+
+const workflows = program.command('workflow').description('Manage workflow definitions');
+command(workflows, 'list', 'List your workflows', ({ api }) => api('/workflows'));
+command(workflows, 'inspect <id>', 'Show a workflow', ({ api }, id) => api('/workflows/' + idOf(id)));
+for (const name of ['create', 'import', 'validate']) {
+  const route = name === 'validate' ? 'validate-document' : 'import';
+  command(workflows, name + ' <file>', name === 'validate' ? 'Validate a JSON or YAML file through the API' : 'Create a workflow from a JSON or YAML file',
+    async ({ api }, file) => api('/workflows/' + route, { method: 'POST', data: await documentFrom(file) }));
+}
+command(workflows, 'edit <id> <file>', 'Replace an owned workflow definition from a file', async ({ api }, id, file) => {
+  const { spec } = await api('/workflows/validate-document', { method: 'POST', data: await documentFrom(file) });
+  return api('/workflows/' + idOf(id), { method: 'PUT', data: spec });
+});
+command(workflows, 'delete <id>', 'Delete an owned workflow and its execution history', ({ api }, id, options) => {
+  if (!options.yes) throw new Error('Deletion requires --yes and removes the workflow execution history');
+  return api('/workflows/' + idOf(id), { method: 'DELETE' });
+}).option('--yes', 'confirm deletion');
+command(workflows, 'export <id>', 'Export a workflow document to standard output', ({ api }, id, options) =>
+  api('/workflows/' + idOf(id) + '/export?format=' + formatOf(options.format), { raw: true })
+).option('--format <format>', 'json or yaml', 'json');
+command(workflows, 'run <id>', 'Start a manual execution with a stable idempotency key', ({ api }, id, options) => {
+  const route = '/executions/' + idOf(id) + '/trigger';
+  const key = options.key || randomUUID();
+  if (!SAFE_KEY.test(key)) throw new Error('Invalid idempotency key');
+  process.stderr.write('Idempotency key: ' + key + '\n');
+  return api(route, { method: 'POST', key });
+}).option('--key <key>', 'reuse this key to retry the same intended run');
+
+const executions = program.command('execution').description('Inspect workflow runs and step evidence');
+command(executions, 'history', 'List your recent runs with cursor pagination', ({ api }, options) => {
+  const query = new URLSearchParams();
+  if (options.workflow) query.set('workflow_id', idOf(options.workflow));
+  if (options.before) query.set('before', idOf(options.before));
+  if (options.limit) query.set('limit', idOf(options.limit));
+  return api('/executions?' + query);
+}).option('--workflow <id>', 'filter by workflow').option('--before <id>', 'page before this execution')
+  .option('--limit <count>', 'page size from 1 to 50');
+command(executions, 'status <id>', 'Show execution status and persisted step results', ({ api }, id) => api('/executions/' + idOf(id)));
+command(executions, 'logs <id>', 'Show the recorded step results and errors', async ({ api }, id) =>
+  (await api('/executions/' + idOf(id))).steps);
+
+command(program, 'health', 'Query dependency readiness', ({ publicRequest }) => publicRequest('/ready'));
+const ops = program.command('ops').description('Read protected operations evidence using OPS_TOKEN');
+command(ops, 'status', 'Inspect service and dependency status', context => context.ops('/ops/status'));
+command(ops, 'metrics', 'Read Prometheus metrics', context => context.ops('/ops/metrics', { raw: true }));
+command(ops, 'unresolved', 'Inspect the first page of unresolved managed executions', context => context.ops('/ops/executions'));
+command(ops, 'execution <id>', 'Inspect redacted recovery evidence for an execution', (context, id) => context.ops('/ops/executions/' + idOf(id)));
+
+program.parseAsync().catch(error => {
+  if (error.exitCode !== undefined) { process.exitCode = error.exitCode ? 2 : 0; return; }
+  const exit = error.status === 401 || error.status === 403 ? 3 : error.status === 404 ? 4 :
+    [429, 503].includes(error.status) || error.name === 'TimeoutError' ? 5 : 1;
+  process.exitCode = exit;
+  console.error(typeof error.message === 'string' ? safeText(error.message) : 'Command failed');
+});

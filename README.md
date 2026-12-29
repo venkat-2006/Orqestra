@@ -2,7 +2,15 @@
 
 Orqestra is a developer automation control plane that unifies CI/CD, cron jobs, and backend workflows into one system.
 
-It enables developers to define, trigger, and manage workflows using APIs, webhooks, or schedules, with reliable execution using queues and workers.
+It enables developers to define, trigger, and manage workflows through the API or cron schedules, with reliable execution using queues and workers.
+
+## Developer tools
+
+- The React dashboard lives at `/dashboard/` when `DASHBOARD_ENABLED=true` and the production assets have been built. Sign in to create and edit workflow graphs, run workflows, review outcomes and configure schedules. Operations evidence requires a separate operator capability.
+- From `Orqestra/`, run `npm.cmd run cli -- --help` for CLI commands. The CLI supports Windows credential storage, owner-scoped workflow management, idempotent execution requests, JSON output and protected diagnostics.
+- Import or export a versioned JSON or YAML workflow. Start from the [log example](Orqestra/examples/log-workflow.yaml) or [paused schedule template](Orqestra/examples/paused-schedule.yaml). Access the [OpenAPI document](Orqestra/docs/openapi.json) in Git or at `/openapi.json`.
+
+Install and build using Node.js 22.13 or newer and `npm.cmd ci`. See the [developer guide](DEVELOPMENT.md) for Windows startup, isolated tests, CLI examples and trusted action registration.
 
 ## Idempotent manual execution
 
@@ -38,7 +46,7 @@ PostgreSQL retains accepted receipts without automatic expiration, including aft
 | `LOGIN_ACCOUNT` | 5/min | Normalized login email across IPs, even for unknown accounts |
 | `SIGNUP_IP` | 5/hour | Socket IP |
 | `WORKFLOW_READ` | 120/min | User across workflow reads |
-| `WORKFLOW_WRITE` | 30/min | User across workflow creation and deletion |
+| `WORKFLOW_WRITE` | 30/min | User across workflow creation, updates, imports and deletion |
 | `TRIGGER_REQUEST` | 60/min | User across trigger requests, including receipt replays |
 | `TRIGGER_ADMISSION` | 20/min | User across new manual executions |
 | `EXECUTION_READ` | 120/min | User across execution status reads |

@@ -30,3 +30,10 @@ The isolated test runner still generates a fresh PostgreSQL role and password fo
 ## Operator diagnostics
 
 Keep `OPS_TOKEN` separate from the JWT secret and store it only in protected local configuration. Operator routes are disabled with a blank token. Keep the API on loopback or behind an explicitly configured trusted HTTPS boundary. Operator authentication does not accept user JWTs. Requests and logs omit authorization values, workflow snapshots, step outputs, raw failed reasons, and Redis payloads. Use the response request ID to correlate incidents. Rotate the operator token by replacing the protected value and restarting the API through the runbook. A shared token represents one operator identity, so use appropriately restricted access to that credential and to the structured audit logs.
+# Phase 8 developer interfaces
+
+The production dashboard runs on the API origin with a restrictive Content Security Policy. It stores the user JWT and separate operator capability in memory. Protected API calls still use the original authentication and distributed limits. The Operations page requires the same separate bearer capability as the direct API. The asset directory holds only built public files. Keep workflow exports private because step configuration can contain application data.
+
+The CLI uses Windows DPAPI for saved credentials, scoped by API origin and the current Windows account. It accepts an environment-supplied JWT for automation and refuses HTTP origins except loopback. Credentialed requests refuse redirects. Supply operator credentials through protected configuration. Preserve browser sessions and Windows credential files as private local state.
+
+New trusted local actions are reviewed code and must be side-effect-free, with cooperative cancellation and bounded JSON output. Keep arbitrary user scripts and executable plugin loading outside the registry. The built-in HTTP action retains the Phase 7 destination and replay restrictions.
