@@ -1,16 +1,29 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { arrange, deleteStep, renameStep } from './graph.mjs';
 import { Data, Heading, Notice, Status, displayDate, downloadFile, useData } from './components.jsx';
 import { runWorkflow } from './client.mjs';
+import { connectDependency } from './simulation.mjs';
+import { templateById, workflowDocument } from './catalog.mjs';
+import { Code } from './identity';
+import { stringify } from 'yaml';
 
 const empty = { name: '', trigger_type: 'manual', config: { steps: [{ id: 'log', type: 'log', message: '' }] } };
+const Flow = lazy(() => import('./flow'));
 
 export function Workflows({ api, navigate }) {
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
   const [file, setFile] = useState();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState('recent');
+  const [view, setView] = useState('list');
+  const [page, setPage] = useState(0);
   const state = useData(api, '/workflows', refresh);
+  const items = (state.data ?? []).filter(row => (filter==='all'||row.trigger_type===filter) &&
+    row.name.toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name):b.id-a.id);
+  const visible = items.slice(page * 12,(page + 1)*12);
 
   async function importWorkflow(event) {
     event.preventDefault();
@@ -33,14 +46,29 @@ export function Workflows({ api, navigate }) {
   return <>
     <Heading title="Workflows" actions={<a className="button primary" href="#workflows/new">New workflow</a>} />
     <div className="panel">
-      <Data state={state}>{rows => rows.length ? <div className="table-wrap"><table>
-        <thead><tr><th>Workflow</th><th>Trigger</th><th>Steps</th><th>Next occurrence</th></tr></thead>
-        <tbody>{rows.map(workflow => <tr key={workflow.id}>
+      <div className="workspace-filters">
+        <input aria-label="Search workflows" placeholder="Search workflows" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
+        <select aria-label="Filter workflow trigger" value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}>
+          <option value="all">All triggers</option><option value="manual">Manual</option><option value="cron">Cron</option><option value="webhook">Legacy webhook</option>
+        </select><select aria-label="Sort workflows" value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}>
+          <option value="recent">Newest first</option><option value="name">Name A–Z</option></select>
+        <button className="button" onClick={()=>setView(view==='list'?'grid':'list')}>{view==='list'?'Card view':'List view'}</button>
+      </div>
+      <Data state={state}>{rows => rows.length ? !visible.length ? <Notice>No workflows match the current filters.</Notice> :
+        view==='grid' ? <div className="workflow-cards">{visible.map(workflow=><article key={workflow.id}>
+          <a href={'#workflows/'+workflow.id}>{workflow.name}</a><Status value={workflow.trigger_type}/>
+          <p className="muted">{workflow.config?.steps?.length ?? '—'} steps · Last run {displayDate(workflow.latest_execution_at)}</p></article>)}</div> :
+        <div className="table-wrap"><table>
+        <thead><tr><th>Workflow</th><th>Trigger</th><th>Steps</th><th>Last execution</th><th>Next occurrence</th></tr></thead>
+        <tbody>{visible.map(workflow => <tr key={workflow.id}>
           <td><a href={'#workflows/' + workflow.id}>{workflow.name}</a></td>
           <td><Status value={workflow.trigger_type === 'cron' && !workflow.next_run_at ? 'paused' : workflow.trigger_type} /></td>
-          <td>{workflow.config?.steps?.length ?? '—'}</td><td>{displayDate(workflow.next_run_at)}</td>
+          <td>{workflow.config?.steps?.length ?? '—'}</td><td>{displayDate(workflow.latest_execution_at)}</td><td>{displayDate(workflow.next_run_at)}</td>
         </tr>)}</tbody>
       </table></div> : <Notice>Create a workflow or import a JSON or YAML document to get started.</Notice>}</Data>
+      {items.length>12&&<div className="workspace-pagination"><span>{page*12+1}–{Math.min((page+1)*12,items.length)} of {items.length}</span>
+        <button className="button" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
+        <button className="button" disabled={(page+1)*12>=items.length} onClick={()=>setPage(page+1)}>Next</button></div>}
     </div>
     <form className="panel mt-5" onSubmit={importWorkflow}>
       <h2>Import workflow</h2>
@@ -53,58 +81,7 @@ export function Workflows({ api, navigate }) {
   </>;
 }
 
-function Graph({ columns, selected, onSelect }) {
-  const region = useRef(null);
-  const canvas = useRef(null);
-  useLayoutEffect(() => {
-    const container = region.current;
-    function draw() {
-      const sheet = canvas.current;
-      const boxes = new Map(Array.from(container.querySelectorAll('[data-node]'), el => [el.dataset.node, el.getBoundingClientRect()]));
-      const edge = container.getBoundingClientRect();
-      const scale = window.devicePixelRatio || 1;
-      sheet.width = Math.max(1, Math.round(edge.width * scale));
-      sheet.height = Math.max(1, Math.round(edge.height * scale));
-      const ctx = sheet.getContext('2d');
-      ctx.scale(scale, scale);
-      ctx.strokeStyle = '#638886';
-      ctx.lineWidth = 1.5;
-      for (const step of columns.flat()) {
-        const end = boxes.get(step.id);
-        for (const id of step.depends_on || []) {
-          const start = boxes.get(id);
-          const x1 = start.right - edge.left, y1 = start.top + start.height / 2 - edge.top;
-          const x2 = end.left - edge.left, y2 = end.top + end.height / 2 - edge.top;
-          const middle = (x1 + x2) / 2;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.bezierCurveTo(middle, y1, middle, y2, x2, y2);
-          ctx.moveTo(x2 - 6, y2 - 4);
-          ctx.lineTo(x2, y2);
-          ctx.lineTo(x2 - 6, y2 + 4);
-          ctx.stroke();
-        }
-      }
-    }
-    const observer = new ResizeObserver(draw);
-    observer.observe(container);
-    draw();
-    return () => observer.disconnect();
-  }, [columns]);
-  return <div className="graph-scroll">
-    <div className="graph-layout" ref={region}>
-      <canvas ref={canvas} className="graph-lines" aria-hidden="true" />
-      {columns.map((column, index) => <div className="graph-column" key={index}>
-        {column.map(step => <button type="button" data-node={step.id} aria-pressed={selected === step.id}
-          className="graph-node" key={step.id} onClick={() => onSelect(step.id)}>
-          <span>{step.id}</span><small>{step.type}</small>
-        </button>)}
-      </div>)}
-    </div>
-  </div>;
-}
-
-function StepForm({ step, steps, actions, update, remove }) {
+function StepForm({ step, steps, actions, update, remove, duplicate }) {
   const { id: _id, type: _type, depends_on: _depends, ...settings } = step;
   const [id, setId] = useState(step.id);
   const [type, setType] = useState(step.type);
@@ -142,6 +119,7 @@ function StepForm({ step, steps, actions, update, remove }) {
     </fieldset>
     <label>Action configuration (JSON)<textarea className="code-input" rows="4" value={config} onChange={e => setConfig(e.target.value)} /></label>
     <div className="flex flex-wrap gap-2"><button className="button" type="submit">Apply step</button>
+      <button className="button" type="button" onClick={duplicate}>Duplicate step</button>
       <button className="button danger" type="button" onClick={remove}>Remove step</button></div>
     {error && <Notice error={error} />}
   </form>;
@@ -153,12 +131,44 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
   const [notice, setNotice] = useState('');
+  const [layoutTab,setLayoutTab] = useState('Canvas');
+  const [action,setAction] = useState('log');
+  const [revision,setRevision] = useState(0);
+  const [schedulePreview,setSchedulePreview] = useState();
+  const [saved,setSaved] = useState(initial);
+  const [undo,setUndo] = useState([]);
+  const [redo,setRedo] = useState([]);
   const [confirm, setConfirm] = useState(false);
   const [runPending, setRunPending] = useState(() => Boolean(id && sessionStorage.getItem('orqestra:run:' + session.user.id + ':' + id)));
   const steps = workflow.config.steps;
   const step = steps.find(current => current.id === selected);
   const edit = (field, value) => setWorkflow(previous => ({ ...previous, [field]: value }));
-  const setSteps = list => edit('config', { ...workflow.config, steps: list });
+  const applySteps = list => edit('config', { ...workflow.config, steps: list });
+  const setSteps = list => {
+    setUndo(stack=>[...stack.slice(-29),steps]);setRedo([]);applySteps(list);
+  };
+  const goBack = () => {
+    if (!undo.length) return;
+    setRedo([steps,...redo]);applySteps(undo.at(-1));setUndo(undo.slice(0,-1));setRevision(revision+1);
+  };
+  const goForward = () => {
+    if (!redo.length) return;
+    setUndo([...undo,steps]);applySteps(redo[0]);setRedo(redo.slice(1));setRevision(revision+1);
+  };
+  const dirty = JSON.stringify(workflow) !== JSON.stringify(saved);
+  useEffect(()=>{
+    const unload = event => { if(dirty) {event.preventDefault();event.returnValue='';} };
+    const link = event => {
+      const target=event.target.closest('a[href]');
+      if (dirty && target && !event.ctrlKey && !event.metaKey && event.button === 0 &&
+        target.getAttribute('href') !== location.hash && !window.confirm('Leave this workflow with unsaved changes?')) {
+        event.preventDefault();
+      }
+    };
+    addEventListener('beforeunload',unload);
+    document.addEventListener('click',link,true);
+    return ()=>{removeEventListener('beforeunload',unload);document.removeEventListener('click',link,true);};
+  },[dirty]);
   let columns, graphError;
   try { columns = arrange(steps); } catch (failure) { graphError = failure; }
 
@@ -181,14 +191,31 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     const result = await api(id ? '/workflows/' + id : '/workflows', { method: id ? 'PUT' : 'POST', data: spec() });
     if (!id) navigate('workflows/' + result.id);
     else {
-      setWorkflow({ ...result, schedule_enabled: Boolean(result.next_run_at) });
+      const savedWorkflow = { ...result, schedule_enabled: Boolean(result.next_run_at) };
+      setWorkflow(savedWorkflow);setSaved(savedWorkflow);
       setNotice('Workflow saved.');
     }
   });
 
-  return <>
+  function append(type, copy) {
+    if(steps.length>=100)return;
+    let index=steps.length+1;
+    while(steps.some(current=>current.id==='step-'+index))index++;
+    const newId='step-'+index;
+    const defaults=type==='http'?{method:'GET',url:'https://example.com/',timeout:5000}:type==='log'?{message:''}:{};
+    setSteps([...steps,{...defaults,...copy,id:newId,type}]);
+    setSelected(newId);
+  }
+  const portable = { apiVersion:'orqestra/v1', kind:'Workflow', spec:spec() };
+  return <div className="editor-workspace" onKeyDown={event=>{
+    if (!/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName) && (event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='z'){
+      event.preventDefault();if(event.shiftKey)goForward();else goBack();
+    }
+    if ((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void save();}
+  }}>
     <Heading title={id ? workflow.name || 'Edit workflow' : 'New workflow'} actions={<>
-      {id && <button disabled={busy} className="button" onClick={() => interact(async () => {
+      {dirty&&<span className="status neutral">Unsaved changes</span>}
+      {id && <button disabled={busy||dirty} className="button" onClick={() => interact(async () => {
         try {
           const receipt = await runWorkflow(session.user.id, id, api);
           navigate('executions/' + receipt.execution_id);
@@ -201,7 +228,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     {busy && <Notice>Working…</Notice>}
     {error && <Notice error={error} />}
     {notice && <Notice>{notice}</Notice>}
-    <section className="panel">
+    <section className="panel editor-definition">
       <h2>Definition</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label>Workflow name<input maxLength="120" value={workflow.name} onChange={e => edit('name', e.target.value)} /></label>
@@ -211,41 +238,51 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         </select></label>
       </div>
       {workflow.trigger_type === 'cron' && <div className="mt-3 grid gap-3">
-        <label>Cron expression<input value={workflow.cron_expression || ''} placeholder="0 9 * * 1-5" onChange={e => edit('cron_expression', e.target.value)} /></label>
+        <label>Cron expression<input value={workflow.cron_expression || ''} placeholder="0 9 * * 1-5" onChange={e => {
+          setSchedulePreview(undefined);edit('cron_expression', e.target.value);
+        }} /></label>
         <label className="inline-check"><input type="checkbox" checked={workflow.schedule_enabled ?? false}
           onChange={e => edit('schedule_enabled', e.target.checked)} />Enable this schedule</label>
         <p className="muted">Scheduler: {scheduler ?? 'operator status required'} · Next saved occurrence: {displayDate(workflow.next_run_at)} · Last run: {displayDate(workflow.last_run_at)}</p>
+        {schedulePreview&&<p className="notice">Next occurrence if enabled: {displayDate(schedulePreview.next_at)} (shown in browser time)
+          · Parser timezone: {schedulePreview.timezone}. For example, 0 9 * * 1-5 means weekdays at 09:00.</p>}
       </div>}
     </section>
-    <section className="panel mt-5">
+    <section className="panel mt-5 editor-graph">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2>Workflow graph</h2>
-        <button className="button" disabled={steps.length >= 100} onClick={() => {
-          let index = steps.length + 1;
-          while (steps.some(current => current.id === 'step-' + index)) index++;
-          const newId = 'step-' + index;
-          setSteps([...steps, { id: newId, type: 'log', message: '' }]);
-          setSelected(newId);
-        }}>Add step</button>
+        <div className="editor-toolbar"><button className="button" disabled={!undo.length} onClick={goBack}>Undo</button>
+          <button className="button" disabled={!redo.length} onClick={goForward}>Redo</button>
+          <select aria-label="Action palette" value={action} onChange={e=>setAction(e.target.value)}>{actions.map(kind=><option key={kind}>{kind}</option>)}</select>
+          <button className="button primary" disabled={steps.length >= 100} onClick={()=>append(action)}>Add step</button></div>
       </div>
-      {graphError && <Notice error={graphError} />}
-      {columns?.length ? <Graph columns={columns} selected={selected} onSelect={setSelected} /> :
-        <Notice>Add a step to draw the workflow.</Notice>}
-      {graphError && <label>Choose a step to fix<select value={selected ?? ''} onChange={e => setSelected(e.target.value)}>
-        {steps.map((candidate, index) => <option key={index}>{candidate.id}</option>)}
-      </select></label>}
-      {step && <StepForm key={step.id} step={step} steps={steps} actions={actions}
+      <div className="public-tabs editor-tabs">{['Canvas','JSON','YAML'].map(name=><button key={name} aria-pressed={name===layoutTab} onClick={()=>setLayoutTab(name)}>{name}</button>)}</div>
+      {layoutTab==='Canvas' ? <div className="editor-grid"><div>
+        {graphError&&<Notice error={graphError}/>}
+        {columns?.length ? <Suspense fallback={<Notice>Loading graph…</Notice>}><Flow steps={steps} selected={selected}
+          trigger={workflow.trigger_type} onSelect={setSelected}
+          onConnect={(source,target)=>{try {setSteps(connectDependency(steps,source,target));setRevision(revision+1);setError(undefined);}
+            catch(failure){setError(failure);}}}
+          onDisconnect={(source,target)=>{setSteps(steps.map(node=>node.id===target?{...node,depends_on:node.depends_on.filter(dependency=>dependency!==source)}:node));setRevision(revision+1);}}
+        /></Suspense>:<Notice>Add a step to draw the workflow.</Notice>}
+        <div className="step-picker">{steps.map(candidate=><button key={candidate.id} type="button" data-node={candidate.id}
+          aria-pressed={candidate.id===selected} className="button" onClick={()=>setSelected(candidate.id)}>{candidate.id} {candidate.type}</button>)}</div>
+      </div><aside className="editor-inspector">
+      {step && <StepForm key={step.id+':'+revision} step={step} steps={steps} actions={actions}
         update={changed => {
           const next = renameStep(steps, step.id, changed.id).map(candidate => candidate.id === changed.id ? changed : candidate);
           arrange(next);
           setSteps(next);
           setSelected(changed.id);
         }}
+        duplicate={()=>append(step.type,step)}
         remove={() => { setSteps(deleteStep(steps, step.id)); setSelected(steps.find(candidate => candidate.id !== step.id)?.id); }}
       />}
+      </aside></div>:<Code title={'Workflow '+layoutTab} value={layoutTab==='JSON'?JSON.stringify(portable,null,2):stringify(portable)}/>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="button" disabled={busy} onClick={() => interact(async () => {
-          await api('/workflows/validate', { method: 'POST', data: spec() });
+          const result = await api('/workflows/validate', { method: 'POST', data: spec() });
+          setSchedulePreview(result.schedule_preview);
           setNotice('The workflow definition passed validation.');
         })}>Validate workflow</button>
         {id && ['json', 'yaml'].map(format => <button className="button" disabled={busy} key={format}
@@ -253,6 +290,12 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
             await api('/workflows/' + id + '/export?format=' + format, { raw: true }), 'workflow-' + id + '.' + format,
             format === 'json' ? 'application/json' : 'application/yaml'))}>Export {format.toUpperCase()}</button>)}
         {id && <a className="button" href={'#executions?workflow_id=' + id}>Execution history</a>}
+        {id && <button disabled={busy} className="button" onClick={()=>interact(async()=>{
+          const from=spec();
+          const copy=await api('/workflows',{method:'POST',data:{...from,name:from.name.slice(0,111)+' copy',
+            ...(from.trigger_type==='cron'?{schedule_enabled:false}:{})}});
+          navigate('workflows/'+copy.id);
+        })}>Duplicate workflow</button>}
       </div>
     </section>
     {id && <section className="panel mt-5">
@@ -265,16 +308,17 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         <button className="button" onClick={() => setConfirm(false)}>Cancel</button>
       </div> : <button className="button danger" onClick={() => setConfirm(true)}>Delete workflow</button>}
     </section>}
-  </>;
+  </div>;
 }
 
-export function WorkflowEditor({ id, api, session, navigate, scheduler }) {
+export function WorkflowEditor({ id, api, session, navigate, scheduler, templateId }) {
   const state = useData(api, id ? '/workflows/' + id : null);
   const types = useData(api, '/workflows/actions');
+  const template = templateById(templateId);
   return <Data state={types}>{result =>
     id ? <Data state={state}>{workflow => <Editor key={id} initial={{ ...workflow, schedule_enabled: Boolean(workflow.next_run_at) }}
       api={api} session={session} navigate={navigate} id={id} actions={result.actions} scheduler={scheduler} />}</Data> :
-      <Editor initial={{ ...empty, schedule_enabled: false }} api={api} session={session} navigate={navigate}
+      <Editor key={templateId || 'new'} initial={template ? workflowDocument(template).spec : { ...empty, schedule_enabled: false }} api={api} session={session} navigate={navigate}
         actions={result.actions} scheduler={scheduler} />
   }</Data>;
 }

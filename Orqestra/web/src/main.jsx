@@ -1,27 +1,36 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Eye, EyeOff, GitMerge } from 'lucide-react';
 import { request } from './client.mjs';
 import { Heading, Notice, useData } from './components.jsx';
-import { WorkflowEditor, Workflows } from './workflows.jsx';
-import { ExecutionDetails, ExecutionHistory, Overview } from './executions.jsx';
-import { Operations } from './operations.jsx';
+import { Brand, ThemeControl } from './identity';
+import { Schedules, SettingsPage, Workspace } from './workspace.jsx';
 import './theme.css';
+import './design.css';
+import './workspace.css';
 
-const places = [['overview', 'Overview'], ['workflows', 'Workflows'], ['executions', 'Executions'], ['operations', 'Operations']];
+const select = (load, name) => lazy(() => load().then(module => ({ default: module[name] })));
+const workflows = () => import('./workflows.jsx');
+const executions = () => import('./executions.jsx');
+const WorkflowEditor = select(workflows,'WorkflowEditor');
+const Workflows = select(workflows,'Workflows');
+const ExecutionDetails = select(executions,'ExecutionDetails');
+const ExecutionHistory = select(executions,'ExecutionHistory');
+const Overview = select(executions,'Overview');
+const Operations = select(() => import('./operations.jsx'),'Operations');
+const Templates = select(() => import('./templates.jsx'),'Templates');
+const visibilityLabels = { hide: 'Hide password', show: 'Show password' };
 const passwordCompletion = { signup: 'new-password', login: 'current-password' };
 const currentPage = () => location.hash.slice(1) || 'overview';
 const navigate = page => { location.hash = page; };
 const publicApi = request;
-
-function Brand() {
-  return <div className="brand"><span className="brand-mark" aria-hidden="true">O</span><span>Orqestra</span></div>;
-}
 
 function Auth({ onSession, expired }) {
   const settings = useData(publicApi, '/auth/settings');
   const [signup, setSignup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
+  const [visible, setVisible] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -40,15 +49,22 @@ function Auth({ onSession, expired }) {
     }
   }
 
-  return <main className="auth-page">
+  return <main className="auth-page workspace-auth">
+    <header className="auth-top"><Brand/><ThemeControl/></header>
+    <section className="auth-story"><div className="auth-emblem"><GitMerge size={70} strokeWidth={1.15}/></div>
+      <span className="eyebrow">Workflow workspace</span><h2>Give your workflows a place to work.</h2>
+      <p>Design a graph, run automations and inspect each step on your own infrastructure.</p>
+      <a href="/playground/" className="button">Explore the playground</a></section>
     <div className="auth-shell">
-      <Brand />
       <section className="panel auth-panel">
+        <span className="eyebrow">Orqestra workspace</span>
         <h1>{signup ? 'Create your account' : 'Sign in'}</h1>
         {expired && <Notice>Your session ended. Sign in to continue.</Notice>}
         <form className="mt-5 grid gap-4" onSubmit={submit}>
           <label>Email<input type="email" name="email" autoComplete="username" maxLength="254" required /></label>
-          <label>Password<input type="password" name="password" autoComplete={passwordCompletion[signup ? 'signup' : 'login']} required /></label>
+          <label>Password<input type={visible ? 'text' : 'password'} name="password" autoComplete={passwordCompletion[signup ? 'signup' : 'login']} required /></label>
+          <button type="button" className="password-toggle" onClick={()=>setVisible(!visible)}>
+            {visible?<EyeOff size={16}/>:<Eye size={16}/>} {visibilityLabels[visible ? 'hide' : 'show']}</button>
           <button type="submit" className="button primary" disabled={busy}>{busy ? 'Working…' : signup ? 'Create account' : 'Sign in'}</button>
         </form>
         {error && <Notice error={error} />}
@@ -94,30 +110,25 @@ function App() {
   const filter = new URLSearchParams(query).get('workflow_id');
   const view = () => {
     if (extra) return <Heading title="Page not found" />;
-    if (section === 'overview' && !id) return <Overview api={api} />;
+    if (section === 'overview' && !id) return <Overview api={api} publicApi={publicApi} />;
     if (section === 'workflows' && !id) return <Workflows api={api} navigate={navigate} />;
     if (section === 'workflows' && (validId || id === 'new')) return <WorkflowEditor key={id}
       id={id === 'new' ? null : id} api={api} session={session} navigate={navigate}
+      templateId={new URLSearchParams(query).get('template')}
       scheduler={heartbeat.data?.heartbeats?.services?.scheduler?.state} />;
     if (section === 'executions' && !id) return <ExecutionHistory key={filter} api={api} workflow={filter} />;
     if (section === 'executions' && validId) return <ExecutionDetails id={id} key={id} api={api} />;
     if (section === 'operations' && !id) return <Operations operator={operator} setOperator={setOperator}
       operatorApi={operatorApi} publicApi={publicApi} />;
+    if (section === 'schedules' && !id) return <Schedules api={api} scheduler={heartbeat.data?.heartbeats?.services?.scheduler?.state}/>;
+    if (section === 'templates' && !id) return <Templates inside/>;
+    if (section === 'settings' && !id) return <SettingsPage/>;
     return <Heading title="Page not found" />;
   };
 
-  return <div className="shell">
-    <aside className="sidebar">
-      <a href="#overview" aria-label="Orqestra overview"><Brand /></a>
-      <nav aria-label="Main navigation">{places.map(([key, label]) =>
-        <a key={key} href={'#' + key} aria-current={section === key ? 'page' : undefined}>{label}</a>)}</nav>
-      <div className="account">
-        <span title={session.user.email}>{session.user.email}</span>
-        <button className="button" onClick={() => signOut()}>Sign out</button>
-      </div>
-    </aside>
-    <main className="content">{view()}</main>
-  </div>;
+  return <Workspace section={section} detail={validId ? '#' + id : id} session={session} signOut={signOut} publicApi={publicApi}>
+    <Suspense fallback={<Notice>Loading workspace…</Notice>}>{view()}</Suspense>
+  </Workspace>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

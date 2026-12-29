@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.2
+
+- Introduces an Orqestra product website, browser-only workflow playground, portable template gallery and searchable documentation.
+- Redesigns the authenticated workspace with shared themes, navigation, visual DAG controls, execution history and authorized operational evidence.
+- Adds owner-scoped history filters, seven-day execution counts, redacted execution graph topology and cron expression previews. The existing schema and orchestration engine are unchanged.
+
 ## 1.0.0-rc.1
 
 - Production configuration profiles, loopback listeners, optional trust for a single loopback proxy, separate signup control, Redis TLS settings, readiness and bounded worker concurrency.

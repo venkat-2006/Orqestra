@@ -6,7 +6,7 @@ const { withDatabase } = require('./environment');
 const { runMigrations } = require('../src/config/migrations');
 const { allocatePorts, services, waitFor } = require('./process-fixtures');
 
-test('built dashboard completes an actual log-only DAG with real services', { timeout: 100000 }, () =>
+test('the built public experience is isolated and the dashboard completes a real log-only DAG', { timeout: 150000 }, () =>
   withDatabase('browser', async (pool, databaseUrl) => {
     await runMigrations(pool, { apply: true });
     const [port, workerPort, schedulerPort] = await allocatePorts(3);
@@ -29,9 +29,15 @@ test('built dashboard completes an actual log-only DAG with real services', { ti
       const html = await fetch(origin + '/dashboard/');
       assert.equal(html.status, 200);
       assert.match(html.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+      assert.match((await html.text()), /noindex, nofollow/);
       assert.equal((await fetch(origin + '/dashboard/.env')).status, 404);
       const { dashboardScenario } = await import('../browser/scenario.mjs');
+      const { publicScenario, auditLanding } = await import('../browser/public-scenario.mjs');
       browser = await chromium.launch();
+      const publicPage = await browser.newPage();
+      try { await publicScenario(publicPage,origin); } finally { await publicPage.close(); }
+      await auditLanding(browser,origin);
+      assert.equal((await pool.query('SELECT count(*)::int AS count FROM executions')).rows[0].count,0);
       const page = await browser.newPage();
       const run = await dashboardScenario(page, { origin, operator, createUser: true,
         user: { email: 'dashboard@example.test', password: randomUUID() }, name: 'Dashboard smoke' });

@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /dashboard/
+Disallow: /ops/
+Disallow: /auth/
+Disallow: /executions
+Disallow: /workflows

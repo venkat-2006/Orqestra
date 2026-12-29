@@ -13,7 +13,7 @@ if (!npmCli) throw new Error('Use npm run release:pack');
 if (lock.version !== manifest.version || lock.packages['']?.version !== manifest.version) {
   throw new Error('Release and lockfile versions differ');
 }
-if (!fs.existsSync(path.join(root, 'dist/dashboard/index.html'))) throw new Error('Build the dashboard first');
+if (!fs.existsSync(path.join(root, 'dist/dashboard/dashboard/index.html'))) throw new Error('Build the frontend first');
 
 const temporaryRoot = path.resolve(os.tmpdir());
 const work = fs.mkdtempSync(path.join(temporaryRoot, 'orqestra-pack-'));
@@ -42,7 +42,7 @@ try {
     ['cli', name => /\.js$/.test(name)],
     ['migrations', name => /\/\d{4}_[a-z0-9_]+\.sql$/.test(name)],
     ['examples', name => /\.(?:yaml|json)$/.test(name)],
-    ['dist/dashboard', name => /^dist\/dashboard\/(?:index\.html|assets\/[a-zA-Z0-9_.-]+\.(?:js|css))$/.test(name)]
+    ['dist/dashboard', name => /^dist\/dashboard\/(?:(?:(?:dashboard|playground|docs|templates)\/)?index\.html|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name)]
   ]) includeTree(folder, allowed);
   for (const file of ['docs/openapi.json', 'scripts/migrate.js', 'scripts/backup-local.js', 'scripts/baseline-evidence.js',
     'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js']) {
@@ -52,8 +52,9 @@ try {
     'deploy/orqestra@.service']) copy('../' + file, file);
   copy('../INSTALL.md', 'README.md');
   copy('.env.example', '.env.example');
-  for (const dependency of ['react', 'react-dom', 'scheduler', 'tailwindcss']) {
-    copy('node_modules/' + dependency + '/LICENSE', 'notices/' + dependency + '.txt');
+  for (const dependency of ['react', 'react-dom', 'scheduler', 'tailwindcss', '@xyflow/react', '@xyflow/system',
+    'lucide-react', '@fontsource-variable/geist', '@fontsource-variable/geist-mono']) {
+    copy('node_modules/' + dependency + '/LICENSE', 'notices/' + dependency.replace(/^@/, '').replace('/', '-') + '.txt');
   }
   copy('package-lock.json', 'npm-shrinkwrap.json');
   const runtime = { ...manifest, scripts: Object.fromEntries(Object.entries(manifest.scripts).filter(([key]) =>
@@ -73,7 +74,9 @@ try {
     npmCli, 'pack', '--json', '--ignore-scripts', '--pack-destination', output
   ], { cwd: work, encoding: 'utf8' }))[0];
   const names = packed.files.map(file => file.path);
-  if (!['.env.example', 'dist/dashboard/index.html', 'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt']
+  if (!['.env.example', 'dist/dashboard/index.html', 'dist/dashboard/dashboard/index.html', 'dist/dashboard/playground/index.html',
+    'dist/dashboard/templates/index.html', 'dist/dashboard/docs/index.html','dist/dashboard/brand/social.png',
+    'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt']
     .every(name => names.includes(name)) || names.some(name => /(^|\/)(?:\.env(?!\.example$)|node_modules|ref[12]\.txt|logs?)(?:\/|$)/i.test(name))) {
     throw new Error('Unexpected release inventory');
   }

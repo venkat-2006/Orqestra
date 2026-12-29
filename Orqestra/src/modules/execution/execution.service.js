@@ -19,10 +19,16 @@ async function triggerWorkflow(workflowId, userId, key, admit) {
 }
 
 async function getExecution(id, userId) {
-  const execution = await executionModel.getExecutionById(id, userId);
-  if (!execution) throw new HttpError(404, 'Execution not found');
+  const owned = await executionModel.getExecutionById(id, userId);
+  if (!owned) throw new HttpError(404, 'Execution not found');
+  const { workflow_snapshot, execution_version, ...execution } = owned;
+  const snapshot = Array.isArray(workflow_snapshot?.steps) ? workflow_snapshot.steps.slice(0, 100)
+    .filter(step => typeof step?.id === 'string' && typeof step.type === 'string')
+    .map(step => ({ id: step.id, type: step.type, depends_on: Array.isArray(step.depends_on) ?
+      step.depends_on.slice(0, 100).filter(dependency => typeof dependency === 'string') : [] })) : null;
+  execution.trigger_type = execution.scheduled_for ? 'cron' : execution_version ? 'manual' : null;
   const steps = await executionModel.getExecutionSteps(execution.id);
-  return { execution, steps };
+  return { execution, steps, snapshot };
 }
 
 module.exports = { triggerWorkflow, getExecution };

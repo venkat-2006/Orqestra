@@ -38,9 +38,14 @@ async function createWorkflow(
 async function getWorkflowsByUser(userId) {
   const result = await pool.query(
     `
-    SELECT * FROM workflows
-    WHERE user_id = $1
-    ORDER BY created_at DESC
+    SELECT workflows.*, recent.latest_execution_at
+    FROM workflows
+    LEFT JOIN (
+      SELECT workflow_id, max(started_at) AS latest_execution_at
+      FROM executions WHERE user_id = $1 GROUP BY workflow_id
+    ) recent ON recent.workflow_id = workflows.id
+    WHERE workflows.user_id = $1
+    ORDER BY workflows.created_at DESC
     `,
     [userId]
   );

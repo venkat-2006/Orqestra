@@ -81,6 +81,11 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       const history = await api('/executions?limit=1', 200, { token });
       assert.equal(history.executions[0].id, receipt.execution_id);
       assert.equal(history.next_before, null);
+      assert.equal((await api('/executions?status=pending&q=Edited', 200, { token })).executions[0].id, receipt.execution_id);
+      assert.equal((await api('/executions?status=pending&q=Edited', 200, { token: other.token })).executions.length, 0);
+      const detail = await api('/executions/' + receipt.execution_id, 200, { token });
+      assert.equal(detail.snapshot[1].id, 'summary');
+      assert.equal(Object.hasOwn(detail.snapshot[0], 'message'), false);
       await api('/ops/status', 401, { token });
       await api('/ops/status', 200, { token: operator });
       assert.equal((await api('/openapi.json', 200)).openapi, '3.1.0');

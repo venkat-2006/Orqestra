@@ -62,7 +62,7 @@ async function registerDiagnostics(app, redis, config, metrics, settings) {
     const session = createQueueSession(undefined, undefined, true);
     try { return await work(session); } finally { await session.close(); }
   };
-  app.get('/ops/status', authorization, () => collect());
+  app.get('/ops/status', authorization, async () => ({ ...await collect(), recovery_enabled: settings.recovery }));
   app.get('/ops/metrics', authorization, async (_, reply) => {
     const status = await collect();
     return reply.type('text/plain; version=0.0.4; charset=utf-8').send(prometheus(metrics(), status));

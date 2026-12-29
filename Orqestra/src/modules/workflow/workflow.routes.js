@@ -40,8 +40,10 @@ async function routes(fastify) {
   fastify.put('/:id', { preHandler: write, schema: { ...createWorkflowSchema, params: idParams } },
     req => service.updateWorkflow(req.params.id, req.user.id, req.body));
   fastify.post('/validate', { preHandler: read, schema: createWorkflowSchema }, async req => {
-    validateDefinition(req.body);
-    return { valid: true };
+    const definition = validateDefinition(req.body);
+    return { valid: true, ...(definition.nextScheduledAt && { schedule_preview: {
+      next_at: definition.nextScheduledAt, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
+    } }) };
   });
   fastify.post('/validate-document', { preHandler: read, schema: { body: documentSchema } }, async req => ({
     valid: true, spec: parseWorkflow(req.body.document, req.body.format)

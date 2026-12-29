@@ -1,15 +1,5 @@
 @import "tailwindcss";
 
-:root {
-  color-scheme: dark;
-  font-family: "Segoe UI", system-ui, sans-serif;
-  color: #e8edf3;
-  background: #12161c;
-  --surface: #1a2029;
-  --line: #303a47;
-  --muted: #aab7c7;
-  --accent: #94e3cf;
-}
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 300px; }
 button, input, select, textarea { font: inherit; }

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Data, Heading, Json, Notice, Status, useData } from './components.jsx';
+import { Code } from './identity';
 
 function OperatorStatus({ operatorApi }) {
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(0);
+  const [confirm, setConfirm] = useState('');
+  const [operation, setOperation] = useState({});
   const status = useData(operatorApi, '/ops/status', refresh);
   const unresolved = useData(operatorApi, '/ops/executions?after=' + page, refresh);
   const evidence = useData(operatorApi, selected && '/ops/executions/' + selected, refresh);
@@ -18,10 +21,16 @@ function OperatorStatus({ operatorApi }) {
             <div key={name} className="service"><span>{name}</span> <Status value={service.state} /></div>)}
         </div>
         {data.heartbeats?.partial && <Notice>The heartbeat scan is partial.</Notice>}
-        {Object.entries({ PostgreSQL: data.postgres, Queues: data.queues }).map(([label, value]) =>
-          <details className="step-result" key={label}><summary>{label}</summary>
-            {value ? <Json value={value} /> : <Notice>This dependency is currently unavailable.</Notice>}
-          </details>)}
+        <div className="ops-overview">
+          <div className="service"><span>PostgreSQL</span><Status value={data.postgres?'ready':'unavailable'}/></div>
+          <div className="service"><span>Redis queues</span><Status value={data.queues?'ready':'unavailable'}/></div>
+        </div>
+        {data.queues && <div className="table-wrap"><table><thead><tr><th>Queue</th><th>Waiting</th><th>Active</th><th>Delayed</th><th>Failed</th><th>Completed</th></tr></thead>
+          <tbody>{Object.entries(data.queues).map(([queue,counts])=><tr key={queue}><td>{queue}</td>
+            {['wait','active','delayed','failed','completed'].map(key=><td key={key}>{counts[key] ?? '—'}</td>)}</tr>)}</tbody></table></div>}
+        {data.postgres && <div className="ops-metrics">{[['Outbox pending',data.postgres.outbox.pending],['Expired claims',data.postgres.outbox.expired_leases],
+          ['DLQ notices',data.postgres.failures.total],['Operator review',data.postgres.failures.review_required]].map(([label,count])=><div className="panel metric" key={label}><span>{label}</span><strong>{count}</strong></div>)}</div>}
+        {data.postgres && <details className="step-result"><summary>PostgreSQL execution and reconciliation evidence</summary><Json value={data.postgres}/></details>}
       </>}</Data>
     </section>
     <section className="panel mt-5">
@@ -29,7 +38,7 @@ function OperatorStatus({ operatorApi }) {
       <Data state={unresolved}>{data => <>
         {data.executions.length === 0 ? <Notice>No unresolved managed executions on this page.</Notice> :
           <ul className="mt-3 space-y-2">{data.executions.map(run => <li key={run.id} className="service">
-            <button className="link" onClick={() => setSelected(String(run.id))}>Inspect #{run.id}</button>
+            <button className="link" onClick={() => {setSelected(String(run.id));setOperation({});setConfirm('');}}>Inspect #{run.id}</button>
             <Status value={run.status} />
           </li>)}</ul>}
         <div className="mt-3 flex gap-2">
@@ -40,13 +49,24 @@ function OperatorStatus({ operatorApi }) {
       <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
         event.preventDefault();
         setSelected(new FormData(event.target).get('execution'));
+        setOperation({});setConfirm('');
       }}>
         <label>Execution ID<input name="execution" type="number" min="1" max="2147483647" required /></label>
         <button className="button" type="submit">Inspect evidence</button>
       </form>
       {selected && <div className="mt-3">
         <h3>Execution #{selected}</h3>
-        <Data state={evidence}>{result => <Json value={result} />}</Data>
+        <Data state={evidence}>{result => <><Code title="Operator evidence" value={JSON.stringify(result,null,2)}/>
+          {status.data?.recovery_enabled && ['pending','queued','running'].includes(result.execution?.status) &&
+            (confirm === selected ? <div className="workspace-filters"><p>Reconcile confirmed infrastructure failure without replaying the workflow?</p>
+            <button className="button" disabled={operation.busy} onClick={async()=> {
+              setOperation({busy:true});
+              try { const reply=await operatorApi('/ops/executions/'+selected+'/reconcile',{method:'POST'});setOperation({message:reply.result});setRefresh(value=>value+1);setConfirm(''); }
+              catch (error) {setOperation({error});}
+            }}>Confirm reconciliation</button><button className="button" onClick={()=>setConfirm('')}>Cancel</button></div>:
+            <button className="button mt-3" onClick={()=>setConfirm(selected)}>Review reconciliation</button>)}
+          {operation.error&&<Notice error={operation.error}/>}
+          {operation.message&&<Notice>{operation.message}</Notice>}</>}</Data>
       </div>}
     </section>
   </>;

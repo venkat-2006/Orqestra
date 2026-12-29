@@ -1,21 +1,59 @@
-import { useState } from 'react';
-import { Data, Heading, Json, Notice, Status, displayDate, useData } from './components.jsx';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Activity, ArrowUpRight, CheckCircle2, GitMerge, ListChecks, XCircle } from 'lucide-react';
+import { Data, Heading, Notice, Status, displayDate, useData } from './components.jsx';
+import { Code } from './identity';
+import { arrange } from './graph.mjs';
 
 const statisticLabels = {
-  workflows: 'Workflows', executions: 'Executions', succeeded: 'Succeeded',
-  failed: 'Failed', unfinished: 'Unfinished', moved_to_dlq: 'Moved to DLQ'
+  workflows: ['Workflows', GitMerge], executions: ['Executions', ListChecks], succeeded: ['Succeeded',CheckCircle2],
+  failed: ['Failed',XCircle], running: ['Running',Activity], queued: ['Pending or queued',ListChecks]
 };
+const Flow = lazy(() => import('./flow'));
 
-export function Overview({ api }) {
+function Trends({ totals }) {
+  const end = Date.parse(totals.as_of_day + 'T00:00:00Z');
+  if (!Number.isFinite(end) || !Array.isArray(totals.daily)) return <Notice>Execution trend data is unavailable.</Notice>;
+  const actual = Object.fromEntries(totals.daily.map(item => [item.day.slice(0,10),item]));
+  const available = Object.keys(actual).length > 0;
+  const days = Array.from({length:7},(_,index)=>{
+    const date = new Date(end - (6 - index)*86400000);
+    const saved = actual[date.toISOString().slice(0,10)];
+    return { date, total:saved?.total ?? 0, succeeded:saved?.succeeded ?? 0 };
+  });
+  const max = Math.max(1,...days.map(day=>day.total));
+  const completed = totals.succeeded+totals.failed;
+  return <div className="panel trend-panel"><div className="overview-panel-head">
+    <div><h2>Execution activity</h2><p className="muted">Runs started over the last seven calendar days</p></div>
+    <span className="trend-key"><i/> Succeeded</span></div>
+    {available?<div className="trend" role="img" aria-label={days.map(day=>day.date.toISOString().slice(0,10)+': '+day.succeeded+' succeeded of '+day.total).join('; ')}>
+      {days.map(day=><div className="trend-column" key={day.date.toISOString()} aria-hidden="true">
+        <div className="trend-rail"><div className="trend-bar" style={{height:(day.total/max*100)+'%'}}>
+          <i style={{height:(day.total ? day.succeeded/day.total*100 : 0)+'%'}}/></div></div>
+        <small>{day.date.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})}</small>
+      </div>)}</div>:<Notice>No runs started in the last seven calendar days.</Notice>}
+    <div className="trend-summary"><strong>{completed ? (totals.succeeded/completed*100).toFixed(1)+'%' : '—'}</strong>
+      <span className="muted">All-time completion success rate</span></div>
+  </div>;
+}
+
+export function Overview({ api, publicApi }) {
   const summary = useData(api, '/executions/overview');
   const recent = useData(api, '/executions?limit=8');
+  const readiness = useData(publicApi, '/ready');
   return <>
-    <Heading title="Overview" actions={<a className="button primary" href="#workflows/new">New workflow</a>} />
-    <Data state={summary}>{totals => <div className="metrics-grid">
-      {Object.entries(statisticLabels).map(([key, label]) => <div className="metric panel" key={key}>
-        <span>{label}</span><strong>{totals[key].toLocaleString()}</strong>
+    <Heading title="Overview" actions={<a className="button primary" href="#workflows/new">New workflow</a>}>Execution activity and workspace health.</Heading>
+    <Data state={summary}>{totals => <><div className="metrics-grid">
+      {Object.entries(statisticLabels).map(([key, [label,Icon]]) => <div className="metric panel" key={key}>
+        <span>{label}<Icon size={15}/></span><strong>{typeof totals[key] === 'number' ? totals[key].toLocaleString() : '—'}</strong>
       </div>)}
-    </div>}</Data>
+    </div><div className="overview-insights"><Trends totals={totals}/>
+      <section className="panel system-panel"><h2>System health</h2>
+        <Data state={readiness}>{value=><div>{Object.entries(value.dependencies ?? {}).map(([name,ready])=>
+          <div className="service" key={name}><span>{name}</span><Status value={ready?'ready':'unavailable'}/></div>)}</div>}</Data>
+        <h2>Quick actions</h2><a href="#workflows">Manage workflows <ArrowUpRight size={14}/></a>
+        <a href="#templates">Use a workflow template <ArrowUpRight size={14}/></a>
+        <a href="#operations">Open operations <ArrowUpRight size={14}/></a></section>
+    </div></>}</Data>
     <section className="panel mt-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2>Recent executions</h2><a href="#executions">All executions</a>
@@ -28,32 +66,42 @@ export function Overview({ api }) {
 function ExecutionTable({ rows }) {
   if (!rows.length) return <Notice>No executions found.</Notice>;
   return <div className="table-wrap"><table>
-    <thead><tr><th>Execution</th><th>Workflow</th><th>Status</th><th>Attempts</th><th>Started</th></tr></thead>
+    <thead><tr><th>Execution</th><th>Workflow</th><th>Status</th><th>Trigger</th><th>Attempts</th><th>Started</th><th>Duration</th></tr></thead>
     <tbody>{rows.map(row => <tr key={row.id}>
       <td><a href={'#executions/' + row.id}>#{row.id}</a></td>
       <td><a className="table-link" href={'#workflows/' + row.workflow_id}>{row.workflow_name}</a></td>
       <td><Status value={row.status} />{row.moved_to_dlq && <span className="status bad ml-2">DLQ</span>}</td>
-      <td>{row.attempts_started ?? '—'}</td><td>{displayDate(row.started_at)}</td>
+      <td>{row.trigger_type || '—'}</td><td>{row.attempts_started ?? '—'}</td><td>{displayDate(row.started_at)}</td>
+      <td>{row.duration_ms==null?'—':row.duration_ms+' ms'}</td>
     </tr>)}</tbody>
   </table></div>;
 }
 
 export function ExecutionHistory({ api, workflow }) {
   const [pages, setPages] = useState([null]);
+  const [filters,setFilters] = useState({});
   const before = pages.at(-1);
   const query = new URLSearchParams();
   if (workflow) query.set('workflow_id', workflow);
   if (before) query.set('before', before);
+  for (const [key,value] of Object.entries(filters)) if (value) query.set(key,value);
   const state = useData(api, '/executions?' + query);
   return <>
     <Heading title="Executions" actions={workflow && <a className="button" href="#executions">Clear workflow filter</a>}>
       {workflow && 'Runs for workflow #' + workflow}
     </Heading>
     <section className="panel">
+      <form className="workspace-filters" onSubmit={event=>{
+        event.preventDefault();setPages([null]);setFilters(Object.fromEntries(new FormData(event.currentTarget)));
+      }}><input name="q" placeholder="Workflow name or execution ID" aria-label="Search executions" maxLength="80"/>
+        <select name="status" aria-label="Execution status"><option value="">All statuses</option>
+          {['pending','queued','running','success','failed'].map(status=><option key={status}>{status}</option>)}</select>
+        <label>From<input type="date" name="from"/></label><label>Through<input type="date" name="to"/></label>
+        <button className="button" type="submit">Apply filters</button></form>
       <Data state={state}>{page => <>
         <ExecutionTable rows={page.executions} />
         <div className="mt-4 flex gap-2">
-          {pages.length > 1 && <button className="button" onClick={() => setPages(pages.slice(0, -1))}>Earlier page</button>}
+          {pages.length > 1 && <button className="button" onClick={() => setPages(pages.slice(0, -1))}>Newer executions</button>}
           {page.next_before && <button className="button" onClick={() => setPages([...pages, page.next_before])}>Older executions</button>}
         </div>
       </>}</Data>
@@ -64,13 +112,36 @@ export function ExecutionHistory({ api, workflow }) {
 export function ExecutionDetails({ api, id }) {
   const [refresh, setRefresh] = useState(0);
   const state = useData(api, '/executions/' + id, refresh);
+  const status = state.data?.execution.status;
+  const retry = Number(state.error?.retryAfter);
+  const [selected,setSelected] = useState();
+  useEffect(()=>{
+    if (refresh >= 60 || ['success','failed'].includes(status) ||
+      (state.error && ![429,503].includes(state.error.status) && !(state.error instanceof TypeError))) return;
+    let timer;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!document.hidden && (status || state.error)) {
+        const wait = Number.isFinite(retry) && retry > 0 ? Math.max(5000,retry*1000) : state.error ? 10000 : 5000;
+        timer=setTimeout(()=>setRefresh(value=>value+1),wait);
+      }
+    };
+    schedule(); document.addEventListener('visibilitychange',schedule);
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
+  },[status,state.error,retry,refresh]);
+  function inspect(stepId) {
+    setSelected(stepId);
+    const row = document.getElementById('execution-step-' + stepId);
+    if (row) { row.open = true; row.querySelector('summary')?.focus({preventScroll:true}); }
+  }
   return <>
     <Heading title={'Execution #' + id} actions={<button className="button" onClick={() => setRefresh(refresh + 1)}>Refresh</button>} />
-    <Data state={state}>{({ execution, steps }) => <>
+    <Data state={state}>{({ execution, steps, snapshot }) => <>
       <section className="panel">
         <h2>Run details</h2>
         <dl className="details-grid mt-4">
           <div><dt>Status</dt><dd><Status value={execution.status} /></dd></div>
+          <div><dt>Trigger</dt><dd>{execution.trigger_type || 'Unknown'}</dd></div>
           <div><dt>Workflow</dt><dd><a href={'#workflows/' + execution.workflow_id}>#{execution.workflow_id}</a></dd></div>
           <div><dt>Worker attempts</dt><dd>{execution.attempts_started ?? '—'}</dd></div>
           <div><dt>Duration</dt><dd>{execution.duration_ms === null ? '—' : execution.duration_ms + ' ms'}</dd></div>
@@ -81,16 +152,26 @@ export function ExecutionDetails({ api, id }) {
         </dl>
         {execution.final_failure_reason && <p className="notice">{execution.final_failure_reason}</p>}
       </section>
+      {snapshot?.length>0&&<section className="panel mt-5"><h2>Original execution graph</h2>
+        {validGraph(snapshot)?<Suspense fallback={<Notice>Loading graph…</Notice>}><Flow compact editable={false}
+          steps={snapshot} selected={selected} trigger={execution.trigger_type || 'manual'}
+          states={Object.fromEntries(steps.map(step=>[step.step_id,step.status]))} onSelect={inspect}/></Suspense>:
+          <Notice>The stored graph cannot be laid out. Step evidence is available below.</Notice>}</section>}
       <section className="panel mt-5">
         <h2>Steps and output</h2>
         {steps.length === 0 && <Notice>No step results have been recorded.</Notice>}
-        {steps.map(step => <details className="step-result" key={step.id}>
+        {steps.map(step => <details className="step-result" key={step.id} id={'execution-step-'+step.step_id}>
           <summary><strong>{step.step_id}</strong><span className="muted">{step.step_type}</span><Status value={step.status} />
             <span className="muted">Attempt count {step.retry_count ?? 0}</span></summary>
           {step.error_message && <p className="notice">{step.error_message}</p>}
-          {step.output === null ? <p className="muted mt-2">No output recorded.</p> : <Json value={step.output} />}
+          <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)}</p>
+          {step.output === null ? <p className="muted mt-2">No output recorded.</p> : <Code title="Persisted output" value={JSON.stringify(step.output,null,2)}/>}
         </details>)}
       </section>
     </>}</Data>
   </>;
+}
+
+function validGraph(snapshot) {
+  try { arrange(snapshot); return true; } catch { return false; }
 }

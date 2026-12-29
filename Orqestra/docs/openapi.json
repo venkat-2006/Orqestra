@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.1",
+    "version": "1.0.0-rc.2",
     "description": "Authenticated workflow automation API. General request limits are IP and account scoped. Idempotent receipt replay counts as a request and does not consume another execution admission. Ops routes require a separate capability and are available when configured."
   },
   "servers": [
@@ -664,7 +664,8 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "description": "Valid cron definitions include schedule_preview with next_at and timezone. Validation does not change the schedule."
       }
     },
     "/workflows/validate-document": {
@@ -896,6 +897,49 @@
               "maximum": 50,
               "default": 25
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Workflow name substring or exact execution ID.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Filter by saved execution state.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "queued",
+                "running",
+                "success",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive start date in the database timezone.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Inclusive end date in the database timezone.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {
@@ -1023,7 +1067,8 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "description": "Returns owner-scoped counts, running and queued totals, and seven days of database-calendar activity."
       }
     },
     "/executions/{id}": {
@@ -1097,7 +1142,8 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "description": "An owned managed execution includes immutable graph topology. Action settings, request URLs and inputs are omitted from that topology."
       }
     },
     "/executions/{id}/trigger": {

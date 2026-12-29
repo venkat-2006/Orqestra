@@ -20,7 +20,7 @@ Run the backend and background services according to the runbook. For frontend d
 npm.cmd run web:dev
 ~~~
 
-Open [the Vite dashboard](http://127.0.0.1:5173/dashboard/). Vite proxies the application API on loopback. Set ORQESTRA_DEV_API to a different developer API origin if necessary. Use npm run web:build and DASHBOARD_ENABLED=true to serve the production bundle on the API origin at /dashboard/. This keeps production requests same-origin and avoids opening a second listener.
+Open [the Vite site](http://127.0.0.1:5173/) or [workspace](http://127.0.0.1:5173/dashboard/). Vite proxies the application API on loopback. Set ORQESTRA_DEV_API to a different developer API origin if necessary. Use npm run web:build and DASHBOARD_ENABLED=true to serve the public and authenticated pages on the API origin. Configure ORQESTRA_PUBLIC_ORIGIN at build time only when the actual HTTPS origin is known and approved. This generates canonical URLs and a public sitemap.
 
 ## CLI
 
@@ -94,5 +94,7 @@ npm.cmd run test:browser
 ~~~
 
 The browser test serves the production build and uses disposable PostgreSQL, Redis and application processes. It exercises registration, visual DAG edits, cycle rejection, execution, and protected diagnostics. Never point the test harness at the recovered environment. The deployment smoke is a separate step in the operations runbook.
+
+Run `npm run typecheck` for the typed graph and simulation UI. The browser suite checks public route isolation, responsive landing widths and axe checks on the landing page. With Chromium installed, set `ORQESTRA_PREVIEWS` to a private output folder when collecting screenshots. After a production build, `npm run test:lighthouse` writes a local landing-page audit under `.previews/`.
 
 Run `npm run syntax`, `npm run release:pack` after the dashboard build, and `npm run test:release` to verify a freshly extracted runtime installation. The release verifies real database grants and uses only disposable services. Run `npm run benchmark` for the bounded synthetic measurements. [Benchmark and interpretation](BENCHMARK.md)

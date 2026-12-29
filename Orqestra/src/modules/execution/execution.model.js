@@ -181,7 +181,8 @@ async function getExecutionById(id, userId) {
   const result = await pool.query(
     `
     SELECT id, workflow_id, user_id, status, started_at, finished_at,
-           duration_ms, moved_to_dlq, final_failure_reason, failure_code, attempts_started
+           duration_ms, moved_to_dlq, final_failure_reason, failure_code, attempts_started,
+           scheduled_for, execution_version, workflow_snapshot
     FROM executions
     WHERE id = $1
       AND user_id = $2

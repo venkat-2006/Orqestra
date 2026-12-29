@@ -25,7 +25,7 @@ async function main() {
   redisPrefix();
   opsSettings();
   readApiRateLimits();
-  if (dashboardEnabled() && !existsSync(path.resolve(__dirname, '../dist/dashboard/index.html'))) {
+  if (dashboardEnabled() && !existsSync(path.resolve(__dirname, '../dist/dashboard/dashboard/index.html'))) {
     throw new Error('Dashboard assets are missing');
   }
   const pool = new Pool({ connectionString: getDatabaseUrl(), connectionTimeoutMillis: 4000, statement_timeout: 10000 });

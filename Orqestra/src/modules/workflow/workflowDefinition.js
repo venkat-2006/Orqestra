@@ -42,18 +42,19 @@ function validateDefinition(value) {
     throw new HttpError(400, 'Invalid workflow graph: ' + error.message);
   }
   let nextRunAt = null;
+  let nextScheduledAt = null;
   let cronExpression = null;
   if (trigger_type === 'cron') {
     try {
       if (typeof cron_expression !== 'string' || cron_expression.length > 128) throw new Error();
       cronExpression = cron_expression.trim();
-      const next = CronExpressionParser.parse(cronExpression).next().toDate();
-      if (schedule_enabled !== false) nextRunAt = next;
+      nextScheduledAt = CronExpressionParser.parse(cronExpression).next().toDate();
+      if (schedule_enabled !== false) nextRunAt = nextScheduledAt;
     } catch {
       throw new HttpError(400, 'Invalid cron expression');
     }
   }
-  return { name: name.trim(), triggerType: trigger_type, config, cronExpression, nextRunAt };
+  return { name: name.trim(), triggerType: trigger_type, config, cronExpression, nextRunAt, nextScheduledAt };
 }
 
 module.exports = { validateDefinition };

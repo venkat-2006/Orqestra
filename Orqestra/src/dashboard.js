@@ -11,26 +11,30 @@ function dashboardEnabled(env = process.env) {
 
 async function registerDashboard(app, config) {
   const root = path.resolve(__dirname, '../dist/dashboard');
-  if (!existsSync(path.join(root, 'index.html'))) throw new Error('Build the dashboard before enabling DASHBOARD_ENABLED');
+  if (!existsSync(path.join(root, 'dashboard/index.html'))) throw new Error('Build the dashboard before enabling DASHBOARD_ENABLED');
   await app.register(rateLimit, { global: false });
   const local = makeLimiter(app, config, 'HEALTH', req => req.ip);
   app.addHook('onRoute', route => {
     route.config = { ...route.config, apiLiveness: true };
   });
   app.addHook('onRequest', async (req, reply) => {
-    reply.header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    reply.header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Content-Type-Options', 'nosniff');
     await local(req, reply);
   });
-  app.get('/dashboard', async (_, reply) => reply.redirect('/dashboard/'));
+  for (const page of ['dashboard', 'playground', 'templates', 'docs']) {
+    app.get('/' + page, async (_, reply) => reply.redirect('/' + page + '/'));
+  }
   await app.register(require('@fastify/static'), {
     root,
-    prefix: '/dashboard/',
+    prefix: '/',
     wildcard: false,
-    allowedPath: name => name === '/' || /^(?:\/?index\.html|\/?assets\/[A-Za-z0-9_.-]+\.(?:js|css))$/.test(name),
+    allowedPath: name => /^\/?(?:(?:(?:dashboard|playground|templates|docs)\/)?(?:index\.html)?|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name),
     setHeaders(reply, file) {
-      reply.header('Cache-Control', file.endsWith('.html') ? 'no-store' : 'public, max-age=31536000, immutable');
+      reply.header('Cache-Control', file.endsWith('.html') ? 'no-store' :
+        /[\\/]assets[\\/]/.test(file) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+      if (/[\\/]dashboard[\\/]dashboard[\\/]index\.html$/.test(file)) reply.header('X-Robots-Tag', 'noindex, nofollow');
     }
   });
 }
