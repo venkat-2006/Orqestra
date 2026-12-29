@@ -11,6 +11,11 @@
   --scalar-font:Geist Variable,Segoe UI,sans-serif;--scalar-font-code:var(--mono)
 }
 .reference-page .sidebar-search-placeholder{color:var(--muted);opacity:1}
+:root[data-theme=light] .reference-page :is(.hljs-keyword,.hljs-built_in,.hljs-selector-tag){color:#4d3e86}
+:root[data-theme=light] .reference-page :is(.hljs-number,.hljs-literal,.hljs-symbol){color:var(--yellow)}
+:root[data-theme=light] .reference-page :is(.hljs-string,.hljs-regexp){color:var(--green)}
+:root[data-theme=light] .reference-page :is(.hljs-attr,.hljs-attribute,.hljs-property,.hljs-title,.hljs-name){color:var(--cyan)}
+:root[data-theme=light] .reference-page :is(.hljs-comment,.hljs-meta){color:var(--muted)}
 @media(max-width:590px){.reference-header{gap:9px;padding-inline:12px}.reference-header .identity{font-size:17px;gap:6px}
   .reference-header .identity img{width:26px;height:26px}.reference-version{display:none}.reference-header .theme-control{margin-left:auto}
   .reference-header .p-button{padding-inline:7px;font-size:11px}.reference-header .p-button svg,.reference-back svg{display:none}}
