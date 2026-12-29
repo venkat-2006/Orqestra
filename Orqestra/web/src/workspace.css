@@ -117,6 +117,23 @@ body{background:var(--bg);color:var(--fg)}
 .workspace th{font:11px var(--mono);letter-spacing:.03em}
 .workspace-auth .auth-emblem{width:120px;height:120px;background:var(--surface);border-radius:var(--r)}
 .workspace .editor-toolbar input{width:min(155px,100%)}
+.workspace .editor-focus{position:fixed;inset:0;z-index:35;overflow:auto;overscroll-behavior:contain;margin:0;border-radius:0}
+.editor-focus .flow-canvas{height:max(340px,64dvh)}
+.workspace:has(.editor-focus) :is(.workspace-sidebar,.workspace-top){visibility:hidden}
+body:has(.editor-focus){overflow:hidden}
+.editor-workspace:has(.editor-focus)>:not(.editor-focus){visibility:hidden}
+.start-workflow{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4);border-inline-start:3px solid var(--accent-2)}
+.start-workflow p{max-width:62ch}
+.start-actions,.evidence-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.trend-key i.failed,.trend-bar i.failed{background:var(--red)}
+.trend-bar{flex-direction:column-reverse;justify-content:flex-start}
+.output-evidence{margin-top:var(--space-3)}
+.evidence-tools{margin-bottom:var(--space-2)}
+.workspace .evidence-tools input{width:min(100%,220px)}
+.evidence-tree{font:12px/1.7 var(--mono);border:1px solid var(--border);border-radius:var(--r);padding:var(--space-2);overflow-wrap:anywhere}
+.evidence-branch{margin-inline-start:var(--space-2);padding-inline-start:var(--space-2);border-inline-start:1px solid var(--border)}
+.evidence-line{display:grid;grid-template-columns:minmax(5ch,1fr) minmax(0,3fr);gap:var(--space-2);padding-block:2px}
+.evidence-line code{white-space:pre-wrap;color:var(--cyan)}
 .editor-inspector details>summary{cursor:pointer;font:600 12px var(--mono);color:var(--muted);padding:6px 5px 12px}
 .ops-heartbeats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:8px}
 .ops-heartbeats .service>span:first-child{margin-inline-end:auto;text-transform:capitalize}

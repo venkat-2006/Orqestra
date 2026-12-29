@@ -10,3 +10,5 @@ Use the citron tile in navigation, favicons and app launchers. At 16 pixels use 
 - [1200 × 630 social preview](Orqestra/web/public/brand/social.png)
 
 The product artwork shows illustrative execution paths. Product screenshots and activity fixtures must never contain recovery data or operator capabilities.
+
+The rc.4 checkpoint diagram uses the same convergence geometry in two labeled states. Citron outlines the successful path. A dashed red branch and a visible cross identify a failed dependency. Keep the text labels when reusing the illustration.

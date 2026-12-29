@@ -4,7 +4,7 @@ import {
   getViewportForBounds, useReactFlow
 } from '@xyflow/react';
 import type { Connection, Node, NodeProps, OnNodesChange, XYPosition } from '@xyflow/react';
-import { Box, Clock3, GitMerge, Globe2, Terminal, Zap } from 'lucide-react';
+import { Box, Clock3, GitMerge, Globe2, ListFilter, Terminal, Zap } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { arrange } from './graph.mjs';
@@ -15,9 +15,10 @@ type Props = { steps: Step[]; trigger?: string; states?: Record<string, string>;
   onSelect?: (id: string) => void; onConnect?: (source: string, target: string) => void;
   onDisconnect?: (source: string, target: string) => void; editable?: boolean; compact?: boolean;
   layoutPoints?: Array<XYPosition & { id: string }>;
+  snap?: boolean;
   onLayoutChange?: (points: Array<XYPosition & { id: string }>) => void };
 
-const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect: GitMerge };
+const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect: GitMerge, 'select-fields': ListFilter };
 const kickoff = '$trigger';
 const cardSize = { width: 174, height: 56 };
 function Card({ data, selected }: NodeProps<GraphNode>) {
@@ -32,7 +33,7 @@ function Card({ data, selected }: NodeProps<GraphNode>) {
 const nodeTypes = { orqestra: Card };
 const emptyStates: Record<string,string> = {};
 function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onSelect, onConnect, onDisconnect,
-  editable = true, compact = false, layoutPoints = [], onLayoutChange }: Props) {
+  editable = true, compact = false, layoutPoints = [], onLayoutChange, snap = false }: Props) {
   const [positions, setPositions] = useState<Record<string, XYPosition>>(() =>
     Object.fromEntries(layoutPoints.map(({ id,x,y }) => [id,{ x,y }])));
   const lastPositions = useRef(positions);
@@ -53,7 +54,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     data:{ ...node.data, state: Object.hasOwn(states,node.id) ? states[node.id] : undefined } }));
   const edges = steps.flatMap(step => (step.depends_on?.length ? step.depends_on : [kickoff]).map(source => ({
     id: JSON.stringify([source,step.id]), source, target: step.id, animated: states[step.id] === 'running',
-    className: states[step.id] === 'running' ? 'active-edge' : ''
+    className: [states[step.id] === 'running' && 'active-edge', (source === selected || step.id === selected) && 'related-edge'].filter(Boolean).join(' ')
   })));
   const fit = useCallback(() => {
     if (!viewportInitialized || !canvas.current) return;
@@ -99,6 +100,8 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
       }}
       onEdgeDoubleClick={(_, edge) => { if (edge.source !== kickoff) onDisconnect?.(edge.source, edge.target); }}
       nodesDraggable={editable} nodesConnectable={editable && Boolean(onConnect)} deleteKeyCode={null}
+      snapToGrid={snap} snapGrid={[16,16]}
+      isValidConnection={({source,target})=>source!==target && source!==kickoff && target!==kickoff}
       minZoom={0.05} maxZoom={2}
       proOptions={{ hideAttribution: true }}>
       <Background color="var(--border)" gap={19} size={1.4}/>

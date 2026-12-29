@@ -113,9 +113,14 @@ command(executions, 'history', 'List your recent runs with cursor pagination', (
   if (options.workflow) query.set('workflow_id', idOf(options.workflow));
   if (options.before) query.set('before', idOf(options.before));
   if (options.limit) query.set('limit', idOf(options.limit));
+  for (const [name,option] of [['status','status'],['q','search'],['from','from'],['to','to']]) {
+    if (options[option]) query.set(name, options[option]);
+  }
   return api('/executions?' + query);
 }).option('--workflow <id>', 'filter by workflow').option('--before <id>', 'page before this execution')
-  .option('--limit <count>', 'page size from 1 to 50');
+  .option('--limit <count>', 'page size from 1 to 50').option('--status <state>', 'filter by execution state')
+  .option('--search <text>', 'match workflow name or an exact execution ID')
+  .option('--from <date>', 'first start date, YYYY-MM-DD').option('--to <date>', 'last start date, YYYY-MM-DD');
 command(executions, 'status <id>', 'Show execution status and persisted step results', ({ api }, id) => api('/executions/' + idOf(id)));
 command(executions, 'logs <id>', 'Show the recorded step results and errors', async ({ api }, id) =>
   (await api('/executions/' + idOf(id))).steps);

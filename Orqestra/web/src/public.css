@@ -1,5 +1,18 @@
 
 body{font-size:15px;line-height:1.6}
+[data-option][hidden]{display:none}
+.reset-animation .signal{animation:none}
+.convergence-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:2px 0 12px;font:11px var(--mono);color:var(--muted)}
+.convergence-toolbar>div{display:flex;gap:3px}
+.convergence-toolbar button{padding:4px 8px;min-height:32px;border:1px solid transparent;background:transparent;color:var(--muted);font:inherit;border-radius:4px}
+.convergence-toolbar button[aria-pressed=true]{background:var(--accent-wash);color:var(--accent);border-color:var(--accent-2)}
+.convergence-cross{display:none;fill:none;stroke:var(--surface);stroke-width:3}
+.convergence[data-mode="1"] .convergence-cross{display:block}
+.convergence[data-mode="1"] .convergence-join{fill:var(--red)}
+.convergence[data-mode="1"] .convergence-tick{display:none}
+.convergence[data-mode="1"] .convergence-rails path:first-child{stroke:var(--red);stroke-dasharray:5 4}
+.convergence[data-mode="1"] .convergence-signal path:first-child{visibility:hidden}
+.convergence[data-mode="1"] .convergence-end,.convergence[data-mode="1"] .convergence-arrow{opacity:.35}
 .wrap{width:min(var(--page), calc(100% - 96px));margin-inline:auto}
 .site-header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--border)}
 .site-nav{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:68px}

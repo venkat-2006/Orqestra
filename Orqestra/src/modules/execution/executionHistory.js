@@ -48,8 +48,11 @@ async function overview(req) {
     "count(*) FILTER (WHERE status NOT IN ('success','failed'))::int AS unfinished, " +
     "count(*) FILTER (WHERE moved_to_dlq)::int AS moved_to_dlq, " +
     "(SELECT COALESCE(json_agg(daily ORDER BY day), '[]') FROM (" +
-    "SELECT started_at::date AS day, count(*)::int AS total, " +
-    "count(*) FILTER (WHERE status = 'success')::int AS succeeded " +
+      "SELECT started_at::date AS day, count(*)::int AS total, " +
+      "count(*) FILTER (WHERE status = 'success')::int AS succeeded, " +
+      "count(*) FILTER (WHERE status = 'failed')::int AS failed, " +
+      "count(*) FILTER (WHERE attempts_started > 1)::int AS retried, " +
+      "round(avg(duration_ms))::float8 AS mean_duration_ms " +
     "FROM executions WHERE user_id = $1 AND started_at >= current_date - 6 AND started_at < current_date + 1 " +
     "GROUP BY started_at::date) daily) AS daily, current_date::text AS as_of_day FROM executions WHERE user_id = $1",
     [req.user.id]);

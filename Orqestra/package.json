@@ -1,6 +1,6 @@
 {
   "name": "orqestra",
-  "version": "1.0.0-rc.3",
+  "version": "1.0.0-rc.4",
   "description": "Self-hosted developer workflow orchestration",
   "private": true,
   "main": "src/api.js",
@@ -31,7 +31,8 @@
     "dispatch": "node src/queue/outboxDispatcher.js",
     "dlq:consume": "node src/deadletter/dlqWorker.js",
     "migrate": "node scripts/migrate.js apply",
-    "migrate:status": "node scripts/migrate.js status"
+    "migrate:status": "node scripts/migrate.js status",
+    "perf:compare": "node browser/compare-landing.mjs"
   },
   "keywords": [],
   "author": "",

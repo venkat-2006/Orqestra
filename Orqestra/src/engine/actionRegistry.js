@@ -71,6 +71,7 @@ registerLocalAction('collect', {
   },
   execute: (_step, { dependencyOutputs }) => dependencyOutputs
 });
+registerLocalAction('select-fields', require('./actions/selectFields'));
 
 Object.defineProperties(registry, {
   validateAction: { value: validateAction },

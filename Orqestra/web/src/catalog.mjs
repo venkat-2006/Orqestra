@@ -32,7 +32,13 @@ export const catalog = [
   { id:'hello', name:'Hello Orqestra',category:'Getting started',difficulty:'Beginner',
     description:'Create your first manual workflow and inspect its persisted output.',
     output:'A log message and its collected result.',
-    steps:[log('say-hello','Hello from Orqestra'),collect('collect-hello',['say-hello'])] }
+    steps:[log('say-hello','Hello from Orqestra'),collect('collect-hello',['say-hello'])] },
+  { id:'projection', name:'Select fields from a report',category:'Data transformation',difficulty:'Beginner',
+    description:'Keep only named fields from a prior step and inspect which fields were missing.',
+    requirements:'Uses local log and select-fields actions. No network access or credentials are needed.',
+    output:'The original message and an explicit list of absent fields.',
+    steps:[log('make-report','Report ready'),
+      { id:'select-fields',type:'select-fields',fields:['message','region'],depends_on:['make-report'] }] }
 ];
 
 export const templateById = id => catalog.find(item => item.id === id);

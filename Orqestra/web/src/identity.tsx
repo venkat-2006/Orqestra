@@ -1,23 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Copy, Monitor, Moon, Sun } from 'lucide-react';
 import rawPackage from '../../package.json';
+import { applyTheme, readTheme, saveTheme, scheme } from './theme-preference.mjs';
 
 export const VERSION = rawPackage.version;
 export const REPO = 'https://github.com/venkat-2006/Orqestra';
 export const repositoryFile = (file: string) => REPO + '/blob/main/' + file;
 
 type Theme = 'system' | 'dark' | 'light';
-const preference = (): Theme => {
-  try {
-    const value = localStorage.getItem('orqestra:theme');
-    if (value === 'dark' || value === 'light' || value === 'system') return value;
-  } catch { /* use the device default if storage is unavailable */ }
-  return 'dark';
-};
-const scheme = matchMedia('(prefers-color-scheme: dark)');
-const applyTheme = (theme: Theme) => {
-  document.documentElement.dataset.theme = theme === 'system' ? (scheme.matches ? 'dark' : 'light') : theme;
-};
+const preference = (): Theme => readTheme() as Theme;
 applyTheme(preference());
 
 export function ThemeControl() {
@@ -25,14 +16,14 @@ export function ThemeControl() {
   useEffect(() => {
     const update = () => applyTheme(theme);
     update();
-    scheme.addEventListener('change', update);
-    return () => scheme.removeEventListener('change', update);
+    scheme?.addEventListener('change', update);
+    return () => scheme?.removeEventListener('change', update);
   }, [theme]);
   const Icon = { system: Monitor, light: Sun, dark: Moon }[theme];
   return <label className="theme-control" title="Color theme"><Icon size={16} aria-hidden="true" />
     <select aria-label="Color theme" value={theme} onChange={event => {
       const next = event.target.value as Theme;
-      try { localStorage.setItem('orqestra:theme', next); } catch { /* session only */ }
+      saveTheme(next);
       setTheme(next);
     }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
   </label>;
@@ -53,7 +44,7 @@ export function Code({ title = 'Code', value }: CodeProps) {
     return () => clearTimeout(timer);
   }, [feedback]);
   return <div className="code-panel">
-    <div className="code-bar"><span>{title}</span><button type="button" onClick={async () => {
+    <div className="code-bar"><span>{title}</span><button type="button" data-copy-code onClick={async () => {
       try { await navigator.clipboard.writeText(value); setFeedback('Copied'); }
       catch { setFeedback('Select the text to copy it'); }
     }}><span aria-live="polite">{feedback || 'Copy'}</span>{feedback === 'Copied' ? <Check size={14}/> : <Copy size={14}/>}</button></div>

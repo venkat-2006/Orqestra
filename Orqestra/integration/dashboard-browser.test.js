@@ -32,6 +32,9 @@ test('the built public experience is isolated and the dashboard completes a real
       assert.match(html.headers.get('content-security-policy'), /frame-ancestors 'none'/);
       assert.match((await html.text()), /noindex, nofollow/);
       assert.equal((await fetch(origin + '/dashboard/.env')).status, 404);
+      const landing = await (await fetch(origin + '/')).text();
+      assert.match(landing, /<h1>Everything<br\/>in <em>sync\.<\/em><\/h1>/);
+      assert.doesNotMatch(landing, /preload-helper|flow-.*\.js|docs\/api\/index\.js/);
       const { dashboardScenario } = await import('../browser/scenario.mjs');
       const { publicScenario, auditLanding } = await import('../browser/public-scenario.mjs');
       browser = await chromium.launch();
@@ -45,7 +48,7 @@ test('the built public experience is isolated and the dashboard completes a real
       });
       await reference.goto(origin+'/docs/api/');
       await reference.getByRole('heading',{name:'Orqestra API',exact:true}).waitFor();
-      assert.match((await (await reference.request.get(origin+'/openapi.json')).json()).info.version, /^1\.0\.0-rc\.3$/);
+      assert.equal((await (await reference.request.get(origin+'/openapi.json')).json()).info.version, require('../package.json').version);
       const { preview } = await import('../browser/public-scenario.mjs');
       await preview(reference,'15-api-reference',false);
       await reference.getByRole('button',{name:/Test Request.*auth\/settings/i}).click();

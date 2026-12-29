@@ -49,3 +49,5 @@ The final candidate passed the registry audit and working-tree and staged secret
 ## Interactive API reference
 
 The bundled API reference sends test requests only to the current origin under the normal authorization and rate limits. It keeps authentication values in memory, disables Scalar authentication persistence and external proxying, and asks for confirmation before mutating requests. Ordinary and operator bearer tokens remain separate. Use an isolated account for examples and download the OpenAPI JSON directly when generating clients.
+
+The rc.4 field-selection action accepts exact bounded names and reads own properties of a single direct dependency. It rejects prototype keys, does not evaluate expressions and uses the existing output size limit for trusted local actions. Workflow definition edits use the same authenticated validation route as imports. The output inspector renders stored content as text.

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.3",
+    "version": "1.0.0-rc.4",
     "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Idempotent trigger replay counts as a request but does not consume another execution admission."
   },
   "servers": [
@@ -1106,6 +1106,36 @@
                     },
                     "moved_to_dlq": {
                       "type": "integer"
+                    },
+                    "daily": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "total": {
+                            "type": "integer"
+                          },
+                          "succeeded": {
+                            "type": "integer"
+                          },
+                          "failed": {
+                            "type": "integer"
+                          },
+                          "retried": {
+                            "type": "integer"
+                          },
+                          "mean_duration_ms": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -1981,9 +2011,43 @@
                         "type": "string"
                       },
                       "uniqueItems": true
+                    },
+                    "fields": {
+                      "type": "array",
+                      "description": "For select-fields only. Choose exact top-level keys from one direct dependency output.",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$"
+                      },
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "uniqueItems": true
                     }
                   },
-                  "additionalProperties": true
+                  "additionalProperties": true,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "type": {
+                            "const": "select-fields"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "fields",
+                          "depends_on"
+                        ],
+                        "properties": {
+                          "depends_on": {
+                            "minItems": 1,
+                            "maxItems": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "editor_layout": {
@@ -2010,9 +2074,13 @@
                 },
                 {
                   "id": "collect",
-                  "type": "collect",
+                  "type": "select-fields",
                   "depends_on": [
                     "prepare"
+                  ],
+                  "fields": [
+                    "message",
+                    "region"
                   ]
                 }
               ],

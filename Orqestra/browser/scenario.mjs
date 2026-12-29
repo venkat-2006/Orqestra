@@ -35,8 +35,9 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   await page.getByLabel('Action configuration (JSON)').fill(JSON.stringify({ message: 'Phase 8 browser smoke' }));
   await page.getByRole('button', { name: 'Apply step' }).click();
   await page.getByRole('button', { name: 'Add step' }).click();
-  await page.getByLabel('Action', { exact: true }).selectOption(collect ? 'collect' : 'log');
-  await page.getByLabel('Action configuration (JSON)').fill(collect ? '{}' : JSON.stringify({ message: 'Phase 8 browser smoke' }));
+  await page.getByLabel('Action', { exact: true }).selectOption(collect ? 'select-fields' : 'log');
+  if (collect) await page.getByLabel('Field names').fill('message, region');
+  else await page.getByLabel('Action configuration (JSON)').fill(JSON.stringify({ message: 'Phase 8 browser smoke' }));
   await page.getByRole('checkbox', { name: 'log', exact: true }).check();
   await page.getByRole('button', { name: 'Apply step' }).click();
   await page.getByRole('button', { name: 'log log', exact: true }).click();
@@ -81,6 +82,17 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
     await page.getByRole('link',{name,exact:true}).click();
     await page.getByRole('button',{name:'JSON',exact:true}).click();
     await expect(page.locator('.code-panel pre')).toContainText('editor_layout');
+    await page.getByRole('button',{name:'Edit definition'}).click();
+    const definition = page.getByRole('textbox',{name:'JSON workflow definition'});
+    const valid = await definition.inputValue();
+    await definition.fill('{}');
+    await page.getByRole('button',{name:'Validate and apply'}).click();
+    await expect(page.getByRole('alert').last()).toContainText('Workflow document');
+    await definition.fill(valid);
+    await page.getByRole('button',{name:'Validate and apply'}).click();
+    await expect(page.getByText('Definition validated and applied. Save the workflow to persist it.')).toBeVisible();
+    await page.getByRole('button',{name:'Save workflow'}).click();
+    await expect(page.getByText('Workflow saved.')).toBeVisible();
     await page.getByRole('button',{name:'Canvas',exact:true}).click();
   }
   await page.getByRole('button', { name: 'Export YAML' }).click();
@@ -94,7 +106,9 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   }, { timeout: 17000 }).toBe('success');
   const summary = page.locator('summary').filter({ hasText: 'step-2' });
   await summary.click();
+  await summary.locator('..').getByRole('button',{name:'Show raw JSON'}).click();
   await expect(summary.locator('..').locator('pre')).toContainText('Phase 8 browser smoke');
+  if(collect) await expect(summary.locator('..').locator('pre')).toContainText('region');
   await preview(page,'11-execution-details');
   await page.getByRole('link', { name: 'Executions', exact: true }).click();
   await expect(page.getByRole('link', { name: '#' + execution, exact: true })).toBeVisible();

@@ -1,5 +1,11 @@
 import { arrange } from './graph.mjs';
 
+function project(fields, source) {
+  const values = fields.filter(field => source && Object.hasOwn(source,field));
+  return { values:Object.fromEntries(values.map(field=>[field,source[field]])),
+    missing:fields.filter(field=>!values.includes(field)) };
+}
+
 export function simulationPlan(steps, scenario = 'success') {
   const events = [];
   const outcomes = new Map();
@@ -23,6 +29,7 @@ export function simulationPlan(steps, scenario = 'success') {
     }
     const output = step.type === 'http' ? { status: 200, data: { service: 'fixture', healthy: true }, simulated: true }
       : step.type === 'collect' ? Object.fromEntries((step.depends_on || []).map(id => [id, outcomes.get(id).output]))
+      : step.type === 'select-fields' ? project(step.fields, deps[0]?.output)
       : { message: step.message };
     const state = failure ? 'failed' : 'success';
     add(end, state, failure ? 'Permanent action failure' : 'Checkpoint completed', failure ? undefined : output);

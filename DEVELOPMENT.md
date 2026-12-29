@@ -80,6 +80,8 @@ Use HTTP for network actions. The existing allowlist, DNS checks, deadlines and 
 
 ## Verify changes
 
+To reproduce the rc.4 landing comparison, extract the approved rc.3 archive outside the package, build rc.4 with `npm run web:build`, and run `npm run perf:compare -- <rc3-package>/dist/dashboard`. The comparison uses one loopback server, three fresh-profile Lighthouse runs per version and alternating order. Reports and browser traces stay in `.previews/rc4-performance/`.
+
 From the package directory:
 
 ~~~powershell
@@ -102,5 +104,7 @@ For `1.0.0-rc.2`, Chromium covered landing widths from 320 to 2,560 pixels and g
 Canvas positions persist with the saved owner-scoped workflow as optional bounded `config.editor_layout` coordinates. Portable workflow definitions include these coordinates when present. New execution snapshots omit the layout. Older workflows fall back to automatic positioning. The public playground resets its simulations and receipts when reloaded. Its HTTP examples use fixtures. An actual HTTP action still requires an allowed destination and an explicit replay contract where applicable.
 
 The interactive REST reference at `/docs/api/` loads Scalar on demand and reads the contract from `/openapi.json`. Requests are confined to the current origin. Use the user JWT for owned resources and the separate operator capability for operations. The reference asks before a mutation and does not persist those credentials.
+
+In the editor, choose JSON or YAML, select **Edit definition**, and validate and apply the document. This updates the in-memory editor only. **Save workflow** persists the definition and its optional layout. Use **Run saved workflow** for a separate explicit execution. The select-fields action requires one dependency and between 1 and 20 unique top-level names. It returns `values` and `missing`; a non-object input returns every requested name as missing.
 
 Run `npm run syntax`, `npm run release:pack` after the dashboard build, and `npm run test:release` to verify a freshly extracted runtime installation. The release verifies real database grants and uses only disposable services. Run `npm run benchmark` for the bounded synthetic measurements. [Benchmark and interpretation](BENCHMARK.md)

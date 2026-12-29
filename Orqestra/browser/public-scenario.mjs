@@ -36,6 +36,10 @@ export async function publicScenario(page, origin) {
   await page.setViewportSize({width:1440,height:960});
   await page.goto(origin+'/');
   await expect(page.getByRole('heading',{name:'Everything in sync.'})).toBeVisible();
+  await page.getByRole('button',{name:'Step failed',exact:true}).click();
+  await expect(page.getByText('A failed dependency holds delivery.')).toBeVisible();
+  await page.getByRole('button',{name:'Success',exact:true}).click();
+  await expect(page.getByText('All branches reached the checkpoint.')).toBeVisible();
   await preview(page,'01-landing-desktop');
   for(const width of [320,375,390,430,768,1024,1280,1440,1920,2560]){
     await page.setViewportSize({width,height:900});
@@ -48,6 +52,9 @@ export async function publicScenario(page, origin) {
   await expect(page.getByRole('navigation',{name:'Product navigation'})).toBeVisible();
   await page.getByRole('link',{name:'Playground',exact:true}).first().click();
   await expect(page.getByRole('heading',{name:'Workflow playground.'})).toBeVisible();
+  await page.getByRole('button',{name:'Next event',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Execution timeline'})).toContainText('Attempt 1 started');
+  await page.getByRole('button',{name:'Reset',exact:true}).click();
   await page.getByLabel('Execution speed').selectOption('4');
   await page.getByRole('button',{name:'Run simulation'}).click();
   await expect(page.getByRole('region',{name:'Execution timeline'})).toContainText('Checkpoint completed');

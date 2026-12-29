@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Activity, ArrowUpRight, CheckCircle2, GitMerge, ListChecks, XCircle } from 'lucide-react';
 import { Data, Heading, Notice, Status, displayDate, useData } from './components.jsx';
-import { Code } from './identity';
+import { OutputEvidence } from './evidence.jsx';
 import { arrange } from './graph.mjs';
 
 const statisticLabels = {
@@ -18,21 +18,24 @@ function Trends({ totals }) {
   const days = Array.from({length:7},(_,index)=>{
     const date = new Date(end - (6 - index)*86400000);
     const saved = actual[date.toISOString().slice(0,10)];
-    return { date, total:saved?.total ?? 0, succeeded:saved?.succeeded ?? 0 };
+    return { date, total:saved?.total ?? 0, succeeded:saved?.succeeded ?? 0, failed:saved?.failed ?? 0,
+      retried:saved?.retried ?? 0, mean:saved?.mean_duration_ms };
   });
   const max = Math.max(1,...days.map(day=>day.total));
   const completed = totals.succeeded+totals.failed;
   return <div className="panel trend-panel"><div className="overview-panel-head">
     <div><h2>Execution activity</h2><p className="muted">Runs started over the last seven calendar days</p></div>
-    <span className="trend-key"><i/> Succeeded</span></div>
-    {available?<div className="trend" role="img" aria-label={days.map(day=>day.date.toISOString().slice(0,10)+': '+day.succeeded+' succeeded of '+day.total).join('; ')}>
+    <span className="trend-key"><i/> Succeeded <i className="failed"/> Failed</span></div>
+    {available?<div className="trend" role="img" aria-label={days.map(day=>day.date.toISOString().slice(0,10)+
+      ': '+day.succeeded+' succeeded, '+day.failed+' failed, '+day.retried+' retried, mean duration '+duration(day.mean)).join('; ')}>
       {days.map(day=><div className="trend-column" key={day.date.toISOString()} aria-hidden="true">
         <div className="trend-rail"><div className="trend-bar" style={{height:(day.total/max*100)+'%'}}>
-          <i style={{height:(day.total ? day.succeeded/day.total*100 : 0)+'%'}}/></div></div>
+          <i style={{height:(day.total ? day.succeeded/day.total*100 : 0)+'%'}}/>
+          <i className="failed" style={{height:(day.total ? day.failed/day.total*100 : 0)+'%'}}/></div></div>
         <small>{day.date.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})}</small>
       </div>)}</div>:<Notice>No runs started in the last seven calendar days.</Notice>}
     <div className="trend-summary"><strong>{completed ? (totals.succeeded/completed*100).toFixed(1)+'%' : '—'}</strong>
-      <span className="muted">All-time completion success rate</span></div>
+      <span className="muted">All-time success rate · {days.reduce((sum,day)=>sum+day.retried,0)} runs retried in seven days</span></div>
   </div>;
 }
 
@@ -42,7 +45,11 @@ export function Overview({ api, publicApi }) {
   const readiness = useData(publicApi, '/ready');
   return <>
     <Heading title="Overview" actions={<a className="button primary" href="#workflows/new">New workflow</a>}>Execution activity and workspace health.</Heading>
-    <Data state={summary}>{totals => <><div className="metrics-grid">
+    <Data state={summary}>{totals => <>{totals.workflows===0&&<section className="panel start-workflow">
+      <div><h2>Run your first workflow</h2><p className="muted">Explore the parallel example or load a template. Write a log, connect a dependent step, and inspect both checkpoints.</p></div>
+      <div className="start-actions"><a className="button" href="/playground/?workflow=parallel">Try a simulation</a>
+        <a className="button primary" href="#workflows/new?template=hello">Use the log template</a></div>
+    </section>}<div className="metrics-grid">
       {Object.entries(statisticLabels).map(([key, [label,Icon]]) => <div className="metric panel" key={key}>
         <span>{label}<Icon size={15}/></span><strong>{typeof totals[key] === 'number' ? totals[key].toLocaleString() : '—'}</strong>
       </div>)}
@@ -122,6 +129,7 @@ export function ExecutionDetails({ api, id }) {
   const status = state.data?.execution.status;
   const retry = Number(state.error?.retryAfter);
   const [selected,setSelected] = useState();
+  const [expanded,setExpanded] = useState([]);
   useEffect(()=>{
     if (refresh >= 60 || ['success','failed'].includes(status) ||
       (state.error && ![429,503].includes(state.error.status) && !(state.error instanceof TypeError))) return;
@@ -139,7 +147,11 @@ export function ExecutionDetails({ api, id }) {
   function inspect(stepId) {
     setSelected(stepId);
     const row = document.getElementById('execution-step-' + stepId);
-    if (row) { row.open = true; row.querySelector('summary')?.focus({preventScroll:true}); }
+    if (row) {
+      row.open = true;
+      row.querySelector('summary')?.focus({preventScroll:true});
+      row.scrollIntoView({block:'nearest'});
+    }
   }
   return <>
     <Heading title={'Execution #' + id} actions={<button className="button" onClick={() => setRefresh(refresh + 1)}>Refresh</button>} />
@@ -168,12 +180,18 @@ export function ExecutionDetails({ api, id }) {
         <h2>Step timeline</h2>
         {steps.length>0 && <p className="muted">Open a checkpoint to inspect its timing, retry count and recorded output.</p>}
         {steps.length === 0 && <Notice>No step results have been recorded.</Notice>}
-        {steps.map(step => <details className="step-result" key={step.id} id={'execution-step-'+step.step_id}>
+        {steps.map(step => <details className="step-result" key={step.id} id={'execution-step-'+step.step_id}
+          onToggle={event=>{
+            const open=event.currentTarget.open;
+            setExpanded(previous=>open ? [...new Set([...previous,step.id])] : previous.filter(id=>id!==step.id));
+          }}>
           <summary><strong>{step.step_id}</strong><span className="muted">{step.step_type}</span><Status value={step.status} />
             <span className="muted">Retries {step.retry_count ?? 0}</span></summary>
           {step.error_message && <p className="notice">{step.error_message}</p>}
-          <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)}</p>
-          {step.output === null ? <p className="muted mt-2">No output recorded.</p> : <Code title="Persisted output" value={JSON.stringify(step.output,null,2)}/>}
+          <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)} · {
+            step.started_at&&step.finished_at?duration(Date.parse(step.finished_at)-Date.parse(step.started_at)):'—'}</p>
+          {step.output === null ? <p className="muted mt-2">No output recorded.</p> :
+            expanded.includes(step.id)&&<OutputEvidence value={step.output}/>}
         </details>)}
       </section>
     </>}</Data>

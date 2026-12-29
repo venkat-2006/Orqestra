@@ -8,10 +8,14 @@ import { Code } from './identity';
 type Entry = { id:string; time:number; state:string; message:string; output?:unknown };
 type Receipt = ReturnType<typeof simulatedRequest>;
 const speeds = [0.5,1,2,4];
+const scenarios = ['success','transient','permanent'];
 export default function Playground() {
   const [id,setId] = useState(() => new URLSearchParams(location.search).get('workflow') ?? 'parallel');
   const template = templateById(id) || catalog[0];
-  const [scenario,setScenario] = useState(template.scenario || 'success');
+  const [scenario,setScenario] = useState(() => {
+    const requested = new URLSearchParams(location.search).get('scenario');
+    return requested && scenarios.includes(requested) ? requested : template.scenario || 'success';
+  });
   const [speed,setSpeed] = useState(1);
   const [clock,setClock] = useState(0);
   const [running,setRunning] = useState(false);
@@ -19,6 +23,7 @@ export default function Playground() {
   const [tab,setTab] = useState('Timeline');
   const [epoch,setEpoch] = useState(0);
   const [activity,setActivity] = useState<Receipt[]>([]);
+  const [shareStatus,setShareStatus] = useState('');
   const receipts = useRef(new Map());
   const plan = useMemo(() => simulationPlan(template.steps, scenario),[template,scenario]);
   const end = plan.at(-1)?.time ?? 0;
@@ -43,12 +48,19 @@ export default function Playground() {
   };
   const inspect = template.steps.find(step => step.id === selection) || template.steps[0];
   const state = nodes[inspect.id];
+  const nextAttempt = state?.state === 'retrying' ? plan.find(event=>event.id===inspect.id&&event.time>elapsed&&event.state==='running') : undefined;
   const label = elapsed === 0 ? 'Ready' : elapsed >= end
     ? plan.some(event => event.state === 'failed') ? 'Failed' : 'Succeeded' : running ? 'Running' : 'Paused';
   function send(conflict: boolean) {
     const receipt = simulatedRequest(receipts.current,'sample-request',conflict ? 'another-workflow' : template.id);
     setActivity(entries => [...entries.slice(-9),receipt]);
     if (receipt.status === 202 && !receipt.reused) { setClock(0); setRunning(true); }
+  }
+  async function share() {
+    const url = new URL('/playground/',location.origin);
+    url.search = new URLSearchParams({workflow:template.id,scenario}).toString();
+    try { await navigator.clipboard.writeText(url.href);setShareStatus('Scenario link copied.'); }
+    catch { setShareStatus(url.href); }
   }
   const download = () => {
     const href = URL.createObjectURL(new Blob([JSON.stringify(workflowDocument(template),null,2)],{type:'application/json'}));
@@ -87,12 +99,15 @@ export default function Playground() {
             {template.steps.map(step=><option key={step.id}>{step.id}</option>)}</select></label>
           <dl><div><dt>Action</dt><dd>{inspect.type}</dd></div><div><dt>Status</dt><dd>{state?.state || 'pending'}</dd></div>
           <div><dt>Depends on</dt><dd>{('depends_on' in inspect && inspect.depends_on?.join(', ')) || 'Trigger'}</dd></div></dl>
+          {nextAttempt&&<p>Next attempt in {((nextAttempt.time-elapsed)/1000).toFixed(1)} s of simulated time.</p>}
           <p>{template.requirements || template.description}</p>
           {state?.output ? <Code title="Simulated output" value={JSON.stringify(state.output,null,2)}/> : <p>Run the simulation to inspect a completed node.</p>}
         </aside>
       </div>
       <div className="lab-history"><div className="public-tabs">{['Timeline','JSON'].map(value => <button key={value} aria-pressed={value === tab}
-        onClick={()=>setTab(value)}>{value}</button>)}<button onClick={download}>Export JSON</button></div>
+        onClick={()=>setTab(value)}>{value}</button>)}<button onClick={download}>Export JSON</button>
+        <button onClick={()=>void share()}>Copy scenario link</button></div>
+        {shareStatus&&<p className="lab-note" role="status">{shareStatus}</p>}
         {tab === 'JSON' ? <Code title="Portable workflow" value={JSON.stringify(workflowDocument(template),null,2)}/> :
           <><div className="timeline" role="region" aria-label="Execution timeline" tabIndex={0}>
             {visible.length ? <ol>{visible.map((event,index)=><li key={index}><time>{(event.time/1000).toFixed(2)} s</time>

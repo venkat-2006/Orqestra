@@ -8,4 +8,6 @@ The rc.2 website also bundles React Flow and Lucide and self-hosts Geist and Gei
 
 The rc.3 archive bundles Scalar API Reference under its MIT license. The package includes Scalar's license and supplied third-party notices. Scalar is loaded on the API reference route and is not installed as a runtime server dependency.
 
+The rc.4 landing page is pre-rendered during the existing Vite build and uses native browser controls for interaction. This release adds no third-party packages or external browser asset hosts.
+
 The archive is an internal candidate for evaluation. Packaging and CI artifacts do not constitute a GitHub Release or registry publication. The release owner must review this notice and any distribution obligations before authorization.

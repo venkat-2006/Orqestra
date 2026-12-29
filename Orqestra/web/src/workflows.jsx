@@ -87,11 +87,12 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
   const [type, setType] = useState(step.type);
   const [deps, setDeps] = useState(step.depends_on || []);
   const [config, setConfig] = useState(JSON.stringify(settings, null, 2));
+  const [fields, setFields] = useState(Array.isArray(settings.fields) ? settings.fields.join(', ') : 'message');
   const [error, setError] = useState();
   function apply(event) {
     event.preventDefault();
     try {
-      const value = JSON.parse(config);
+      const value = type==='select-fields' ? {fields:fields.split(',').map(value=>value.trim()).filter(Boolean)} : JSON.parse(config);
       if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Action configuration must be a JSON object.');
       update({ ...value, id, type, depends_on: deps });
       setError(undefined);
@@ -117,7 +118,9 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
           </label>)}
       </div>}
     </fieldset>
-    <label>Action configuration (JSON)<textarea className="code-input" rows="4" value={config} onChange={e => setConfig(e.target.value)} /></label>
+    {type==='select-fields' ? <label>Field names<input value={fields} onChange={event=>setFields(event.target.value)} required
+      aria-describedby="field-names-help"/><small id="field-names-help">Enter exact top-level names separated by commas. Choose one dependency.</small></label> :
+      <label>Action configuration (JSON)<textarea className="code-input" rows="4" value={config} onChange={e => setConfig(e.target.value)} /></label>}
     <div className="flex flex-wrap gap-2"><button className="button" type="submit">Apply step</button>
       <button className="button" type="button" onClick={duplicate}>Duplicate step</button>
       <button className="button danger" type="button" onClick={remove}>Remove step</button></div>
@@ -132,6 +135,9 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const [error, setError] = useState();
   const [notice, setNotice] = useState('');
   const [layoutTab,setLayoutTab] = useState('Canvas');
+  const [draft,setDraft] = useState(null);
+  const [snap,setSnap] = useState(false);
+  const [focusMode,setFocusMode] = useState(false);
   const [action,setAction] = useState('log');
   const [revision,setRevision] = useState(0);
   const [schedulePreview,setSchedulePreview] = useState();
@@ -157,7 +163,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     if (!redo.length) return;
     setUndo([...undo,steps]);applySteps(redo[0]);setRedo(redo.slice(1));setRevision(revision+1);
   };
-  const dirty = JSON.stringify(workflow) !== JSON.stringify(saved);
+  const dirty = draft !== null || JSON.stringify(workflow) !== JSON.stringify(saved);
   useEffect(()=>{
     const unload = event => { if(dirty) {event.preventDefault();event.returnValue='';} };
     const link = event => {
@@ -191,6 +197,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   }
 
   const save = () => interact(async () => {
+    if (draft !== null) throw new Error('Apply or cancel the definition edits before saving.');
     arrange(steps);
     const result = await api(id ? '/workflows/' + id : '/workflows', { method: id ? 'PUT' : 'POST', data: spec() });
     if (!id) navigate('workflows/' + result.id);
@@ -206,12 +213,25 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     let index=steps.length+1;
     while(steps.some(current=>current.id==='step-'+index))index++;
     const newId='step-'+index;
-    const defaults=type==='http'?{method:'GET',url:'https://example.com/',timeout:5000}:type==='log'?{message:''}:{};
+    const defaults=type==='http'?{method:'GET',url:'https://example.com/',timeout:5000}:type==='log'?{message:''}:
+      type==='select-fields'?{fields:['message']}:{};
     setSteps([...steps,{...defaults,...copy,id:newId,type}]);
     setSelected(newId);
   }
   const portable = { apiVersion:'orqestra/v1', kind:'Workflow', spec:spec() };
+  const code = layoutTab==='JSON' ? JSON.stringify(portable,null,2) : stringify(portable);
+  const applyDocument = () => interact(async ()=>{
+    const {spec: definition} = await api('/workflows/validate-document',{
+      method:'POST', data:{format:layoutTab.toLowerCase(),document:draft}
+    });
+    setWorkflow(current=>({ ...current, ...definition, cron_expression:definition.cron_expression,
+      schedule_enabled:definition.schedule_enabled }));
+    setSelected(definition.config.steps[0]?.id);
+    setUndo([]);setRedo([]);setRevision(revision+1);setDraft(null);setLayoutTab('Canvas');
+    setNotice('Definition validated and applied. Save the workflow to persist it.');
+  });
   return <div className="editor-workspace" onKeyDown={event=>{
+    if (event.key==='Escape'&&focusMode) setFocusMode(false);
     if (!/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName) && (event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='z'){
       event.preventDefault();if(event.shiftKey)goForward();else goBack();
     }
@@ -252,7 +272,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
           · Parser timezone: {schedulePreview.timezone}. For example, 0 9 * * 1-5 means weekdays at 09:00.</p>}
       </div>}
     </section>
-    <section className="panel mt-5 editor-graph">
+    <section className={'panel mt-5 editor-graph'+(focusMode?' editor-focus':'')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2>Workflow graph</h2>
         <div className="editor-toolbar"><button className="button" disabled={!undo.length} onClick={goBack}>Undo</button>
@@ -261,10 +281,15 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
           <datalist id="workflow-actions">{actions.map(kind=><option key={kind} value={kind}/>)}</datalist>
           <button className="button primary" disabled={steps.length >= 100 || !actions.includes(action)} onClick={()=>append(action)}>Add step</button></div>
       </div>
-      <div className="public-tabs editor-tabs">{['Canvas','JSON','YAML'].map(name=><button key={name} aria-pressed={name===layoutTab} onClick={()=>setLayoutTab(name)}>{name}</button>)}</div>
+      <div className="public-tabs editor-tabs">{['Canvas','JSON','YAML'].map(name=><button key={name} aria-pressed={name===layoutTab}
+        disabled={draft!==null && name!==layoutTab} onClick={()=>setLayoutTab(name)}>{name}</button>)}
+        {layoutTab==='Canvas'&&<button type="button" aria-pressed={snap} onClick={()=>setSnap(!snap)}>Snap to grid</button>}
+        {(layoutTab==='Canvas'||focusMode)&&<button type="button" aria-pressed={focusMode}
+          onClick={()=>setFocusMode(!focusMode)}>{focusMode?'Exit focus mode':'Focus mode'}</button>}
+      </div>
       {layoutTab==='Canvas' ? <div className="editor-grid"><div>
         {graphError&&<Notice error={graphError}/>}
-        {columns?.length ? <Suspense fallback={<Notice>Loading graph…</Notice>}><Flow steps={steps} selected={selected}
+        {columns?.length ? <Suspense fallback={<Notice>Loading graph…</Notice>}><Flow steps={steps} selected={selected} snap={snap}
           trigger={workflow.trigger_type} onSelect={setSelected} layoutPoints={positions}
           onLayoutChange={points=>setWorkflow(current=>({ ...current, config:{ ...current.config, editor_layout:points } }))}
           onConnect={(source,target)=>{try {setSteps(connectDependency(steps,source,target));setRevision(revision+1);setError(undefined);}
@@ -284,7 +309,13 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         duplicate={()=>append(step.type,step)}
         remove={() => { setSteps(deleteStep(steps, step.id)); setSelected(steps.find(candidate => candidate.id !== step.id)?.id); }}
       />}
-      </details></aside></div>:<Code title={'Workflow '+layoutTab} value={layoutTab==='JSON'?JSON.stringify(portable,null,2):stringify(portable)}/>}
+      </details></aside></div>:draft===null ? <><Code title={'Workflow '+layoutTab} value={code}/>
+        <button className="button mt-2" onClick={()=>setDraft(code)}>Edit definition</button></> :
+        <div className="grid gap-3"><label>{layoutTab} workflow definition<textarea value={draft} spellCheck={false}
+          className="code-input" rows="15" onChange={event=>setDraft(event.target.value)}/></label>
+          <div className="flex gap-2"><button className="button primary" disabled={busy} onClick={applyDocument}>Validate and apply</button>
+          <button className="button" disabled={busy} onClick={()=>setDraft(null)}>Cancel definition edits</button></div>
+          {error && <Notice error={error}/>}</div>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="button" disabled={busy} onClick={() => interact(async () => {
           const result = await api('/workflows/validate', { method: 'POST', data: spec() });

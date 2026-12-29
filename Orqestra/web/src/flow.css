@@ -17,6 +17,7 @@
 .flow-canvas .react-flow__handle{background:var(--bg);border:2px solid var(--accent);width:10px;height:10px}
 .flow-canvas .react-flow__handle:hover,.flow-canvas .react-flow__handle.connectingfrom{background:var(--accent)}
 .flow-canvas .active-edge .react-flow__edge-path{stroke:var(--accent);stroke-width:2.3}
+.flow-canvas .related-edge .react-flow__edge-path{stroke:var(--accent-2);stroke-width:2.3}
 .flow-canvas .react-flow__controls-button{background:var(--surface-2);border-color:var(--border);color:var(--fg);fill:currentColor}
 .flow-canvas .react-flow__minimap{border:1px solid var(--border);border-radius:8px;overflow:hidden}
 .flow-layout{position:absolute;bottom:16px;left:61px;z-index:5}

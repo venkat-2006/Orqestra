@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Data, Heading, Json, Notice, Status, useData } from './components.jsx';
 import { Code } from './identity';
 
@@ -8,13 +8,30 @@ function OperatorStatus({ operatorApi }) {
   const [page, setPage] = useState(0);
   const [confirm, setConfirm] = useState('');
   const [operation, setOperation] = useState({});
+  const [following, setFollowing] = useState(false);
   const status = useData(operatorApi, '/ops/status', refresh);
   const unresolved = useData(operatorApi, '/ops/executions?after=' + page, refresh);
   const evidence = useData(operatorApi, selected && '/ops/executions/' + selected, refresh);
+  useEffect(()=>{
+    if (!following) return;
+    let timer;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      const retry = Number(status.error?.retryAfter);
+      const backoff = status.error ? Math.max(30000, Number.isFinite(retry) ? retry*1000 : 0) : 15000;
+      timer=setTimeout(()=>setRefresh(value=>value+1),backoff);
+    };
+    schedule();
+    document.addEventListener('visibilitychange',schedule);
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',schedule);};
+  },[following,refresh,status.error]);
   return <>
     <section className="panel mt-5">
       <div className="flex items-center justify-between gap-3"><h2>Service status</h2>
-        <button className="button" onClick={() => setRefresh(refresh + 1)}>Refresh</button></div>
+        <div className="flex flex-wrap gap-2"><button className="button" aria-pressed={following} onClick={()=>setFollowing(!following)}>
+          {following?'Pause live status':'Follow live status'}</button>
+          <button className="button" onClick={() => setRefresh(refresh + 1)}>Refresh</button></div></div>
       <Data state={status}>{data => <>
         <div className="ops-heartbeats mt-3">
           {Object.entries(data.heartbeats?.services ?? {}).map(([name, service]) =>

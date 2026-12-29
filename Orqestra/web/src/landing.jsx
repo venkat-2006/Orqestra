@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, ArrowUpRight, Braces, Check, ChevronRight, Clock3, Database, GitMerge, GitPullRequest,
   Layers3, ListRestart, Play, Radio, Server, ShieldCheck, Terminal, Zap } from 'lucide-react';
 import { Code, External, REPO, repositoryFile, VERSION } from './identity';
@@ -18,30 +17,13 @@ const signals = [
   ['Manual trigger','Accepted'], ['Parallel branches','Completed'], ['Merge results','Checkpointed'], ['Publish summary','Succeeded']
 ];
 
-function useAnimationVisibility() {
-  const [inView,setInView] = useState(true);
-  const [visible,setVisible] = useState(!document.hidden);
-  const ref = useRef(null);
-  useEffect(()=>{
-    const observer = new IntersectionObserver(([entry])=>setInView(entry.isIntersecting));
-    observer.observe(ref.current);
-    const change=()=>setVisible(!document.hidden);
-    document.addEventListener('visibilitychange',change);
-    return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',change);};
-  },[]);
-  return [ref, inView && visible];
-}
-
 function HeroGraph() {
-  const [playing,setPlaying] = useState(true);
-  const [run,setRun] = useState(0);
-  const [consoleRef, visible] = useAnimationVisibility();
-  return <div className="hero-console" ref={consoleRef}>
+  return <div className="hero-console" data-trace>
     <div className="console-top">
       <div className="console-project"><span className="console-icon"><GitPullRequest size={17}/></span><span><strong>Report pipeline</strong><small>SIMULATED WORKFLOW</small></span></div>
-      <button className="p-button ghost" aria-pressed={!playing} onClick={() => setPlaying(!playing)}>{playing ? 'Pause animation' : 'Play animation'}</button>
+      <button className="p-button ghost" aria-pressed="false" data-animation-toggle>Pause animation</button>
     </div>
-    <div className={'hero-graph ' + (playing && visible ? 'playing' : '')} key={run}>
+    <div className="hero-graph">
       <svg aria-hidden="true" viewBox="0 0 900 250" preserveAspectRatio="none">
         {graphPaths.map((path,index) => <path key={index} className="signal-track" d={path}/>)}
         {graphPaths.map((path,index) => <path key={index} className={'signal signal-' + index} d={path} pathLength="100"/>)}
@@ -50,9 +32,9 @@ function HeroGraph() {
         <span className="hero-node-icon"><Icon size={17}/></span><span><strong>{label}</strong><small>{detail}</small></span>
       </div>)}
     </div>
-    <div className="console-bottom"><span><i/> {playing ? 'Execution trace' : 'Animation paused'}</span>
+    <div className="console-bottom"><span><i/><span data-trace-status>Execution trace</span></span>
       <div className="console-events">{signals.map(([label,status]) => <span key={label} title={label}><Check size={13}/>{status}</span>)}</div>
-      <button type="button" onClick={() => { setPlaying(true); setRun(run + 1); }} className="text-button"><ListRestart size={16}/> Replay</button>
+      <button type="button" data-trace-replay className="text-button"><ListRestart size={16}/> Replay</button>
     </div>
   </div>;
 }
@@ -64,12 +46,12 @@ const architecture = [
   ['Delivery', 'Redis / BullMQ', 'The dispatcher publishes committed intents. BullMQ delivers jobs and tracks retries.', Radio],
   ['Execution', 'Workers + DAG', 'Workers execute ready branches in parallel and persist checkpoints. Reconciliation inspects durable evidence and the DLQ.', GitMerge]
 ];
-export function Architecture() {
-  const [selected,setSelected] = useState(0);
-  return <div className="architecture panel-public">
+function Architecture() {
+  return <div className="architecture panel-public" data-switcher>
     <div className="arch-nodes">{architecture.map(([role,title,,Icon],index) => <button key={title} type="button"
-       aria-pressed={index === selected} onClick={() => setSelected(index)}><Icon size={22}/><span>{role}</span><strong>{title}</strong></button>)}</div>
-    <div className="arch-detail" aria-live="polite"><strong>{architecture[selected][1]}</strong><span>{architecture[selected][2]}</span></div>
+       aria-pressed={index===0} data-switch={index}><Icon size={22}/><span>{role}</span><strong>{title}</strong></button>)}</div>
+    <div aria-live="polite">{architecture.map(([,title,description],index)=><div key={title} className="arch-detail" data-option={index}
+      hidden={index!==0}><strong>{title}</strong><span>{description}</span></div>)}</div>
   </div>;
 }
 const codeSnippets = {
@@ -80,11 +62,11 @@ const codeSnippets = {
   Windows: ['PowerShell', 'Get-FileHash -Algorithm SHA256 .\\orqestra-<version>.tgz\nnpm.cmd ci --omit=dev\nnpm.cmd run preflight\nnode scripts/service.js api'],
   Linux: ['Shell', 'sha256sum -c SHA256SUMS.txt\nnpm ci --omit=dev\nnpm run preflight\nnode scripts/service.js api']
 };
-export function DeveloperCode() {
-  const [active,setActive] = useState('CLI');
-  return <div><div className="public-tabs" role="group" aria-label="Code examples">
-    {Object.keys(codeSnippets).map(key => <button key={key} aria-pressed={key === active} onClick={() => setActive(key)}>{key}</button>)}
-  </div><Code title={codeSnippets[active][0]} value={codeSnippets[active][1]}/></div>;
+function DeveloperCode() {
+  return <div data-switcher><div className="public-tabs" role="group" aria-label="Code examples">
+    {Object.keys(codeSnippets).map((key,index) => <button key={key} aria-pressed={index===0} data-switch={index}>{key}</button>)}
+  </div>{Object.entries(codeSnippets).map(([key,[title,value]],index)=><div key={key} data-option={index} hidden={index!==0}>
+    <Code title={title} value={value}/></div>)}</div>;
 }
 const faq = [
   ['What is Orqestra?', 'A self-hosted workflow engine and developer workspace. It runs manual and scheduled jobs, tracks step outcomes and provides a CLI and HTTP API.'],
@@ -96,15 +78,20 @@ const faq = [
 ];
 
 export default function Landing() {
-  const [illustration, visible] = useAnimationVisibility();
   return <>
     <section className="hero wrap">
       <div className="hero-lead"><div className="version-mark"><i/> Self-hosted orchestration <span>{VERSION}</span></div>
       <h1>Everything<br/>in <em>sync.</em></h1>
-      <p>Build workflows as connected steps. Run independent work in parallel and see exactly where execution left off.</p>
+      <p>Design workflows as a graph. Run independent steps in parallel and pick up from durable checkpoints on your own infrastructure.</p>
       <div className="hero-actions"><a href="/playground/" className="p-button primary"><Play size={16} fill="currentColor"/> Try the playground <ArrowRight size={16}/></a>
         <a href="/docs/#installation" className="p-button ghost">Get started <ArrowUpRight size={15}/></a></div></div>
-      <figure ref={illustration} className={'convergence' + (visible ? ' in-view' : '')}>
+      <figure className="convergence" data-convergence data-switcher data-mode="0">
+        <div className="convergence-toolbar"><span>Report pipeline</span>
+          <div role="group" aria-label="Illustrated execution outcome">
+            <button type="button" data-switch="0" aria-pressed="true">Success</button>
+            <button type="button" data-switch="1" aria-pressed="false">Step failed</button>
+          </div>
+        </div>
         <svg viewBox="0 0 520 340" role="img" aria-labelledby="convergence-title">
           <title id="convergence-title">Three independent tasks merge into one checkpoint</title>
           <defs><pattern id="coordinate-grid" width="26" height="26" patternUnits="userSpaceOnUse">
@@ -121,12 +108,14 @@ export default function Landing() {
           <g className="convergence-pins"><circle cx="48" cy="79" r="11"/><circle cx="48" cy="171" r="11"/><circle cx="48" cy="263" r="11"/></g>
           <circle cx="270" cy="171" r="20" className="convergence-join"/>
           <path className="convergence-tick" d="M260 171l7 7 13-14"/>
+          <path className="convergence-cross" d="M263 164l14 14m0-14-14 14"/>
           <rect x="421" y="151" width="40" height="40" className="convergence-end"/>
           <path d="m434 164 13 7-13 7z" className="convergence-arrow"/>
           <g className="convergence-label"><text x="33" y="53">FETCH</text><text x="33" y="145">ENRICH</text><text x="33" y="237">VERIFY</text>
             <text x="233" y="222">CHECKPOINT</text><text x="414" y="131">DELIVER</text></g>
         </svg>
-        <figcaption><span>Converging branches</span><span>Illustrative trace</span></figcaption>
+        <figcaption><span aria-live="polite"><span data-option="0">All branches reached the checkpoint.</span>
+          <span data-option="1" hidden>A failed dependency holds delivery.</span></span><span>Simulation</span></figcaption>
       </figure>
     </section>
     <section className="wrap hero-trace" aria-label="Simulated workflow trace">

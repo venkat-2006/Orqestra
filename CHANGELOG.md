@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.4
+
+- The landing page ships as pre-rendered HTML with small, progressively enhanced controls and an interactive checkpoint illustration.
+- The workflow editor adds validated JSON/YAML editing, focus mode and grid snapping. First-run guidance connects the dashboard, templates and playground.
+- Select fields projects exact keys from one dependency without network access. The gallery includes a matching workflow and simulation.
+- The execution explorer adds searchable output trees and step timing. The overview reports failed and retried runs, and operators can opt into bounded live polling.
+- CLI execution history supports status, search and date filters.
+
 ## 1.0.0-rc.3
 
 - Convergence brand, editorial landing page, and refined light and dark workspace.
