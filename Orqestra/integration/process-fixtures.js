@@ -79,15 +79,19 @@ function services(env) {
   }
   async function stop(child, abrupt = false) {
     if (!live.has(child)) {
-      if (!abrupt) assert.equal((await exits.get(child)).code, 0);
+      assert.ok(!abrupt, 'The disposable process exited before the simulated crash');
+      assert.equal((await exits.get(child)).code, 0);
       return;
     }
-    if (abrupt) child.kill();
+    // SIGTERM is handled as graceful shutdown by the Linux service, releasing
+    // the job lease. Hard-stop only the fixture-owned worker for crash tests.
+    if (abrupt) assert.ok(child.kill('SIGKILL'), 'Could not stop the disposable crash fixture');
     else if (child.connected) child.send('shutdown');
-    const timer = setTimeout(() => child.kill(), 12000);
+    const timer = setTimeout(() => child.kill('SIGKILL'), 12000);
     try {
       const result = await exits.get(child);
-      if (!abrupt) assert.equal(result.code, 0, 'Service should stop cleanly: ' + child.spawnargs.at(-1));
+      if (abrupt) assert.equal(result.signal, 'SIGKILL', 'The simulated crash must bypass graceful shutdown');
+      else assert.equal(result.code, 0, 'Service should stop cleanly: ' + child.spawnargs.at(-1));
     } finally {
       clearTimeout(timer);
     }
