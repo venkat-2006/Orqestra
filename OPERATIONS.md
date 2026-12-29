@@ -115,6 +115,16 @@ The isolated verification listener accepted one log-only dashboard execution (`4
 
 The public product site is at `/`, with the playground at `/playground/`, templates at `/templates/`, docs at `/docs/`, and the signed-in workspace at `/dashboard/`. Continue to bind the application to loopback. The public pages and simulation use browser fixtures for demonstrations. Health and operator endpoints retain their existing access controls.
 
+### Verified 1.0.0-rc.3 cutover
+
+The post-roadmap product quality release at `4d8e970` passed 30 unit tests, 22 isolated backend integration tests, Chromium browser checks and clean-install verification with least-privilege PostgreSQL in Linux CI. The checksum-verified Windows archive has SHA-256 `32738bb69340c88aded9d8d68f90533c322c66892beda5d7993c7d3867515c17`. Two packaging runs on the local build produced the same archive. [Successful CI and artifact](https://github.com/venkat-2006/Orqestra/actions/runs/52565754992)
+
+Fresh PostgreSQL and Redis backups passed checksum checks and isolated restores. The frozen sources matched all original rows, checkpoints, receipts and six migration checksums. Redis restore matched 1,082 retained jobs by state, score and execution reference. No migration was required, and all 184 historical unmanaged executions were preserved.
+
+The private verification listener completed one log-only DAG for execution `4626`. It saved two checkpoints, and the installed CLI obtained the same execution ID when reusing the receipt key. The post-smoke check verified that all original rows and retained job fingerprints matched. The smoke added one completed Redis job for a total of 1,083.
+
+The API, worker, dispatcher, DLQ consumer and scheduler are healthy, and cron polling remains paused. The API is bound to `127.0.0.1:3001`. The site is at `/`, the workspace at `/dashboard/`, and the same-origin Scalar reference at `/docs/api/`. The machine-readable contract remains at `/openapi.json`. The public demos use browser fixtures.
+
 ## Backup, restore and rehearsal
 
 The backup utility expects an existing private destination outside Git. For Windows, create a new local directory, remove inherited access, and grant only the current Windows user and SYSTEM full access. Verify the resulting ACL. Keep the archive offline or in approved private storage. It contains real workflow data and password hashes.
