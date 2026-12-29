@@ -61,12 +61,16 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   await page.setViewportSize({width:1280,height:900});
   const workflow = Number(new URL(page.url()).hash.split('/').at(-1));
   if (verifyLayout) {
-    const node = page.locator('.react-flow__node').filter({ has:page.getByText('step-2',{exact:true}) });
-    const bounds = await node.boundingBox();
-    await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
-    await page.mouse.down();
-    await page.mouse.move(bounds.x+bounds.width/2+20,bounds.y+bounds.height/2-42,{steps:8});
-    await page.mouse.up();
+    await expectGraphToFit(page);
+    const canvas = page.locator('.flow-canvas');
+    const node = canvas.locator('.react-flow__node').filter({ has:page.locator('strong',{hasText:/^log$/}) });
+    await canvas.scrollIntoViewIfNeeded();
+    await node.hover();
+    const [bounds,area] = await Promise.all([node.boundingBox(),canvas.boundingBox()]);
+    await node.dragTo(canvas,{
+      sourcePosition:{x:bounds.width/2,y:bounds.height/2},
+      targetPosition:{x:bounds.x-area.x+bounds.width/2+14,y:bounds.y-area.y+bounds.height/2-54}
+    });
     await expect(page.getByText('Unsaved changes')).toBeVisible();
     await page.getByRole('button',{name:'Save workflow'}).click();
     await expect(page.getByText('Workflow saved.')).toBeVisible();
