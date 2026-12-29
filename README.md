@@ -6,7 +6,7 @@ Define versioned DAG workflows, trigger them manually or on a schedule, and insp
 
 ## Install the release candidate
 
-Use the versioned `1.0.0-rc.4` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Release notices](RELEASE_NOTICES.md)
+Use the versioned `1.0.0-rc.5` candidate tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Release notices](RELEASE_NOTICES.md)
 
 The public site at `/` links to the browser-only playground, workflow templates and developer documentation. Authenticated workflow management stays at `/dashboard/`. The playground uses local simulation data and never submits work to the API.
 
@@ -82,6 +82,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. Orqestra `1.0.0-rc.4` is deployed locally. The product site, interactive API reference and dashboard share the loopback API port, and cron polling remains paused. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Verified release](OPERATIONS.md#verified-100-rc4-cutover) · [Product improvements](PRODUCT_IMPROVEMENTS.md)
+All nine roadmap phases are complete. The recovered local host runs `1.0.0-rc.4` with cron polling paused. The `1.0.0-rc.5` candidate adds workflow change protection and typed run inputs. Its live cutover is held for host authentication hardening. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Cutover requirements](OPERATIONS.md#100-rc5-cutover-requirements) · [Product improvements](PRODUCT_IMPROVEMENTS.md)
 
 Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)
