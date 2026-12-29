@@ -34,14 +34,14 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
     const request = async (pathname, { token, method = 'GET', body } = {}) => {
       const headers = token ? { authorization: 'Bearer ' + token } : {};
       if (body) headers['content-type'] = 'application/json';
-      const response = await fetch('http://localhost:' + apiPort + pathname, {
+      const response = await fetch('http://127.0.0.1:' + apiPort + pathname, {
         method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(7000)
       });
       return { status: response.status, body: await response.json() };
     };
     const healthy = async (port, path) => waitFor(async () => {
       try {
-        const response = await fetch('http://localhost:' + port + path, { signal: AbortSignal.timeout(1000) });
+        const response = await fetch('http://127.0.0.1:' + port + path, { signal: AbortSignal.timeout(1000) });
         return response.ok && (path !== '/health' || (await response.json()).rate_limit_redis === 'available');
       } catch {
         return false;
@@ -64,12 +64,23 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       await Promise.all([healthy(apiPort, '/health'), healthy(workerPort, '/worker-health'),
         healthy(secondWorkerPort, '/worker-health'), healthy(schedulerPort, '/scheduler-health')]);
       group.assertRunning(api, worker, secondWorker, scheduler, dispatcher, consumer);
-      await waitFor(async () => {
-        const response = await request('/ops/status', { token: operator });
-        const state = response.body.heartbeats?.services;
-        return state?.scheduler.state === 'paused' && state.worker.ready === 2 &&
-          ['api', 'dispatcher', 'reconciler', 'dlq'].every(role => state[role].ready === 1);
-      }, 'all runtime roles publish fresh heartbeats with scheduling paused');
+      let lastHeartbeat;
+      try {
+        // Heartbeats update every five seconds and status is cached for three.
+        // Keep this poll well within the shared 60-request health budget.
+        await waitFor(async () => {
+          const response = await request('/ops/status', { token: operator });
+          assert.equal(response.status, 200, 'Heartbeat polling must stay within the real API rate limit');
+          lastHeartbeat = response.body.heartbeats?.services;
+          return lastHeartbeat?.scheduler.state === 'paused' && lastHeartbeat.worker.ready === 2 &&
+            ['api', 'dispatcher', 'reconciler', 'dlq'].every(role => lastHeartbeat[role].ready === 1);
+        }, 'all runtime roles publish fresh heartbeats with scheduling paused', 15000, 1000);
+      } catch (error) {
+        t.diagnostic('Last heartbeat counts: ' + JSON.stringify(Object.fromEntries(
+          Object.entries(lastHeartbeat ?? {}).map(([role, state]) => [role, { ready: state.ready, state: state.state }])
+        )));
+        throw error;
+      }
 
       async function account() {
         const credentials = { email: randomBytes(8).toString('hex') + '@example.test',

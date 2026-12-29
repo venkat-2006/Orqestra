@@ -4,12 +4,12 @@ const net = require('node:net');
 const { resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
-async function waitFor(check, label, timeout = 15000) {
+async function waitFor(check, label, timeout = 15000, interval = 100) {
   const until = performance.now() + timeout;
   do {
     const result = await check();
     if (result) return result;
-    await delay(100);
+    await delay(interval);
   } while (performance.now() < until);
   throw new Error('Timed out: ' + label);
 }
