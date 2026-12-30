@@ -109,6 +109,9 @@ jobs:
   publish-site:
     needs: public-site
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
     permissions:
       contents: read
       pages: write
