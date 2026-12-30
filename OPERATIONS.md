@@ -141,6 +141,14 @@ Apply only migrations 0012 and 0013 after exact CI, fresh authenticated backups,
 
 Leave OAuth, signup, webhook ingress and cron disabled on the recovered installation. Preserve its current master key and encryption compatibility. Test re-encryption and provider linking in isolated services. Verify one private log-only execution, checkpoint, matching replay identity and five healthy loopback processes. [OAuth configuration](OAUTH.md) · [Master-key rotation](SECURITY.md#master-key-rotation-in-rc10)
 
+### Verified 1.0.0-rc.10 cutover
+
+Candidate `5edeede` passed GitHub Actions with Chromium, Firefox and Linux WebKit. The earlier WebKit runs exposed a resize observer loop during workflow editing. The scoped React Flow adapter moves layout updates outside browser observer delivery. The test still treats browser errors as failures. Two native packages reproduced SHA-256 `6a4aeb0c2aa7f9f7a2debd6c504909b2ddad8b2d076aa8b4dab2218ec316529b`. [Candidate CI](https://github.com/venkat-2006/Orqestra/actions/runs/52827021613)
+
+Fresh authenticated PostgreSQL and Redis backups passed isolated restores. The migration role applied 0012 and 0013. The exact runtime grants and all thirteen migration checksums passed. All original row digests, checkpoints, receipts, 184 historical unmanaged executions and 1,089 retained Redis jobs matched. No vault master key changed. The private log-only run persisted one successful checkpoint. Reusing the same request returned execution 4633, and revoking its temporary API key stopped further access. The run added one retained job.
+
+All five application processes run on loopback. OAuth, signup and webhook ingress remain disabled. Cron stays paused. The Vercel Hobby alias serves the rc.10 frontend with GitHub Pages retained as fallback. No recovered data was uploaded. [Public site](https://orqestra-engine.vercel.app/)
+
 ### 1.0.0-rc.9 cutover requirements
 
 Freeze intake and cron, drain managed work, and verify the exact rc.9 commit and archive checksum. Capture authenticated PostgreSQL and Redis backups and rehearse their restores on isolated instances. Apply migrations 0009–0011 under the migration role. Confirm original execution-source values remain null, and compare the original records, checkpoints, receipts, quota entries and retained Redis job fields and scores.

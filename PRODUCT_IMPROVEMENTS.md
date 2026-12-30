@@ -27,7 +27,7 @@ This backlog tracks versioned work after the completed roadmap. Each release rem
 
 ## Current release
 
-rc.9 runs locally with developer API keys, branching and encrypted credentials. Verified private webhook delivery is available by configuration. The public site serves the playground and API contract independently from the runtime. Public runtime hosting still needs an authorized persistent environment. [Verified deployment](OPERATIONS.md#verified-100-rc9-cutover) · [Application integration guide](INTEGRATIONS.md) · [Hosting requirements](HOSTED_STAGING.md)
+rc.10 runs locally with personal workspace usage, bounded webhook diagnostics, provider integration templates and vault keyring tooling. OAuth has passed mock-provider tests and remains disabled on the recovered installation. Public runtime hosting still needs an authorized persistent environment. [Verified deployment](OPERATIONS.md#verified-100-rc10-cutover) · [Application integration guide](INTEGRATIONS.md) · [Hosting requirements](HOSTED_STAGING.md)
 
 ## rc.7 release changes
 

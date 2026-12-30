@@ -1,5 +1,13 @@
 # Orqestra benchmarks
 
+## rc.10 API index and onboarding
+
+Three alternating Lighthouse runs per release used the same isolated loopback server and fresh browser profiles. The first rc.10 comparison scored 91 in every run versus 100 in rc.9. Traces showed that the endpoint list's largest text element was rendered after fetching the specification. The final public bundle includes compact OpenAPI summaries, so the index renders without fetching the specification. It loads full Scalar on request. Raw OpenAPI JSON remains independently available.
+
+The final paired rc.9 scores were 92, 100 and 92. The corrected rc.10 scored 100 in all three runs. Median LCP was 3.31 s for rc.9 and 0.91 s for rc.10. Accessibility scored 100 for both. Initial JavaScript increased from 239.8 to 249.1 kB uncompressed, and the index removed a separate OpenAPI fetch. Optional Scalar still transfers about 1.25 MB compressed.
+
+The clean-install CI browser fixture took 12.82 seconds from a ready instance to completion of the first successful workflow journey. It included sign-in, workflow authoring, persisted checkpoint inspection and operator checks. Installation time and first-time human comprehension were outside this measurement.
+
 ## rc.9 API reference and editor
 
 Three alternating Lighthouse runs per release served the rc.8 and rc.9 public artifacts over the same loopback port with fresh browser profiles and Lighthouse's simulated mobile conditions. The performance scores were 32, 35 and 39 for rc.8 and 92, 92 and 100 for rc.9. The first launch attempt produced no report because Chrome's remote debugging port could not open inside the command sandbox. The successful comparison ran both versions under the same approved environment.
