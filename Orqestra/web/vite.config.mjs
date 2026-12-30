@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 
 const target = process.env.ORQESTRA_DEV_API ?? 'http://127.0.0.1:3001';
 const root = new URL('.', import.meta.url);
+const supportedMethods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
 export default defineConfig(({ mode }) => {
   const siteOnly = mode === 'public-site';
   const pages = ['', 'playground/', 'templates/', 'docs/', 'docs/api/'];
@@ -26,6 +27,10 @@ export default defineConfig(({ mode }) => {
     throw new Error('The fallback canonical URL must be a public HTTPS root');
   }
   const base = siteOnly ? origin.pathname : '/';
+  const contract = siteOnly ? JSON.parse(readFileSync(new URL('../docs/openapi.json', root), 'utf8')) : null;
+  const endpoints = contract ? Object.entries(contract.paths).flatMap(([path, operations]) =>
+    Object.entries(operations).filter(([method]) => supportedMethods.has(method))
+      .map(([method, { summary, description }]) => ({ method: method.toUpperCase(), path, summary, description }))) : [];
   let developmentServer;
   const staticHome = {
     name: 'orqestra-static-home',
@@ -57,8 +62,7 @@ export default defineConfig(({ mode }) => {
     generateBundle() {
       if (!origin) return;
       if (siteOnly) {
-        const schema = JSON.parse(readFileSync(new URL('../docs/openapi.json', root), 'utf8'));
-        schema.servers = [];
+        const schema = { ...contract, servers: [] };
         this.emitFile({ type: 'asset', fileName: 'openapi.json', source: JSON.stringify(schema, null, 2) + '\n' });
         this.emitFile({ type: 'asset', fileName: '.nojekyll', source: '' });
         const robots = readFileSync(new URL('public/robots.txt', root), 'utf8');
@@ -76,6 +80,7 @@ export default defineConfig(({ mode }) => {
   };
   return {
     root: fileURLToPath(root),
+    define: { __ORQESTRA_PUBLIC_ENDPOINTS__: JSON.stringify(endpoints) },
     base,
     plugins: [react(), tailwind(), staticHome, indexMetadata],
     build: { outDir: siteOnly ? '../dist/public-site' : '../dist/dashboard', emptyOutDir: true,

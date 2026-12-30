@@ -67,9 +67,15 @@ try {
   await page.goto(target('docs/'));
   await expect(page.getByRole('heading', { name: 'Documentation.' })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
+  const indexRequests = [];
+  const watchIndex = request => indexRequests.push(new URL(request.url()).pathname);
+  page.on('request', watchIndex);
   await page.goto(target('docs/api/'));
   await expect(page.getByRole('heading', { name: 'Orqestra API', exact: true })).toBeVisible({ timeout: 20000 });
   await expect(page.locator('.contract-index summary').filter({ hasText: 'GET /health' }).first()).toBeVisible();
+  page.off('request', watchIndex);
+  assert.ok(indexRequests.every(path => !path.endsWith('/openapi.json') && !/\/assets\/dist-/.test(path)),
+    'The public endpoint index must render without downloading OpenAPI JSON or Scalar');
   await page.getByRole('button', { name: 'Open full API reference' }).click();
   await expect(page.locator('#scalar-reference').getByRole('heading', { name: 'Orqestra API', exact: true }))
     .toBeVisible({ timeout: process.argv[2] ? 105000 : 20000 });

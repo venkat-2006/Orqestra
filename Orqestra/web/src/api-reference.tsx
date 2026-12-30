@@ -7,29 +7,16 @@ import { siteOnly, sitePath } from './site-path.mjs';
 import './design.css';
 import './reference.css';
 
-type Contract = { paths: Record<string, Record<string, { summary?: string; description?: string }>> };
-const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
+type Endpoint = { method: string; path: string; summary: string; description?: string };
+declare const __ORQESTRA_PUBLIC_ENDPOINTS__: Endpoint[];
 
 function ContractIndex() {
-  const [contract, setContract] = useState<Contract>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const control = new AbortController();
-    fetch(sitePath('/openapi.json'), { credentials: 'omit', redirect: 'error', signal: control.signal })
-      .then(response => {
-        if (!response.ok) throw new Error('Contract is unavailable');
-        return response.json();
-      }).then(setContract).catch(() => { if (!control.signal.aborted) setFailed(true); });
-    return () => control.abort();
-  }, []);
   return <section className="contract-index">
     <h1>Orqestra API</h1>
     <p>Browse the endpoints below or open the full reference for schemas and examples.</p>
-    {failed && <p role="status">The endpoint list could not load. Use the OpenAPI JSON link above.</p>}
-    {contract && <ul>{Object.entries(contract.paths).flatMap(([path, operations]) =>
-      Object.entries(operations).filter(([method]) => methods.has(method)).map(([method, operation]) =>
-        <li key={method + path}><details><summary><code>{method.toUpperCase()} {path}</code>
-          <span>{operation.summary}</span></summary><p>{operation.description ?? operation.summary}</p></details></li>))}</ul>}
+    <ul>{__ORQESTRA_PUBLIC_ENDPOINTS__.map(({ method, path, summary, description }) =>
+      <li key={method + path}><details><summary><code>{method} {path}</code>
+        <span>{summary}</span></summary><p>{description ?? summary}</p></details></li>)}</ul>
   </section>;
 }
 

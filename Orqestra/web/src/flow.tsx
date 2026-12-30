@@ -106,7 +106,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     if (moved.length && changesInPosition.some(change => change.dragging === undefined)) commitPositions();
   };
   return <div className={'flow-canvas' + (compact ? ' compact' : '')} ref={canvas}>
-    <StepStates.Provider value={states}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}
+    <div className="flow-frame"><StepStates.Provider value={states}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}
       onNodeClick={(_, node) => { if (node.id !== kickoff) onSelect?.(node.id); }}
       onNodeDragStop={(_,node,dragged)=>{
         const moved = (dragged.length ? dragged : [node]).filter(item=>item.id!==kickoff);
@@ -123,7 +123,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
       <Background color="var(--border)" gap={19} size={1.4}/>
       {!compact && <><Controls showInteractive={false}/><MiniMap pannable zoomable width={136} height={88}
         nodeColor="var(--accent-2)" maskColor="var(--accent-wash)"/></>}
-    </ReactFlow></StepStates.Provider>
+    </ReactFlow></StepStates.Provider></div>
     {!compact && <button type="button" className="flow-layout p-button" onClick={() => {
       lastPositions.current = {};
       setPositions({});
