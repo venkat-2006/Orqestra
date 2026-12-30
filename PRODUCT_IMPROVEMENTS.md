@@ -12,15 +12,16 @@ This backlog tracks versioned work after the completed roadmap. Each release rem
 
 ## Current release
 
-rc.4 is verified locally. [Deployment, evidence and release artifact](OPERATIONS.md#verified-100-rc4-cutover) · [Visual and performance review](DESIGN_REVIEW.md#rc4-review)
+rc.5 is verified locally. The release adds owner-scoped workflow change previews, stale-edit protection and typed manual inputs on immutable execution snapshots. The isolated browser journeys pass in Chromium, Firefox and WebKit. PostgreSQL and Redis require authentication on the recovered host. [Deployment and release artifact](OPERATIONS.md#verified-100-rc5-cutover) · [Visual and performance review](DESIGN_REVIEW.md#rc5-workflow-review)
 
 ## Next-release candidates
 
 | Problem and user impact | Proposed improvement | Priority and complexity | Security and reliability implications | Status and verification criteria |
 | --- | --- | --- | --- | --- |
-| Remaining main-thread blocking makes first interaction slower on constrained systems. | Repeat trace comparisons on a dedicated host. Attribute style/layout and browser overhead before changing rendering or assets. | High, medium | Keep the page usable with JavaScript off and retain its accessible controls. | Open. Compare medians and variability for three or more runs per build, aiming for TBT below 200 ms under the agreed profile. |
-| Browser compatibility evidence currently covers Chromium. | Add bounded Firefox and WebKit smoke tests for docs, editor keyboard actions, and request confirmations when official binaries are available. | High, medium | Test without touching the recovered services. Keep the isolated auth boundaries and avoid weakening Chromium assertions. | Open. Pass both browser engines on the same candidate and record platform exclusions. |
-| Whole-workflow edits give little visibility into what changed. | Add an owner-scoped review of the pending definition and dependency changes before save. | Medium, medium | Render untrusted values as text, avoid displaying sensitive action values by default, and preserve immutable execution snapshots. | Open. Verify existing definitions, redacted diffs, owner isolation and safe handling of invalid imports. |
+| Users can review pending edits but cannot inspect or restore past authored definitions. | Design an immutable revision ledger and restore-as-new workflow. Start with an additive schema and an explicit rollout decision. | 1, high | Scope history to the owner and preserve all execution snapshots. Define retention and permission semantics before storing revisions. | Open. Prove concurrent writes, immutable revisions and safe restores without fabricating history. |
+| Input declarations require JSON or YAML editing, and large diffs are hard to scan. | Add a visual input inspector, graph highlights for changed nodes and clearer conflict resolution. | 2, medium | Reuse validation, keep prototype and input bounds, and render only safe comparison fields by default. | Open. Test keyboard navigation, redacted previews and stale saves in all three CI engines. |
+| Main-thread blocking still varies under the same mobile profile. | Repeat matched traces on a dedicated host. Measure the authenticated overview and representative 40- and 100-step graphs separately. | 3, medium | Preserve the pre-rendered page and the accessible controls. | Open. Report medians and ranges. Investigate outliers above 200 ms rather than rely on the median alone. |
+| Authorized operators share one capability. | Design individually scoped operator access with auditable revocation. | 4, high | Preserve the monitoring and recovery boundary and require separate approval for credential or schema changes. | Design only. Prove least privilege and scoped revocation before rollout. |
 
 ## Longer-term opportunities
 
@@ -32,12 +33,10 @@ rc.4 is verified locally. [Deployment, evidence and release artifact](OPERATIONS
 
 | Problem and user impact | Proposed improvement | Priority and complexity | Security and reliability implications | Status and verification criteria |
 | --- | --- | --- | --- | --- |
-| A shared operator capability limits attribution and revocation. | Evaluate individual scoped operator identities and auditable grants. | Medium, high | Preserve the separate operator boundary and default deny. Establish secure rotation and migration procedures before rollout. | Design only. Prove scoped authorization, revocation, redacted audits and backward-compatible recovery before implementation. |
 | Long waits can require an operator decision. | Specify cancellation semantics for queued work and uncertain external effects. | Medium, high | No automatic retry or replay of uncertain effects and no deletion of evidence. | Design only. Verify lease fencing, external-effect evidence and race conditions before enabling a cancellation action. |
 
 ## Decisions awaiting approval
 
 | Problem and user impact | Proposed decision | Priority and complexity | Security and reliability implications | Status and verification criteria |
 | --- | --- | --- | --- | --- |
-| The recovered PostgreSQL service binds to wildcard interfaces on this host. | Review other database clients and firewall rules before changing the database listener. | High, medium | Changing the database listener could interrupt other clients and requires a separate maintenance window. | Approval required. Verify the expected bind addresses and all authorized clients after any approved change. |
 | Public distribution has licensing and deployment prerequisites. | Confirm license and attribution, publication channel and any public ingress policy. | Owner decision, medium | Requires explicit approval for exposure, external publication, or licensing changes. | Blocked. Confirm all three decisions and verify the approved distribution settings. |
