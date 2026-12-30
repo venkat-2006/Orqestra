@@ -6,6 +6,12 @@ function project(fields, source) {
     missing:fields.filter(field=>!values.includes(field)) };
 }
 
+function rename(mapping, source) {
+  const { values, missing } = project(mapping.map(pair => pair.from), source);
+  return { values: Object.fromEntries(mapping.filter(({ from }) => Object.hasOwn(values, from))
+    .map(({ from, to }) => [to, values[from]])), missing };
+}
+
 export function simulationPlan(steps, scenario = 'success', inputs = {}) {
   const events = [];
   const outcomes = new Map();
@@ -30,6 +36,7 @@ export function simulationPlan(steps, scenario = 'success', inputs = {}) {
     const output = step.type === 'http' ? { status: 200, data: { service: 'fixture', healthy: true }, simulated: true }
       : step.type === 'collect' ? Object.fromEntries((step.depends_on || []).map(id => [id, outcomes.get(id).output]))
       : step.type === 'select-fields' ? project(step.fields, deps[0]?.output)
+      : step.type === 'rename-fields' ? rename(step.mapping, deps[0]?.output)
       : step.type === 'workflow-inputs' ? { ...inputs }
       : { message: step.message };
     const state = failure ? 'failed' : 'success';

@@ -83,6 +83,20 @@ command(auth, 'status', 'Verify the active API session', ({ api }) => api('/prot
 const workflows = program.command('workflow').description('Manage workflow definitions');
 command(workflows, 'list', 'List your workflows', ({ api }) => api('/workflows'));
 command(workflows, 'inspect <id>', 'Show a workflow', ({ api }, id) => api('/workflows/' + idOf(id)));
+command(workflows, 'revisions <id>', 'List recorded workflow revisions', ({ api }, id, options) => {
+  const cursor = options.before ? '?before=' + idOf(options.before) : '';
+  return api('/workflows/' + idOf(id) + '/revisions' + cursor);
+}).option('--before <number>', 'return revisions older than this revision number');
+command(workflows, 'revision <id> <number>', 'Show one recorded workflow revision', ({ api }, id, number) =>
+  api('/workflows/' + idOf(id) + '/revisions/' + idOf(number)));
+command(workflows, 'compare <id> <older> <newer>', 'Print two recorded definitions for comparison', async ({ api }, id, older, newer) => {
+  const path = '/workflows/' + idOf(id) + '/revisions/';
+  const [before, after] = await Promise.all([api(path + idOf(older)), api(path + idOf(newer))]);
+  return { before, after };
+});
+command(workflows, 'restore <id> <number>', 'Restore a recorded definition as a new revision', ({ api }, id, number, options) =>
+  api('/workflows/' + idOf(id) + '/revisions/' + idOf(number) + '/restore', { method: 'POST', revision: options.revision }))
+  .requiredOption('--revision <token>', 'require the current revision token from workflow inspect');
 for (const name of ['create', 'import', 'validate']) {
   const route = name === 'validate' ? 'validate-document' : 'import';
   command(workflows, name + ' <file>', name === 'validate' ? 'Validate a JSON or YAML file through the API' : 'Create a workflow from a JSON or YAML file',
@@ -92,8 +106,8 @@ command(workflows, 'edit <id> <file>', 'Replace an owned workflow definition fro
   const { spec } = await api('/workflows/validate-document', { method: 'POST', data: await documentFrom(file) });
   return api('/workflows/' + idOf(id), { method: 'PUT', data: spec, revision: options.revision });
 }).option('--revision <revision>', 'require the revision from workflow inspect');
-command(workflows, 'delete <id>', 'Delete an owned workflow and its execution history', ({ api }, id, options) => {
-  if (!options.yes) throw new Error('Deletion requires --yes and removes the workflow execution history');
+command(workflows, 'delete <id>', 'Delete a workflow, its definitions and execution history', ({ api }, id, options) => {
+  if (!options.yes) throw new Error('Deletion requires --yes and removes execution and revision history');
   return api('/workflows/' + idOf(id), { method: 'DELETE' });
 }).option('--yes', 'confirm deletion');
 command(workflows, 'export <id>', 'Export a workflow document to standard output', ({ api }, id, options) =>

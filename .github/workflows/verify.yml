@@ -69,10 +69,20 @@ jobs:
           node browser/site-smoke.mjs
       - name: Verify the root static build
         env:
-          ORQESTRA_PUBLIC_ORIGIN: https://example.test/
+          ORQESTRA_PUBLIC_ORIGIN: https://orqestra-engine.vercel.app/
         run: |
           npm run web:public
           node browser/site-smoke.mjs
+          node scripts/vercel-output.js
+      - name: Upload verified Vercel static output
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: orqestra-vercel-static
+          path: Orqestra/dist/vercel-release/.vercel/output
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload verified candidate
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -86,7 +96,7 @@ jobs:
 
   public-site:
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (vars.ORQESTRA_PAGES_FALLBACK_ONLY != 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     permissions:
       contents: read

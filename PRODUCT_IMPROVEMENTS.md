@@ -14,17 +14,21 @@ This backlog tracks versioned work after the completed roadmap. Each release rem
 
 rc.6 is deployed locally and the project site is public. The site's API documentation and simulations build independently from the runtime. The native product adds visual input authoring, direct dependency field suggestions, and a compact layout for small graphs and empty dashboards. Public runtime hosting still needs an authorized persistent environment. [Verified deployment](OPERATIONS.md#verified-100-rc6-cutover) · [Hosting decision](HOSTING.md) · [Layout review](DESIGN_REVIEW.md#rc6-layout-review)
 
-## rc.7 priorities
+## rc.7 release changes
 
-1. Design the immutable revision ledger and restore-as-new flow, including baseline provenance, owner isolation and retry-safe concurrent updates. Verify a migration in a disposable copy before proposing local rollout.
-2. Confirm a budget and account for a separate hosted runtime with five supervised roles, separate credentials, verified backups and private database networking.
-3. Measure large-graph editing and stylesheet costs on slower devices. Investigate narrow Scalar layouts and use responsive screenshots alongside keyboard testing.
+Revision history records creation, edits and safe restores in the workflow transaction. The workspace compares graphs and source documents and labels existing-definition baselines. The CLI can list, compare and restore. The mapping template demonstrates `rename-fields` without making network requests.
+
+## rc.8 priorities
+
+1. Provision a separate persistent hosted runtime after approval of an appropriately sized plan and backup budget.
+2. Measure drag, pan and zoom on dense graphs and reduce graph and Scalar costs on slower devices.
+3. Add changed-line highlights to revision comparisons and a typed OpenAPI client with explicit timeout and idempotency handling.
 
 ## Next-release candidates
 
 | Problem and user impact | Proposed improvement | Priority and complexity | Security and reliability implications | Status and verification criteria |
 | --- | --- | --- | --- | --- |
-| Users can review pending edits but cannot inspect or restore past authored definitions. | Design an immutable revision ledger and restore-as-new workflow. Start with an additive schema and an explicit rollout decision. | 1, high | Scope history to the owner and preserve all execution snapshots. Define retention and permission semantics before storing revisions. | Open. Prove concurrent writes, immutable revisions and safe restores without fabricating history. |
+| Comparing large text definitions still takes time. | Add changed-line highlights and allow comparisons between any two saved revisions in the workspace. | 1, medium | Keep values confined to owner-only comparisons. | Graph comparisons and restore shipped in rc.7. |
 | Large diffs remain hard to scan in the editor. | Highlight changed graph nodes and clarify conflict resolution. | 2, medium | Reuse validation, keep prototype and input bounds, and render only safe comparison fields by default. | Visual input editing shipped in rc.6. Verify the remaining comparison changes with keyboard navigation, redacted previews and stale saves in all three CI engines. |
 | Main-thread blocking still varies under the same mobile profile. | Repeat matched traces on a dedicated host. Measure the authenticated overview and representative 40- and 100-step graphs separately. | 3, medium | Preserve the pre-rendered page and the accessible controls. | Open. Report medians and ranges. Investigate outliers above 200 ms rather than rely on the median alone. |
 | Authorized operators share one capability. | Design individually scoped operator access with auditable revocation. | 4, high | Preserve the monitoring and recovery boundary and require separate approval for credential or schema changes. | Design only. Prove least privilege and scoped revocation before rollout. |

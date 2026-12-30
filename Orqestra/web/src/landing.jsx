@@ -138,7 +138,8 @@ export default function Landing() {
           <ul>{[['Fetch data','Succeeded'],['Build report','Retried'],['Collect outputs','Succeeded']].map(([step,status]) => <li key={step}><span>{step}</span><strong data-state={status}>{status}</strong></li>)}</ul>
           <p>Illustrative trace. Your workspace shows persisted outputs, attempts and checkpoint timing.</p>
         </article>
-        <article className="feature-small panel-public"><Clock3 size={22}/><div><h3>Run on your schedule.</h3><p>Use a manual trigger or configure cron with an explicit next occurrence. Enable polling when you’re ready.</p></div></article>
+        <article className="feature-small panel-public"><Clock3 size={22}/><div><h3>See what changed.</h3><p>Compare saved workflow graphs before restoring a known definition. Each restore creates a new revision.</p>
+          <a href={sitePath('/docs/#revisions')}>View revision history guide <ChevronRight size={15}/></a></div></article>
         <article className="feature-small panel-public"><Layers3 size={22}/><div><h3>Watch the whole system.</h3><p>Authorized operators can inspect queue health, outbox state, service heartbeats and durable failure evidence.</p></div></article>
       </div>
     </section>

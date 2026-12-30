@@ -215,6 +215,8 @@ body{font-size:15px;line-height:1.6}
 .convergence-label{font:12px var(--mono);letter-spacing:1.05px}
 .convergence figcaption{display:flex;justify-content:space-between;gap:8px;padding:12px 2px;color:var(--muted);font:11px var(--mono)}
 .hero-trace .hero-console{box-shadow:none}
+.feature-small a{display:inline-flex;align-items:center;gap:.2rem;margin-top:.65rem;color:var(--accent);font-weight:650}
+@media(max-width:480px){.hero-trace .hero-graph{height:148px}.hero-caption{margin-top:9px}.hero-trace .console-top{padding-block:7px}}
 .feature-layout .panel-public{border-radius:0;border-width:1px 0 0;background:transparent}
 .feature-layout{column-gap:32px;row-gap:0}
 .feature-small{padding-block:28px}

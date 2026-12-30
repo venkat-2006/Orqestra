@@ -8,6 +8,9 @@
 .flow-card[data-status=success]{border-color:var(--green)}
 .flow-card[data-status=failed]{border-color:var(--red)}
 .flow-card[data-status=retrying]{border-color:var(--yellow)}
+.flow-card[data-status=added]{border-color:var(--green)}
+.flow-card[data-status=removed]{border-color:var(--red)}
+.flow-card:is([data-status=configuration],[data-status=dependencies]){border-color:var(--yellow)}
 .flow-glyph{display:grid;flex:0 0 33px;height:33px;place-items:center;border-radius:6px;background:var(--accent-wash);color:var(--accent)}
 .flow-glyph.http{color:var(--cyan)}
 .flow-glyph.collect{color:var(--green)}

@@ -27,7 +27,7 @@ async function prepareRehearsal(pool, url, note) {
   const indexes = ['executions_queue_job_id_key', 'executions_cron_occurrence_key',
     'execution_steps_checkpoint_key', 'execution_outbox_ready_idx',
     'executions_managed_reconcile_idx', 'execution_failures_unreceived_idx', 'api_idempotency_pkey',
-    'api_idempotency_execution_id_key'];
+    'api_idempotency_execution_id_key', 'workflow_revisions_pkey'];
   const keys = ['users_email_key', 'workflows_user_id_fkey', 'executions_workflow_id_fkey',
     'executions_user_id_fkey', 'execution_steps_execution_id_fkey'];
   const originalKeys = () => pool.query(
@@ -36,8 +36,14 @@ async function prepareRehearsal(pool, url, note) {
   );
   const beforeKeys = (await originalKeys()).rows;
   assert.equal(beforeKeys.length, keys.length);
+  const originalLedger = await runMigrations(pool);
+  const existingManaged = (await pool.query(
+    'SELECT count(*)::integer AS count FROM executions WHERE execution_version IS NOT NULL'
+  )).rows[0].count;
   const apply = await runMigrations(pool, { apply: true });
-  assert.equal(apply.added.length, 6);
+  assert.deepEqual(apply.added, originalLedger.pending);
+  const finalLedger = [...apply.applied, ...apply.added];
+  assert.equal(finalLedger.length, 7);
   assert.deepEqual(await baselineEvidence(pool), before, 'All original projected rows must survive migration');
   assert.deepEqual((await originalKeys()).rows, beforeKeys);
   const { rows: installedIndexes } = await pool.query(`
@@ -49,10 +55,12 @@ async function prepareRehearsal(pool, url, note) {
   assert.ok(installedIndexes.every(row => row.indisvalid && (!/(?:_key|_pkey)$/.test(row.relname) || row.indisunique)));
   const repeat = await runMigrations(pool, { apply: true });
   assert.equal(repeat.added.length, 0);
-  assert.deepEqual(repeat.applied, apply.added);
+  assert.deepEqual(repeat.applied, finalLedger);
   assert.equal((await pool.query(
     'SELECT count(*)::integer AS count FROM executions WHERE execution_version IS NOT NULL'
-  )).rows[0].count, 0);
+  )).rows[0].count, existingManaged);
+  assert.equal((await pool.query(`SELECT count(*)::int AS missing FROM workflows w
+    WHERE NOT EXISTS (SELECT 1 FROM workflow_revisions r WHERE r.workflow_id = w.id)`)).rows[0].missing, 0);
 
   const migrations = path.resolve(__dirname, '../migrations');
   const root = fs.realpathSync(tmpdir());
@@ -60,10 +68,10 @@ async function prepareRehearsal(pool, url, note) {
   const table = 'rollback_probe_' + randomBytes(4).toString('hex');
   try {
     for (const file of fs.readdirSync(migrations)) fs.copyFileSync(path.join(migrations, file), path.join(scratch, file));
-    fs.writeFileSync(path.join(scratch, '0007_rollback_probe.sql'), 'CREATE TABLE public.' + table + ' (id int); SELECT 1/0;');
-    await assert.rejects(runMigrations(pool, { apply: true, directory: scratch }), /0007_rollback_probe.sql/);
+    fs.writeFileSync(path.join(scratch, '0008_rollback_probe.sql'), 'CREATE TABLE public.' + table + ' (id int); SELECT 1/0;');
+    await assert.rejects(runMigrations(pool, { apply: true, directory: scratch }), /0008_rollback_probe.sql/);
     assert.equal((await pool.query('SELECT to_regclass($1) AS relation', ['public.' + table])).rows[0].relation, null);
-    assert.deepEqual((await runMigrations(pool)).applied, apply.added);
+    assert.deepEqual((await runMigrations(pool)).applied, finalLedger);
     assert.deepEqual(await baselineEvidence(pool), before);
   } finally {
     if (fs.realpathSync(scratch) !== scratch || path.dirname(scratch) !== root) throw new Error('Unexpected scratch directory');

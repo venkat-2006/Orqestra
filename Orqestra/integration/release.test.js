@@ -71,6 +71,10 @@ test('clean production installation uses the verified archive, least privileges,
       assert.deepEqual(await settings.json(), { registration_enabled: false });
       assert.equal((await fetch(origin + '/auth/signup', { method: 'POST' })).status, 404);
       await assert.rejects(pool.query('SET ROLE orqestra_runtime; CREATE TABLE public.permission_test(id int)'), { code: '42501' });
+      const { rows: [historyAcl] } = await pool.query(`SELECT
+        has_table_privilege('orqestra_runtime', 'workflow_revisions', 'SELECT,INSERT') AS read_append,
+        has_table_privilege('orqestra_runtime', 'workflow_revisions', 'UPDATE,DELETE,TRUNCATE') AS edit_history`);
+      assert.deepEqual(historyAcl, { read_append: true, edit_history: false });
       const { dashboardScenario } = await import('../browser/scenario.mjs');
       browser = await chromium.launch();
       const run = await dashboardScenario(await browser.newPage(), { origin, operator, createUser: false, user, name: 'Packaged runtime smoke' });

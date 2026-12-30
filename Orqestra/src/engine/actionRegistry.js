@@ -72,6 +72,7 @@ registerLocalAction('collect', {
   execute: (_step, { dependencyOutputs }) => dependencyOutputs
 });
 registerLocalAction('select-fields', require('./actions/selectFields'));
+registerLocalAction('rename-fields', require('./actions/renameFields'));
 add('workflow-inputs', step => {
   if (step.depends_on?.length) throw new Error('Workflow inputs must be a root step');
 }, async (_step, { acceptedInputs } = {}) => {

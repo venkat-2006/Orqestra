@@ -12,6 +12,12 @@ async function updateWorkflow(id, userId, data, revision) {
   return withRevision(await workflowModel.updateWorkflow(id, userId, validateDefinition(data), readExpectedRevision(revision)));
 }
 
+async function restoreWorkflow(id, userId, number, revision) {
+  const expected = readExpectedRevision(revision);
+  if (expected === undefined) throw new HttpError(428, 'If-Workflow-Revision is required to restore a workflow');
+  return withRevision(await workflowModel.updateWorkflow(id, userId, undefined, expected, number));
+}
+
 async function getWorkflows(userId) {
   return workflowModel.getWorkflowsByUser(userId);
 }
@@ -43,6 +49,7 @@ async function removeWorkflow(id, userId) {
 module.exports = {
   createWorkflow,
   updateWorkflow,
+  restoreWorkflow,
   getWorkflows,
   getWorkflow,
   removeWorkflow

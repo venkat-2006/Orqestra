@@ -93,6 +93,7 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       const detail = await api('/executions/' + receipt.execution_id, 200, { token });
       assert.equal(detail.snapshot[1].id, 'summary');
       assert.equal(Object.hasOwn(detail.snapshot[0], 'message'), false);
+      assert.equal(detail.execution.workflow_revision_number, 2);
       await api('/ops/status', 401, { token });
       await api('/ops/status', 200, { token: operator });
       assert.equal((await api('/openapi.json', 200)).openapi, '3.1.0');
@@ -119,6 +120,43 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       const winner = await responses.find(response => response.ok).json();
       assert.equal((await api(route, 200, { token })).revision, winner.revision);
       await api(route, 412, { method: 'PUT', token, data: cron, revision: renamed.revision });
+
+      const revisions = route + '/revisions';
+      const restore = number => revisions + '/' + number + '/restore';
+      await api(revisions, 404, { token: other.token });
+      await api(revisions + '/1', 404, { token: other.token });
+      await api(restore(1), 404, { token: other.token, method: 'POST', revision: winner.revision });
+      await api(restore(1), 428, { token, method: 'POST' });
+      await api(restore(1), 412, { token, method: 'POST', revision: renamed.revision });
+      const firstRevision = await api(revisions + '/1', 200, { token });
+      assert.equal(firstRevision.source, 'created');
+      const page = await api(revisions + '?limit=2', 200, { token });
+      assert.equal(page.revisions[0].number, winner.revision_number);
+      assert.equal(page.revisions[1].number, page.next_before);
+      assert.equal((await api(revisions + '?before=' + page.next_before, 200, { token })).revisions[0].number,
+        page.next_before - 1);
+
+      const attempts = await Promise.all([1, enabled.revision_number].map(number => fetch(origin + restore(number), {
+        method: 'POST', signal: AbortSignal.timeout(7000),
+        headers: { authorization: 'Bearer ' + token, 'if-workflow-revision': winner.revision }
+      })));
+      assert.deepEqual(attempts.map(response => response.status).sort(), [200, 412]);
+      const restored = await attempts.find(response => response.ok).json();
+      assert.equal(restored.revision_number, winner.revision_number + 1);
+      assert.equal(restored.next_run_at, null);
+      assert.deepEqual(await api(revisions + '/1', 200, { token }), firstRevision);
+      const restoration = await api(revisions + '/' + restored.revision_number, 200, { token });
+      assert.equal(restoration.source, 'restored');
+      assert.ok([1, enabled.revision_number].includes(restoration.restored_from));
+      const cliRevisions = JSON.parse(await cli(['workflow', 'revisions', String(workflow.id)], { token }));
+      assert.equal(cliRevisions.revisions[0].number, restored.revision_number);
+      await pool.query('ALTER TABLE workflow_revisions ADD CONSTRAINT reject_future_fixture CHECK (number <= ' + restored.revision_number + ')');
+      try {
+        await api(restore(1), 500, { token, method: 'POST', revision: restored.revision });
+        assert.equal((await api(route, 200, { token })).revision, restored.revision);
+      } finally {
+        await pool.query('ALTER TABLE workflow_revisions DROP CONSTRAINT reject_future_fixture');
+      }
 
       const inputSpec = { name: 'Parameters fixture', trigger_type: 'manual', config: { steps: [
         { id: 'parameters', type: 'workflow-inputs' },

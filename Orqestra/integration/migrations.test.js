@@ -13,7 +13,8 @@ const checkpoints = '0003_checkpoint_idempotency.sql';
 const contracts = '0004_http_replay_contract.sql';
 const failures = '0005_durable_failure_evidence.sql';
 const idempotency = '0006_api_idempotency.sql';
-const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency];
+const revisions = '0007_workflow_revision_history.sql';
+const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency, revisions];
 const cli = join(__dirname, '../scripts/migrate.js');
 
 test('fresh database supports read-only status, concurrent apply, and idempotent rerun', () =>
@@ -59,6 +60,11 @@ test('recovered-schema adoption preserves queued executions, duplicate legacy st
     )).rows, [{ status: 'queued', execution_version: null, queue_job_id: null, workflow_snapshot: null }]);
     assert.equal((await pool.query('SELECT count(*) AS count FROM execution_steps WHERE checkpoint_key IS NULL')).rows[0].count, '2');
     assert.equal((await pool.query('SELECT recovered_note FROM workflows')).rows[0].recovered_note, 'fixture note');
+    const { rows: [revision] } = await pool.query('SELECT number, source, definition FROM workflow_revisions');
+    assert.deepEqual(revision, { number: 1, source: 'baseline', definition: {
+      config: { steps: [] }, name: 'legacy workflow', trigger_type: 'cron', cron_expression: null, schedule_enabled: false
+    } });
+    assert.equal((await pool.query('SELECT workflow_revision_number FROM executions')).rows[0].workflow_revision_number, null);
 
     const managed = (await pool.query(`
       INSERT INTO executions (workflow_id, user_id, status, execution_version, queue_job_id, scheduled_for)

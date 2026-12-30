@@ -59,10 +59,10 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
   const nodes: GraphNode[] = useMemo(() => layout.map(node => ({ ...node,
     position: Object.hasOwn(positions,node.id) ? positions[node.id] : node.position, selected: selected === node.id
   })), [layout,positions,selected]);
-  const edges = steps.flatMap(step => (step.depends_on?.length ? step.depends_on : [kickoff]).map(source => ({
+  const edges = useMemo(() => steps.flatMap(step => (step.depends_on?.length ? step.depends_on : [kickoff]).map(source => ({
     id: JSON.stringify([source,step.id]), source, target: step.id, animated: states[step.id] === 'running',
     className: [states[step.id] === 'running' && 'active-edge', (source === selected || step.id === selected) && 'related-edge'].filter(Boolean).join(' ')
-  })));
+  }))), [steps, states, selected]);
   const fit = useCallback(() => {
     if (!viewportInitialized || !canvas.current) return;
     const { clientWidth: width, clientHeight: height } = canvas.current;
@@ -95,15 +95,14 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
     y: Math.max(-50000,Math.min(50000,Math.round(point.y)))
   })));
   const move: OnNodesChange<GraphNode> = changes => {
-    const moved = changes.applyTo(nodes).flatMap((node,index) => {
-      const old = nodes[index]?.position;
-      return old && (node.position.x !== old.x || node.position.y !== old.y) ? [[node.id,node.position] as const] : [];
-    });
+    const changesInPosition = changes.getByType('position');
+    const moved = changesInPosition.flatMap(change => change.position && change.id !== kickoff ?
+      [[change.id, change.position] as const] : []);
     if (moved.length) {
       lastPositions.current = { ...lastPositions.current, ...Object.fromEntries(moved) };
       setPositions(lastPositions.current);
     }
-    if (moved.length && changes.getByType('position').some(change => change.dragging === undefined)) commitPositions();
+    if (moved.length && changesInPosition.some(change => change.dragging === undefined)) commitPositions();
   };
   return <div className={'flow-canvas' + (compact ? ' compact' : '')} ref={canvas}>
     <StepStates.Provider value={states}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move} onConnect={connect}

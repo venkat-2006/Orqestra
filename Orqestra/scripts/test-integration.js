@@ -206,6 +206,7 @@ async function main() {
 
     if (cancelled) throw new Error('Isolated integration run interrupted');
     const named = { shutdown: 'shutdown.test.js', browser: 'dashboard-browser.test.js', developer: 'developer.test.js',
+      rollout: 'rollout.test.js',
       benchmark: 'benchmark.js', release: 'release.test.js' };
     const cases = named[process.argv[2]] ? [named[process.argv[2]]] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',

@@ -1,5 +1,11 @@
 # Developer guide
 
+## Workflow revisions
+
+Use `orqestra workflow revisions <id>` to list saved definitions and `orqestra workflow compare <id> <older> <newer>` for structured comparison. To restore a revision, read the current token through `orqestra workflow inspect <id>` and pass it to `orqestra workflow restore <id> <number> --revision <token>`. The same flow is available in the editor and through the OpenAPI contract.
+
+Creation, editing and restoration append a revision with the workflow write. Unchanged edits do not add entries. Conditional writes bind the token to the current revision number, so restoring identical content does not make a stale token valid. A migration baseline captures what exists at cutover. Older executions retain their original snapshots and have no inferred revision number. Workflow deletion follows the existing execution safety checks and also removes its revisions. No scheduled retention prunes this history.
+
 Use Node.js 22.13 or newer, PostgreSQL 16, and Redis 7. The recovered Windows setup uses the existing native PostgreSQL service and WSL Ubuntu Redis. The backend, dashboard and CLI share one CommonJS package and one lockfile.
 
 ## Run locally

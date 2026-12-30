@@ -101,24 +101,25 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
       const { rows: [inputStep] } = await pool.query("SELECT output FROM execution_steps WHERE execution_id=$1 AND step_id='report-request'", [inputExecution]);
       assert.deepEqual(inputStep.output, { values: { region: 'west', days: 7 }, missing: [] });
       if (process.env.ORQESTRA_GRAPH_TIMING === '1') {
-        const durations = [];
-        const size = 40;
-        const steps = Array.from({ length: size }, (_, index) => ({ id: 'step-' + index, type: 'log',
-          depends_on: index < 8 ? [] : ['step-' + (index - 8)] }));
-        const { rows: [fixture] } = await pool.query(
-          "INSERT INTO workflows (user_id,name,trigger_type,config) SELECT id,'Representative graph','manual',$1 FROM users WHERE email=$2 RETURNING id",
-          [{ steps }, 'parameters-browser@example.test']);
-        for (let index = 0; index < 3; index++) {
-          await inputPage.getByRole('link', { name: 'Workflows', exact: true }).first().click();
-          await expect(inputPage.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
-          const start = await inputPage.evaluate(id => {
-            window.location.hash = '#workflows/' + id;
-            return performance.now();
-          }, fixture.id);
-          await expect(inputPage.locator('.react-flow__node')).toHaveCount(size + 1);
-          durations.push(Math.round(await inputPage.evaluate(() => performance.now()) - start));
+        for (const size of [10, 50, 100]) {
+          const durations = [];
+          const steps = Array.from({ length: size }, (_, index) => ({ id: 'step-' + index, type: 'log',
+            depends_on: index < 8 ? [] : ['step-' + (index - 8)] }));
+          const { rows: [fixture] } = await pool.query(
+            "INSERT INTO workflows (user_id,name,trigger_type,config) SELECT id,'Representative graph','manual',$1 FROM users WHERE email=$2 RETURNING id",
+            [{ steps }, 'parameters-browser@example.test']);
+          for (let index = 0; index < 3; index++) {
+            await inputPage.getByRole('link', { name: 'Workflows', exact: true }).first().click();
+            await expect(inputPage.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible();
+            const start = await inputPage.evaluate(id => {
+              window.location.hash = '#workflows/' + id;
+              return performance.now();
+            }, fixture.id);
+            await expect(inputPage.locator('.react-flow__node')).toHaveCount(size + 1);
+            durations.push(Math.round(await inputPage.evaluate(() => performance.now()) - start));
+          }
+          console.log(JSON.stringify({ engine, nodes: size + 1, routeToNodesMs: durations }));
         }
-        console.log(JSON.stringify({ engine, nodes: size + 1, routeToNodesMs: durations }));
       }
     } finally {
       try { await browser?.close(); } finally { await group.close(); }

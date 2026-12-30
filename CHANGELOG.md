@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.7
+
+- Record immutable workflow definitions, compare revisions in the editor, and restore a definition as a new revision with any cron schedule paused.
+- Show the accepted revision on new executions and add CLI list, detail, compare and restore commands.
+- Add the deterministic `rename-fields` action and a browser-only mapping example.
+- Verify the static site both at the domain root and under a project path. Skip duplicate or superseded public releases after verification.
+
 ## 1.0.0-rc.6
 
 - Added a separate static project site with prefix-aware routes, documentation, browser simulations and a read-only API reference.

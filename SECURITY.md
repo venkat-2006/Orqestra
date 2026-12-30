@@ -67,6 +67,8 @@ Manual input declarations and submitted values are bounded. Non-secret accepted 
 
 ## Public site exposure
 
+Workflow revision routes reuse authenticated owner scoping and workflow rate limits. The runtime receives read and append privileges on revision rows. Restore requires the current opaque token, revalidates the recorded definition and pauses restored cron schedules. JSON and YAML comparisons render definition content as text. Use non-secret definition values because versions retain old values until workflow deletion. The public site has no user workflow revision data.
+
 The public artifact includes browser-only examples and the API contract. It excludes the dashboard and service routes. Scalar runs in documentation mode and its fetch adapter allows only the same-origin OpenAPI file. The static HTML applies a Content Security Policy via a meta tag. It accepts no account credentials and connects to no orchestration instance. The GitHub Pages server does not offer application response-header configuration. [Hosting boundaries](HOSTING.md)
 
 A future hosted runtime needs its own private PostgreSQL and Redis, operational credentials and owner account. Enforce HTTPS and keep the HTTP action allowlist empty until each destination is reviewed. Preserve the current last-mile DNS filtering, rejection of non-public addresses, and disabled redirects and ambient proxies. Deny access to cloud metadata services at the infrastructure layer as well. Never publish the recovered database, Redis archive or application configuration with the site.

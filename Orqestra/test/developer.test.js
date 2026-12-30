@@ -29,7 +29,7 @@ test('portable JSON and YAML round-trip with no record IDs, dates, or aliases', 
 });
 
 test('action registry validates authoring, isolates local handlers and keeps legacy workers callable', async () => {
-  assert.deepEqual(actions.listActions(), ['log', 'http', 'collect', 'select-fields', 'workflow-inputs']);
+  assert.deepEqual(actions.listActions(), ['log', 'http', 'collect', 'select-fields', 'rename-fields', 'workflow-inputs']);
   assert.equal(actions.getAction('validateAction'), undefined);
   assert.equal(typeof actions.getAction('slow'), 'function');
   assert.throws(() => actions.validateAction({ type: 'slow' }));

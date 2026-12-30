@@ -11,6 +11,7 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
   withDatabase('rollout', async (pool, url) => {
     await prepareRehearsal(pool, url, message => t.diagnostic(message));
     const historical = (await pool.query('SELECT count(*) FROM executions WHERE execution_version IS NULL')).rows[0].count;
+    const managedBefore = (await pool.query('SELECT count(*)::int AS count FROM executions WHERE execution_version=1')).rows[0].count;
     const redisPort = Number(process.env.ORQESTRA_TEST_REDIS_PORT);
     assert.ok(redisPort > 1024 && ![6379, 6380].includes(redisPort));
     const originalTestUrl = new URL(url);
@@ -175,7 +176,7 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       assert.equal((await state(invalid)).failure_code, 'invalid_workflow_snapshot');
       assert.deepEqual(await steps(invalid), []);
       assert.equal((await pool.query('SELECT count(*) FROM executions WHERE execution_version IS NULL')).rows[0].count, historical);
-      assert.equal((await pool.query('SELECT count(*) FROM executions WHERE execution_version=1')).rows[0].count, '4');
+      assert.equal((await pool.query('SELECT count(*)::int AS count FROM executions WHERE execution_version=1')).rows[0].count, managedBefore + 4);
 
       await Promise.all([group.stop(scheduler), group.stop(secondScheduler)]);
       await group.stop(worker);

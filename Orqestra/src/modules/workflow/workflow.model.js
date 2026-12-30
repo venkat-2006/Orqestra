@@ -2,6 +2,21 @@ const pool = require('../../config/db');
 const transaction = require('../../config/transaction');
 const { HttpError } = require('../../utils/httpErrors');
 const { workflowRevision } = require('./workflowRevision');
+const { validateDefinition } = require('./workflowDefinition');
+
+const latestRevision = `(SELECT max(number) FROM workflow_revisions WHERE workflow_id = workflows.id)`;
+
+async function recordRevision(client, workflow, number, source, restoredFrom = null) {
+  const definition = {
+    name: workflow.name, trigger_type: workflow.trigger_type, cron_expression: workflow.cron_expression,
+    schedule_enabled: workflow.trigger_type === 'cron' ? Boolean(workflow.next_run_at) : null,
+    config: workflow.config
+  };
+  await client.query(
+    'INSERT INTO workflow_revisions (workflow_id, number, source, restored_from, definition) VALUES ($1,$2,$3,$4,$5)',
+    [workflow.id, number, source, restoredFrom, definition]);
+  return { ...workflow, revision_number: number };
+}
 
 async function createWorkflow(
   userId,
@@ -11,7 +26,8 @@ async function createWorkflow(
   cronExpression,
   nextRunAt
 ) {
-  const result = await pool.query(
+  return transaction(async client => {
+    const result = await client.query(
     `
     INSERT INTO workflows
     (
@@ -35,7 +51,8 @@ async function createWorkflow(
     ]
   );
 
-  return result.rows[0];
+    return recordRevision(client, result.rows[0], 1, 'created');
+  });
 }
 
 async function getWorkflowsByUser(userId) {
@@ -59,7 +76,7 @@ async function getWorkflowsByUser(userId) {
 async function getWorkflowById(id, userId) {
   const result = await pool.query(
     `
-    SELECT * FROM workflows
+    SELECT workflows.*, ${latestRevision} AS revision_number FROM workflows
     WHERE id = $1 AND user_id = $2
     `,
     [id, userId]
@@ -68,22 +85,61 @@ async function getWorkflowById(id, userId) {
   return result.rows[0];
 }
 
-async function updateWorkflow(id, userId, { name, triggerType, config, cronExpression, nextRunAt }, expected) {
+async function updateWorkflow(id, userId, definition, expected, restoredFrom) {
   return transaction(async client => {
     const { rows: [current] } = await client.query(
       'SELECT * FROM workflows WHERE id = $1 AND user_id = $2 FOR UPDATE', [id, userId]);
     if (!current) throw new HttpError(404, 'Workflow not found');
+    // Read the head after acquiring the row lock, so a waiter sees the committed revision.
+    const { rows: [{ number }] } = await client.query(
+      'SELECT max(number) AS number FROM workflow_revisions WHERE workflow_id = $1', [id]);
+    current.revision_number = number;
     if (expected !== undefined && workflowRevision(current) !== expected) {
       throw new HttpError(412, 'Workflow changed since it was loaded. Keep a copy of your edits before reloading.');
     }
+    if (restoredFrom !== undefined) {
+      const { rows: [revision] } = await client.query(
+        'SELECT definition FROM workflow_revisions WHERE workflow_id = $1 AND number = $2', [id, restoredFrom]);
+      if (!revision) throw new HttpError(404, 'Workflow revision not found');
+      const { schedule_enabled: _enabled, ...recorded } = revision.definition;
+      definition = validateDefinition({
+        ...recorded, ...(recorded.trigger_type === 'cron' && { schedule_enabled: false })
+      });
+    }
+    const { name, triggerType, config, cronExpression, nextRunAt } = definition;
     const { rows: [workflow] } = await client.query(
     `UPDATE workflows SET name = $3, trigger_type = $4, config = $5, cron_expression = $6,
          next_run_at = CASE WHEN trigger_type = 'cron' AND $4 = 'cron' AND cron_expression = $6
            AND next_run_at IS NOT NULL AND $7::timestamp IS NOT NULL THEN next_run_at ELSE $7::timestamp END
      WHERE id = $1 AND user_id = $2 RETURNING *`,
       [id, userId, name, triggerType, config, cronExpression, nextRunAt]);
-    return workflow;
+    workflow.revision_number = number;
+    if (restoredFrom === undefined && workflowRevision(workflow) === workflowRevision(current)) return workflow;
+    return recordRevision(client, workflow, (number ?? 0) + 1,
+      restoredFrom === undefined ? 'edited' : 'restored', restoredFrom);
   });
+}
+
+async function listRevisions(id, userId, before, limit) {
+  const { rows } = await pool.query(
+    `SELECT r.number, r.recorded_at, r.source, r.restored_from
+       FROM workflows w LEFT JOIN LATERAL (
+         SELECT number, recorded_at, source, restored_from FROM workflow_revisions
+         WHERE workflow_id = w.id AND ($3::integer IS NULL OR number < $3)
+         ORDER BY number DESC LIMIT $4
+       ) r ON true WHERE w.id = $1 AND w.user_id = $2
+       ORDER BY r.number DESC`, [id, userId, before, limit]);
+  if (!rows.length) throw new HttpError(404, 'Workflow not found');
+  return rows.filter(row => row.number !== null);
+}
+
+async function getRevision(id, userId, number) {
+  const { rows: [revision] } = await pool.query(
+    `SELECT r.number, r.recorded_at, r.source, r.restored_from, r.definition
+       FROM workflow_revisions r JOIN workflows w ON w.id = r.workflow_id
+       WHERE w.id = $1 AND w.user_id = $2 AND r.number = $3`, [id, userId, number]);
+  if (!revision) throw new HttpError(404, 'Workflow revision not found');
+  return revision;
 }
 
 async function deleteWorkflow(id, userId) {
@@ -140,6 +196,8 @@ module.exports = {
   getWorkflowsByUser,
   getWorkflowById,
   updateWorkflow,
+  listRevisions,
+  getRevision,
   deleteWorkflow,
   getDueCronWorkflows
 };

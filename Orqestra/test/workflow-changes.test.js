@@ -13,9 +13,25 @@ test('the revision covers editable content and ignores scheduler progress and ob
   assert.equal(workflowRevision({ ...row, next_run_at: 'after', config: { steps: [{ type: 'log', id: 'log' }] } }), revision);
   assert.notEqual(workflowRevision({ ...row, next_run_at: null }), revision);
   assert.notEqual(workflowRevision({ ...row, id: 2 }), revision);
+  assert.notEqual(workflowRevision({ ...row, revision_number: 1 }), workflowRevision({ ...row, revision_number: 3 }));
   assert.notEqual(workflowRevision({ ...row, config: { ...row.config, editor_layout: [{ id: 'log', x: 2, y: 6 }] } }), revision);
   assert.equal(readExpectedRevision(revision), revision);
   assert.throws(() => readExpectedRevision(revision + ',' + revision), { statusCode: 400 });
+});
+
+test('rename-fields projects own keys into distinct safe names and matches its public simulation', async () => {
+  const { simulationPlan } = await import('../web/src/simulation.mjs');
+  const { templateById } = await import('../web/src/catalog.mjs');
+  const { steps } = templateById('renaming');
+  const step = steps[1];
+  const input = Object.assign(Object.create({ region: 'inherited' }), { message: 'Report ready' });
+  const result = await registry.getAction(step.type)(step, { dependencyOutputs: { 'make-report': input } });
+  assert.deepEqual(result, { values: { summary: 'Report ready' }, missing: ['region'] });
+  assert.deepEqual(simulationPlan(steps).at(-1).output, result);
+  for (const mapping of [[{ from:'message', to:'__proto__' }],
+    [{ from:'message', to:'same' }, { from:'region', to:'same' }]]) {
+    assert.throws(() => registry.validateAction({ ...step, mapping }), /unique field mappings/);
+  }
 });
 
 test('change previews separate layout, action and dependency changes without including values', async () => {

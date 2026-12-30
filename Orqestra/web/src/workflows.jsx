@@ -5,6 +5,7 @@ import { runWorkflow } from './client.mjs';
 import { connectDependency } from './simulation.mjs';
 import { workflowChanges } from './workflow-changes.mjs';
 import { InputAuthoring } from './input-authoring.jsx';
+import { RevisionHistory } from './revision-history.jsx';
 import { templateById, workflowDocument } from './catalog.mjs';
 import { Code } from './identity';
 import { stringify } from 'yaml';
@@ -152,6 +153,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const [revision,setRevision] = useState(0);
   const [schedulePreview,setSchedulePreview] = useState();
   const [saved,setSaved] = useState(initial);
+  const [showHistory,setShowHistory] = useState(false);
   const [undo,setUndo] = useState([]);
   const [redo,setRedo] = useState([]);
   const [confirm, setConfirm] = useState(false);
@@ -248,13 +250,21 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
     }
   });
 
+  const restore = number => interact(async () => {
+    const result = await api('/workflows/' + id + '/revisions/' + number + '/restore', { method:'POST', revision:saved.revision });
+    const restored = { ...result, schedule_enabled: Boolean(result.next_run_at) };
+    setWorkflow(restored); setSaved(restored); setSelected(restored.config.steps[0]?.id);
+    setUndo([]); setRedo([]); setRevision(value => value + 1); setReview(false);
+    setNotice('Restored as revision #' + result.revision_number + '.');
+  });
+
   function append(type, copy) {
     if(steps.length>=100)return;
     let index=steps.length+1;
     while(steps.some(current=>current.id==='step-'+index))index++;
     const newId='step-'+index;
     const defaults=type==='http'?{method:'GET',url:'https://example.com/',timeout:5000}:type==='log'?{message:''}:
-      type==='select-fields'?{fields:['message']}:{};
+      type==='select-fields'?{fields:['message']}:type==='rename-fields'?{mapping:[{from:'message',to:'summary'}]}:{};
     setSteps([...steps,{...defaults,...copy,id:newId,type}]);
     setSelected(newId);
   }
@@ -293,11 +303,14 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         {runPending ? 'Retry run request' : 'Run saved workflow'}</button>}
       {id && <button className="button" aria-expanded={review} aria-controls={review ? 'workflow-change-review' : undefined}
         disabled={!dirty && !review} onClick={() => setReview(value => !value)}>{review ? 'Hide changes' : 'Review changes'}</button>}
+      {id && <button className="button" aria-expanded={showHistory} aria-controls={showHistory ? 'workflow-history' : undefined}
+        onClick={() => setShowHistory(value => !value)}>Revision history</button>}
       <button className="button primary" disabled={busy || Boolean(graphError)} onClick={save}>Save workflow</button>
     </>} />
     {busy && <Notice>Working…</Notice>}
     {error && <Notice error={error} />}
     {notice && <Notice>{notice}</Notice>}
+    {showHistory && <RevisionHistory api={api} id={id} saved={saved} busy={busy} dirty={dirty} onRestore={restore}/>}
     {showInputs && inputFields.length > 0 && <section className="panel workflow-review" aria-labelledby="run-input-heading">
       <div className="workflow-review-intro"><h2 id="run-input-heading">Run inputs</h2>
         <p className="muted">Inputs are saved with this execution. Use non-secret values.</p>

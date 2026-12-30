@@ -45,7 +45,12 @@ export const catalog = [
     output:'An object containing the region and reporting period.', demoInputs:{ region:'west',days:7 },
     inputs:[{ name:'region',type:'string',required:true },{ name:'days',type:'integer',default:7 }],
     steps:[{ id:'parameters',type:'workflow-inputs' },
-      { id:'report-request',type:'select-fields',fields:['region','days'],depends_on:['parameters'] }] }
+      { id:'report-request',type:'select-fields',fields:['region','days'],depends_on:['parameters'] }] },
+  { id:'renaming', name:'Map report fields', category:'Data transformation', difficulty:'Beginner',
+    description:'Rename a report field for its destination and see which requested fields were absent.',
+    output:'A summary field and a list of missing source fields.',
+    steps:[log('make-report','Report ready'), { id:'rename-report',type:'rename-fields',depends_on:['make-report'],
+      mapping:[{from:'message',to:'summary'},{from:'region',to:'territory'}] }] }
 ];
 
 export const templateById = id => catalog.find(item => item.id === id);

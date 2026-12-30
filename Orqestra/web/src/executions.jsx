@@ -203,6 +203,7 @@ export function ExecutionDetails({ api, id }) {
           <div><dt>Status</dt><dd><Status value={execution.status} /></dd></div>
           <div><dt>Trigger</dt><dd>{execution.trigger_type || 'Unknown'}</dd></div>
           <div><dt>Workflow</dt><dd><a href={'#workflows/' + execution.workflow_id}>#{execution.workflow_id}</a></dd></div>
+          {execution.workflow_revision_number && <div><dt>Workflow revision</dt><dd>#{execution.workflow_revision_number}</dd></div>}
           <div><dt>Worker attempts</dt><dd>{execution.attempts_started ?? '—'}</dd></div>
           <div><dt>Duration</dt><dd>{durationOf(execution)}</dd></div>
           <div><dt>Started</dt><dd>{displayDate(execution.started_at)}</dd></div>

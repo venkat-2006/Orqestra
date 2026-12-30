@@ -182,7 +182,7 @@ async function getExecutionById(id, userId) {
     `
     SELECT id, workflow_id, user_id, status, started_at, finished_at,
            duration_ms, moved_to_dlq, final_failure_reason, failure_code, attempts_started,
-           scheduled_for, execution_version, workflow_snapshot
+           scheduled_for, execution_version, workflow_snapshot, workflow_revision_number
     FROM executions
     WHERE id = $1
       AND user_id = $2

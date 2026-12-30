@@ -11,11 +11,14 @@ async function insertIntent(client, workflow, occurrence = null, inputs) {
     snapshot = definition;
   }
   if (inputs !== undefined) snapshot = { ...snapshot, accepted_inputs: inputs };
+  // The caller holds the workflow row lock. Read the revision in a fresh statement.
+  const { rows: [{ revision }] } = await client.query(
+    'SELECT max(number) AS revision FROM workflow_revisions WHERE workflow_id = $1', [workflow.id]);
   const { rows: [execution] } = await client.query(
-    `INSERT INTO executions (workflow_id, user_id, status, execution_version, workflow_snapshot, scheduled_for, started_at)
-     VALUES ($1, $2, 'pending', 1, $3, $4, NULL)
+    `INSERT INTO executions (workflow_id, user_id, status, execution_version, workflow_snapshot, scheduled_for, started_at, workflow_revision_number)
+     VALUES ($1, $2, 'pending', 1, $3, $4, NULL, $5)
      RETURNING id`,
-    [workflow.id, workflow.user_id, snapshot, occurrence]
+    [workflow.id, workflow.user_id, snapshot, occurrence, revision]
   );
   await client.query('UPDATE executions SET queue_job_id = $2 WHERE id = $1',
     [execution.id, 'execution-' + execution.id]);

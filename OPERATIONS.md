@@ -135,6 +135,12 @@ The private verification listener accepted one log-only run, `4629`, which recor
 
 GitHub Pages serves the public documentation and browser-only examples over HTTPS. The Pages artifact has no authenticated dashboard, live Fastify API, persistent workers or backing databases. The recovered installation remains private. [Public website](https://venkat-2006.github.io/Orqestra/) · [Hosting boundaries](HOSTING.md)
 
+### 1.0.0-rc.7 cutover requirements
+
+Rehearse migration `0007_workflow_revision_history.sql` against a fresh backup in isolation. Verify one labeled baseline per existing workflow and a null revision number on all previous executions. Compare original row projections, migration checksums and queue fingerprints before and after cutover. While intake is frozen, apply only pending migration 0007 with the separate migration role. Grant the existing runtime role only SELECT and INSERT on `public.workflow_revisions`. A separate role must own the table.
+
+After startup, verify all five roles and keep listeners on loopback, signup disabled and cron paused. Use one private log-only workflow to verify a newly recorded revision, its execution association, successful checkpoints and CLI idempotent replay. If the old runtime must be brought back, keep workflow writes frozen until a forward fix or a reviewed recovery has restored the revision guarantee. Leave the additive migration and its evidence in place.
+
 ### 1.0.0-rc.5 cutover requirements
 
 The candidate uses existing tables and the immutable JSONB execution snapshot. Preflight should report no pending migrations. Capture fresh PostgreSQL and Redis backups, verify their checksums and isolated restores, and compare the frozen original database digests, six migration entries, historical unmanaged executions and actual retained Redis job evidence. Keep cron polling paused and verify all five loopback services and their heartbeats during the log-only smoke.

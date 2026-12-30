@@ -9,7 +9,7 @@ import { preview } from './public-scenario.mjs';
 const root = resolve('dist/public-site');
 const version = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml' };
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain' };
 let base, server, browser;
 
 try {
@@ -76,6 +76,11 @@ try {
   assert.equal((await contract.json()).info.version, version);
   assert.equal((await page.request.get(target('dashboard/'))).status(), 404);
   assert.equal((await page.request.get(target('live'))).status(), 404);
+  const robots = await page.request.get(target('robots.txt'));
+  assert.ok(robots.ok());
+  const canonical = new URL(await page.locator('link[rel=canonical]').getAttribute('href'));
+  const sitemap = new URL('sitemap.xml', new URL(base.pathname, canonical.origin));
+  assert.ok((await robots.text()).includes('Sitemap: ' + sitemap.href));
   assert.deepEqual(unexpected, []);
   console.log('Public site routes, read-only API reference and absent runtime endpoints verified.');
 } finally {

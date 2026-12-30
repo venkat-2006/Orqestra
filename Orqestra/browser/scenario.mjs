@@ -120,6 +120,18 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   await expect(summary.locator('..').locator('pre')).toContainText('Phase 8 browser smoke');
   if(collect) await expect(summary.locator('..').locator('pre')).toContainText('region');
   await preview(page,'11-execution-details');
+  await expect(page.getByText('Workflow revision', { exact:true })).toBeVisible();
+  await page.getByRole('link', { name:'#' + workflow, exact:true }).click();
+  await page.getByRole('button', { name:'Revision history', exact:true }).click();
+  await page.getByLabel('Recorded revision').selectOption('1');
+  await expect(page.getByRole('heading', { name:'Revision #1', exact:true })).toBeVisible();
+  await expect(page.locator('.revision-columns .flow-canvas')).toHaveCount(2);
+  await preview(page,'20-revision-comparison');
+  await page.getByLabel('Comparison view').selectOption('yaml');
+  await expect(page.getByRole('region', { name:'Revision history' }).locator('pre').first()).toContainText('trigger_type: manual');
+  await page.getByRole('button', { name:'Restore this revision' }).click();
+  await page.getByRole('button', { name:'Confirm restore' }).click();
+  await expect(page.getByRole('status').filter({ hasText:/Restored as revision #/ })).toBeVisible();
   await page.getByRole('link', { name: 'Executions', exact: true }).click();
   await expect(page.getByRole('link', { name: '#' + execution, exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Operations', exact: true }).click();

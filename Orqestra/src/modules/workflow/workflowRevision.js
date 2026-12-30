@@ -10,7 +10,8 @@ function canonical(value) {
 function workflowRevision(workflow) {
   return createHash('sha256').update(canonical([
     1, String(workflow.id), workflow.name, workflow.trigger_type, workflow.cron_expression,
-    workflow.trigger_type === 'cron' && Boolean(workflow.next_run_at), workflow.config
+    workflow.trigger_type === 'cron' && Boolean(workflow.next_run_at), workflow.config,
+    workflow.revision_number ?? null
   ])).digest('hex');
 }
 

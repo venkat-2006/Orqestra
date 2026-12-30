@@ -1,5 +1,7 @@
 # Production deployment
 
+The rc.7 database migration captures a labeled baseline from each current workflow. The runtime needs SELECT and INSERT on the revision table. Apply the deployment grants from the separate owner or migration role, and freeze workflow writes if temporarily returning to a runtime that predates revision recording. [Cutover requirements](OPERATIONS.md#100-rc7-cutover-requirements)
+
 The hosted orchestration runtime needs an always-on supervisor for all five roles and private, authenticated PostgreSQL and Redis. Use the supplied Linux `systemd` unit and release archive, with separate migration credentials, HTTPS at the proxy, and signup and cron disabled. The public Pages build requires no application secrets. [Hosting decisions and public artifact](HOSTING.md)
 
 Use the versioned archive according to [INSTALL.md](INSTALL.md). Orqestra runs a Fastify API with a same-origin dashboard, an execution worker, a transactional outbox dispatcher with reconciliation, a DLQ consumer and a cron scheduler. PostgreSQL owns workflows, snapshots, checkpoints, receipts and durable execution state. Redis retains delivery evidence. Both must be restored and reconciled together after data loss.

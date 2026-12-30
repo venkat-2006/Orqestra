@@ -121,6 +121,16 @@ body{background:var(--bg);color:var(--fg)}
 .workspace .editor-toolbar input{width:min(155px,100%)}
 .workflow-review{display:grid;grid-template-columns:minmax(12rem,1fr) minmax(0,2fr);gap:1.25rem;margin-block:1rem;border-inline-start:3px solid var(--accent-2)}
 .workflow-review-intro p{margin-block:.45rem 0;max-width:34ch}
+.revision-history{display:grid;gap:1rem;margin-block:1rem;border-inline-start:3px solid var(--accent-2)}
+.revision-history>.workflow-review-intro p{max-width:65ch}
+.revision-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:1rem;max-width:44rem}
+.revision-restore{justify-self:start}
+.revision-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem}
+.revision-columns>div{min-width:0}
+.revision-columns h3{margin-bottom:.5rem}
+.revision-columns pre{max-height:24rem;overflow:auto}
+.revision-changes{display:grid;gap:.4rem;margin:0;padding-inline-start:1.35rem}
+@media(max-width:500px){.revision-controls{grid-template-columns:minmax(0,1fr);gap:.65rem}}
 .workflow-change-list{min-width:0;margin:0;padding:0;list-style:none}
 .workflow-change-list li{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:.5rem;padding:.5rem 0;align-items:start}
 .workflow-change-list li+li{border-top:1px solid var(--line)}

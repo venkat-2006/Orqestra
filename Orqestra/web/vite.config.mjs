@@ -55,6 +55,13 @@ export default defineConfig(({ mode }) => {
         schema.servers = [];
         this.emitFile({ type: 'asset', fileName: 'openapi.json', source: JSON.stringify(schema, null, 2) + '\n' });
         this.emitFile({ type: 'asset', fileName: '.nojekyll', source: '' });
+        const robots = readFileSync(new URL('public/robots.txt', root), 'utf8');
+        this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots.trimEnd() + '\nSitemap: ' +
+          new URL('sitemap.xml', origin).href + '\n' });
+        this.emitFile({ type: 'asset', fileName: '404.html', source: '<!doctype html><html lang="en"><meta charset="utf-8">' +
+          '<meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">' +
+          '<title>Page unavailable · Orqestra</title><main><h1>Page unavailable</h1>' +
+          '<p><a href="' + origin.pathname + '">Return to Orqestra</a></p></main></html>' });
       }
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml',
         source: '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
