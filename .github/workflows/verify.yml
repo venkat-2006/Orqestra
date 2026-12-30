@@ -64,6 +64,7 @@ jobs:
       - name: Verify the project-path static build
         env:
           ORQESTRA_PUBLIC_ORIGIN: https://example.test/preview/
+          ORQESTRA_FALLBACK_CANONICAL: https://orqestra-engine.vercel.app/
         run: |
           npm run web:public
           node browser/site-smoke.mjs
@@ -96,7 +97,7 @@ jobs:
 
   public-site:
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (vars.ORQESTRA_PAGES_FALLBACK_ONLY != 'true' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -118,12 +119,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           CANDIDATE_SHA: ${{ github.sha }}
+          FALLBACK_PRIMARY: ${{ vars.ORQESTRA_PAGES_FALLBACK_ONLY == 'true' && 'https://orqestra-engine.vercel.app/' || '' }}
         run: |
           source=$(git -C .. ls-tree HEAD -- Orqestra/web Orqestra/docs/openapi.json Orqestra/package.json Orqestra/package-lock.json | git hash-object --stdin)
           echo "source=$source" >> "$GITHUB_OUTPUT"
           main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
           if [[ "$main" != "$CANDIDATE_SHA" ]]; then
             echo "Publishing skipped. Main has advanced to $main."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$FALLBACK_PRIMARY" && "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ]] &&
+               curl --fail --silent --max-time 10 "${SITE_URL%/}/robots.txt?candidate=$CANDIDATE_SHA" |
+               grep -Fxq "Sitemap: ${FALLBACK_PRIMARY}sitemap.xml"; then
+            echo "GitHub Pages is already configured as a fallback. Refresh it with workflow_dispatch."
             echo "needed=false" >> "$GITHUB_OUTPUT"
           elif [[ "$(curl --fail --silent --max-time 10 "${SITE_URL%/}/_orqestra-source.txt?candidate=$CANDIDATE_SHA")" == "$source" ]]; then
             echo "The verified product tree is already public."
@@ -141,6 +148,7 @@ jobs:
         if: steps.plan.outputs.needed == 'true'
         env:
           ORQESTRA_PUBLIC_ORIGIN: ${{ steps.pages.outputs.base_url }}
+          ORQESTRA_FALLBACK_CANONICAL: ${{ vars.ORQESTRA_PAGES_FALLBACK_ONLY == 'true' && 'https://orqestra-engine.vercel.app/' || '' }}
           SITE_SOURCE: ${{ steps.plan.outputs.source }}
         run: |
           npm run web:public

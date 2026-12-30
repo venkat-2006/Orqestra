@@ -141,6 +141,16 @@ Rehearse migration `0007_workflow_revision_history.sql` against a fresh backup i
 
 After startup, verify all five roles and keep listeners on loopback, signup disabled and cron paused. Use one private log-only workflow to verify a newly recorded revision, its execution association, successful checkpoints and CLI idempotent replay. If the old runtime must be brought back, keep workflow writes frozen until a forward fix or a reviewed recovery has restored the revision guarantee. Leave the additive migration and its evidence in place.
 
+### Verified 1.0.0-rc.7 cutover
+
+Release commit `e4e2ef3` passed the full GitHub Actions run, including Chromium, Firefox, WebKit, the packaged least-privilege install and reproducible packaging. Two native builds produced SHA-256 `48fa63e70628ad51fd90a6e75274423bb4d4952ea28be83aefa73296939d4d51`. [Verified CI](https://github.com/venkat-2006/Orqestra/actions/runs/52720123333)
+
+Fresh PostgreSQL and Redis backups passed checksum and isolated restore checks. Migration 0007 added 29 accurately labeled workflow baselines. All original row digests and 184 unmanaged executions matched before and after migration. The runtime received SELECT and INSERT on the new history table. No original execution was assigned an inferred revision. PostgreSQL SCRAM authentication and Redis authentication remained in place.
+
+The private log-only execution `4630` wrote two successful checkpoints and returned the same identity on CLI replay. The original history, idempotency receipts and all 1,086 pre-existing Redis jobs matched. The smoke added one completed job. HTTP signup stayed disabled and the disposable account was provisioned by the existing account service. The temporary API exited and all five normal roles were verified on loopback. Cron remains paused.
+
+Ubuntu WSL stopped between foreground sessions and temporarily removed the Windows localhost route to Redis. A hidden foreground WSL session now keeps the existing Redis service reachable without changing authentication, binds or persistence. On native startup after a host reboot, confirm Ubuntu is active and run application preflight before restarting the roles. [Public Vercel site](https://orqestra-engine.vercel.app/)
+
 ### 1.0.0-rc.5 cutover requirements
 
 The candidate uses existing tables and the immutable JSONB execution snapshot. Preflight should report no pending migrations. Capture fresh PostgreSQL and Redis backups, verify their checksums and isolated restores, and compare the frozen original database digests, six migration entries, historical unmanaged executions and actual retained Redis job evidence. Keep cron polling paused and verify all five loopback services and their heartbeats during the log-only smoke.

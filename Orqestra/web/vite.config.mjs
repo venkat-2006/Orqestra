@@ -20,6 +20,11 @@ export default defineConfig(({ mode }) => {
     throw new Error('Invalid Orqestra public site URL');
   }
   if (origin && !origin.pathname.endsWith('/')) origin.pathname += '/';
+  const fallbackCanonical = process.env.ORQESTRA_FALLBACK_CANONICAL;
+  const primary = fallbackCanonical ? new URL(fallbackCanonical) : origin;
+  if (fallbackCanonical && (!siteOnly || primary.protocol !== 'https:' || primary.href !== primary.origin + '/')) {
+    throw new Error('The fallback canonical URL must be a public HTTPS root');
+  }
   const base = siteOnly ? origin.pathname : '/';
   let developmentServer;
   const staticHome = {
@@ -41,12 +46,13 @@ export default defineConfig(({ mode }) => {
     name: 'orqestra-index-metadata',
     transformIndexHtml(html, { path }) {
       if (!origin || path.startsWith('/dashboard/')) return html;
-      const url = new URL(path.replace(/^\//, '').replace(/index\.html$/, ''), origin).href;
+      const url = new URL(path.replace(/^\//, '').replace(/index\.html$/, ''), primary).href;
       const policy = { tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy',
         content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" } };
-      return { html: html.replace('content="/brand/social.png"', 'content="' + new URL('brand/social.png', origin).href + '"'),
+      return { html: html.replace('content="/brand/social.png"', 'content="' + new URL('brand/social.png', primary).href + '"'),
         tags: [{ tag: 'link', attrs: { rel: 'canonical', href: url } },
-          { tag: 'meta', attrs: { property: 'og:url', content: url } }, ...(siteOnly ? [policy] : [])] };
+          { tag: 'meta', attrs: { property: 'og:url', content: url } }, ...(siteOnly ? [policy] : []),
+          ...(fallbackCanonical ? [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, follow' } }] : [])] };
     },
     generateBundle() {
       if (!origin) return;
@@ -57,7 +63,7 @@ export default defineConfig(({ mode }) => {
         this.emitFile({ type: 'asset', fileName: '.nojekyll', source: '' });
         const robots = readFileSync(new URL('public/robots.txt', root), 'utf8');
         this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots.trimEnd() + '\nSitemap: ' +
-          new URL('sitemap.xml', origin).href + '\n' });
+          new URL('sitemap.xml', primary).href + '\n' });
         this.emitFile({ type: 'asset', fileName: '404.html', source: '<!doctype html><html lang="en"><meta charset="utf-8">' +
           '<meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">' +
           '<title>Page unavailable · Orqestra</title><main><h1>Page unavailable</h1>' +
@@ -65,7 +71,7 @@ export default defineConfig(({ mode }) => {
       }
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml',
         source: '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-          pages.filter(page => page !== 'dashboard/').map(page => '<url><loc>' + origin.href + page + '</loc></url>').join('') + '</urlset>' });
+          pages.filter(page => page !== 'dashboard/').map(page => '<url><loc>' + primary.href + page + '</loc></url>').join('') + '</urlset>' });
     }
   };
   return {

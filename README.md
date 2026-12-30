@@ -6,7 +6,7 @@ Define versioned DAG workflows, trigger them manually or on a schedule, and insp
 
 ## Install the release candidate
 
-Use the versioned `1.0.0-rc.6` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Hosting options](HOSTING.md)
+Use the versioned `1.0.0-rc.7` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Hosting options](HOSTING.md)
 
 The public site at `/` links to the browser-only playground, workflow templates and developer documentation. Authenticated workflow management stays at `/dashboard/`. The playground uses local simulation data and never submits work to the API.
 
@@ -82,6 +82,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. The recovered local host runs `1.0.0-rc.6` on loopback with cron polling paused and authenticated PostgreSQL and Redis connections. The public project site serves documentation, the playground, templates and the API contract. The workspace and execution runtime are available through a private Orqestra installation. [Public project site](https://venkat-2006.github.io/Orqestra/) · [Verified release](OPERATIONS.md#verified-100-rc6-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
+All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.7` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public project site serves developer documentation, the playground, templates and the API contract. The private workspace includes owner-scoped revision history and safe restoration. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc7-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
 Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)

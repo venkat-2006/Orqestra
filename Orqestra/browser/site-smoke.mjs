@@ -19,7 +19,7 @@ try {
     if (!base.pathname.endsWith('/')) base.pathname += '/';
   } else {
     const home = await readFile(resolve(root, 'index.html'), 'utf8');
-    const canonical = new URL(home.match(/<link rel="canonical" href="([^"]+)"/)?.[1]);
+    const canonical = new URL(process.env.ORQESTRA_PUBLIC_ORIGIN ?? home.match(/<link rel="canonical" href="([^"]+)"/)?.[1]);
     server = createServer(async (req, res) => {
       try {
         const pathname = decodeURIComponent(new URL(req.url, canonical).pathname);
@@ -79,7 +79,9 @@ try {
   const robots = await page.request.get(target('robots.txt'));
   assert.ok(robots.ok());
   const canonical = new URL(await page.locator('link[rel=canonical]').getAttribute('href'));
-  const sitemap = new URL('sitemap.xml', new URL(base.pathname, canonical.origin));
+  const robotMeta = await page.evaluate(() => document.querySelector('meta[name=robots]')?.content);
+  const rootPath = robotMeta === 'noindex, follow' ? '/' : base.pathname;
+  const sitemap = new URL('sitemap.xml', new URL(rootPath, canonical.origin));
   assert.ok((await robots.text()).includes('Sitemap: ' + sitemap.href));
   assert.deepEqual(unexpected, []);
   console.log('Public site routes, read-only API reference and absent runtime endpoints verified.');
