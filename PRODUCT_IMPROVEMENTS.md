@@ -20,9 +20,10 @@ Revision history records creation, edits and safe restores in the workflow trans
 
 ## rc.8 priorities
 
-1. Provision a separate persistent hosted runtime after approval of an appropriately sized plan and backup budget.
-2. Measure drag, pan and zoom on dense graphs and reduce graph and Scalar costs on slower devices.
-3. Add changed-line highlights to revision comparisons and a typed OpenAPI client with explicit timeout and idempotency handling.
+1. Establish a private hosted staging workspace with synthetic fixtures, verified recovery and separate credentials.
+2. Deliver application-to-workflow integration with the JavaScript and TypeScript SDK, workflow-as-code examples and an owner quota.
+3. Add OAuth, scoped service keys, verified webhooks and encrypted action credentials before opening signup or execution to the public.
+4. Add durable conditional branching after specifying skip, join and recovery semantics. Continue dense-graph interaction profiling after these adoption gates.
 
 ## Next-release candidates
 

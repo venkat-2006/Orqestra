@@ -10,6 +10,7 @@ GRANT SELECT, INSERT, UPDATE ON public.executions, public.execution_steps,
   public.execution_outbox, public.execution_failures TO orqestra_runtime;
 GRANT SELECT, INSERT ON public.api_idempotency TO orqestra_runtime;
 GRANT SELECT, INSERT ON public.workflow_revisions TO orqestra_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.execution_daily_quota TO orqestra_runtime;
 GRANT SELECT ON public.orqestra_schema_migrations TO orqestra_runtime;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO orqestra_runtime;
 COMMIT;

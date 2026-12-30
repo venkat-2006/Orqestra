@@ -1,4 +1,4 @@
-# Install Orqestra 1.0.0-rc.7
+# Install Orqestra 1.0.0-rc.8
 
 Orqestra runs developer workflow DAGs from manual requests or cron schedules. It uses one API with a packaged dashboard and four background processes. Use an up-to-date Node.js 22 LTS (22.13 or newer) or 24 LTS, npm, PostgreSQL 16, and Redis 7. Docker is optional. Windows can use native PostgreSQL and Redis in WSL Ubuntu. Linux can run both native services.
 
@@ -8,18 +8,18 @@ Obtain the application tarball and SHA256SUMS.txt from the approved release cand
 
 ~~~powershell
 Get-Content SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.7.tgz
-New-Item -ItemType Directory ./orqestra-rc7
-tar -xzf ./orqestra-1.0.0-rc.7.tgz -C ./orqestra-rc7
-Set-Location ./orqestra-rc7/package
+Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.8.tgz
+New-Item -ItemType Directory ./orqestra-rc8
+tar -xzf ./orqestra-1.0.0-rc.8.tgz -C ./orqestra-rc8
+Set-Location ./orqestra-rc8/package
 npm.cmd ci --omit=dev
 ~~~
 
 ~~~sh
 sha256sum -c SHA256SUMS.txt
-mkdir orqestra-rc7
-tar -xzf ./orqestra-1.0.0-rc.7.tgz -C orqestra-rc7
-cd orqestra-rc7/package
+mkdir orqestra-rc8
+tar -xzf ./orqestra-1.0.0-rc.8.tgz -C orqestra-rc8
+cd orqestra-rc8/package
 npm ci --omit=dev
 ~~~
 

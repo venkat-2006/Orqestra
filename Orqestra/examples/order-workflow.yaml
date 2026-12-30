@@ -1,0 +1,24 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Process paid order
+  trigger_type: manual
+  config:
+    inputs:
+      - name: order_id
+        type: string
+        required: true
+      - name: total_cents
+        type: integer
+        required: true
+    steps:
+      - id: order
+        type: workflow-inputs
+      - id: reporting-record
+        type: rename-fields
+        depends_on: [order]
+        mapping:
+          - from: order_id
+            to: order_reference
+          - from: total_cents
+            to: amount_cents

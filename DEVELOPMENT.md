@@ -1,5 +1,30 @@
 # Developer guide
 
+## Integrate an application event
+
+Import `examples/order-workflow.yaml` once using the CLI, and save the returned workflow ID in your application configuration. Install the SDK from the extracted release into an existing Node.js application with `npm install /path/to/package/sdk`. Use a test account on an isolated Orqestra instance, then provide its session JWT through your server's secret store.
+
+```js
+import { OrqestraClient } from '@orqestra/sdk';
+
+const client = new OrqestraClient({
+  origin: process.env.ORQESTRA_API_ORIGIN,
+  token: process.env.ORQESTRA_SESSION_TOKEN
+});
+const workflowId = process.env.ORDER_WORKFLOW_ID;
+
+// Run this in the consumer of your application's persisted order outbox.
+export async function handlePaidOrder(event) {
+  const receipt = await client.triggerWorkflow(workflowId, {
+    idempotencyKey: `paid-order-${event.id}`,
+    inputs: { order_id: event.orderId, total_cents: event.totalCents }
+  });
+  return receipt.execution_id;
+}
+```
+
+Use a stable application event ID that fits the API's key rules. Persist the returned execution ID before acknowledging the input event. If the response was lost, send the same key and input fields. Check status with `client.getExecution(executionId)` or open the execution in the dashboard and inspect the `reporting-record` checkpoint. The example transforms a real run's typed inputs without contacting a third-party service. [Hosted staging](HOSTED_STAGING.md)
+
 ## Workflow revisions
 
 Use `orqestra workflow revisions <id>` to list saved definitions and `orqestra workflow compare <id> <older> <newer>` for structured comparison. To restore a revision, read the current token through `orqestra workflow inspect <id>` and pass it to `orqestra workflow restore <id> <number> --revision <token>`. The same flow is available in the editor and through the OpenAPI contract.

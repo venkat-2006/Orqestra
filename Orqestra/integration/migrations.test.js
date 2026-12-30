@@ -14,7 +14,8 @@ const contracts = '0004_http_replay_contract.sql';
 const failures = '0005_durable_failure_evidence.sql';
 const idempotency = '0006_api_idempotency.sql';
 const revisions = '0007_workflow_revision_history.sql';
-const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency, revisions];
+const quota = '0008_execution_daily_quota.sql';
+const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency, revisions, quota];
 const cli = join(__dirname, '../scripts/migrate.js');
 
 test('fresh database supports read-only status, concurrent apply, and idempotent rerun', () =>

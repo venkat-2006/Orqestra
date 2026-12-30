@@ -8,6 +8,7 @@ const { test } = require('node:test');
 const { withDatabase } = require('./environment');
 const { runMigrations } = require('../src/config/migrations');
 const { allocatePorts, services, waitFor } = require('./process-fixtures');
+const { OrqestraClient } = require('../sdk');
 
 test('developer endpoints preserve ownership and snapshots, and the CLI works against the real API', { timeout: 65000 }, () =>
   withDatabase('developer', async (pool, databaseUrl) => {
@@ -94,6 +95,12 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       assert.equal(detail.snapshot[1].id, 'summary');
       assert.equal(Object.hasOwn(detail.snapshot[0], 'message'), false);
       assert.equal(detail.execution.workflow_revision_number, 2);
+      const sdk = new OrqestraClient({ origin, token });
+      const otherSdk = new OrqestraClient({ origin, token: other.token });
+      assert.equal((await sdk.getWorkflow(workflow.id)).name, 'Edited');
+      assert.equal((await sdk.triggerWorkflow(workflow.id, { idempotencyKey: key })).execution_id, receipt.execution_id);
+      assert.equal((await sdk.getExecution(receipt.execution_id)).execution.id, receipt.execution_id);
+      await assert.rejects(otherSdk.getExecution(receipt.execution_id), { name: 'OrqestraApiError', status: 404 });
       await api('/ops/status', 401, { token });
       await api('/ops/status', 200, { token: operator });
       assert.equal((await api('/openapi.json', 200)).openapi, '3.1.0');

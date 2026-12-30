@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.8
+
+- Ship a server-side JavaScript and TypeScript SDK for saved definitions, manual execution receipts and checkpoint inspection.
+- Add opt-in daily execution admission quotas shared by manual and scheduled intake.
+- Provide a private hosted-staging profile and a workflow-as-code example for processing a paid-order event.
+
 ## 1.0.0-rc.7
 
 - Record immutable workflow definitions, compare revisions in the editor, and restore a definition as a new revision with any cron schedule paused.

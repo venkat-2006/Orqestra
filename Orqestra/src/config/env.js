@@ -36,7 +36,7 @@ function readPort(name, fallback) {
 }
 
 function getDatabaseUrl(name = 'DATABASE_URL') {
-  profile();
+  checkHostedStaging();
   const value = process.env[name];
   const url = URL.canParse(value) ? new URL(value) : null;
   if (!url || !['postgres:', 'postgresql:'].includes(url.protocol) ||
@@ -44,6 +44,19 @@ function getDatabaseUrl(name = 'DATABASE_URL') {
     throw new Error(`${name} must be a PostgreSQL URL with a host and database`);
   }
   return value;
+}
+
+function checkHostedStaging(env = process.env) {
+  const runtimeProfile = profile(env);
+  if (!readFlag('ORQESTRA_HOSTED_STAGING', false, env)) return;
+  if (runtimeProfile !== 'production' ||
+    readFlag('API_SIGNUP_ENABLED', false, env) ||
+    readFlag('SCHEDULER_ENABLED', false, env) ||
+    readFlag('OPS_RECOVERY_ENABLED', false, env) ||
+    env.HTTP_ALLOWED_ORIGINS?.trim() ||
+    !readInteger('EXECUTION_DAILY_QUOTA', 0, 0, 100000, env)) {
+    throw new Error('Hosted staging requires production, a daily quota, and disabled signup, cron, operator recovery and outbound HTTP actions');
+  }
 }
 
 function getJwtSecret() {
@@ -57,4 +70,4 @@ function getJwtSecret() {
   return value;
 }
 
-module.exports = { readPort, readInteger, readFlag, profile, trustedLoopbackProxy, getDatabaseUrl, getJwtSecret };
+module.exports = { readPort, readInteger, readFlag, profile, trustedLoopbackProxy, getDatabaseUrl, getJwtSecret, checkHostedStaging };

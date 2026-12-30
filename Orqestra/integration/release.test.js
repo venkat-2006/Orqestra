@@ -32,6 +32,7 @@ test('clean production installation uses the verified archive, least privileges,
     // This administrative connection is the generated disposable test database.
     await pool.query("CREATE ROLE orqestra_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '" + runtimePassword + "'");
     const env = { ...process.env, ORQESTRA_PROFILE: 'production', DASHBOARD_ENABLED: 'true',
+      ORQESTRA_HOSTED_STAGING: 'true', EXECUTION_DAILY_QUOTA: '2', OPS_RECOVERY_ENABLED: 'false', HTTP_ALLOWED_ORIGINS: '',
       DATABASE_URL: runtime.href, PORT: String(port), REDIS_PORT: String(redisPort),
       REDIS_PREFIX: 'release-' + process.env.ORQESTRA_TEST_ID, OPS_TOKEN: operator,
       WORKER_HEALTH_PORT: String(workerPort), SCHEDULER_HEALTH_PORT: String(schedulerPort) };
@@ -55,7 +56,7 @@ test('clean production installation uses the verified archive, least privileges,
     const available = () => waitFor(() => fetch(origin + '/ready').then(r => r.ok, () => false), 'installed API');
     let browser;
     try {
-      const bootstrap = launch('api', { API_SIGNUP_ENABLED: 'true' });
+      const bootstrap = launch('api', { API_SIGNUP_ENABLED: 'true', ORQESTRA_HOSTED_STAGING: 'false' });
       await available();
       const user = { email: 'release-smoke@example.test', password: randomUUID() };
       const signup = await fetch(origin + '/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -80,6 +81,17 @@ test('clean production installation uses the verified archive, least privileges,
       const run = await dashboardScenario(await browser.newPage(), { origin, operator, createUser: false, user, name: 'Packaged runtime smoke' });
       assert.equal(JSON.parse(runNode(['cli/index.js', '--api', origin, '--json', 'execution', 'status', String(run.execution)],
         { ORQESTRA_TOKEN: token })).execution.status, 'success');
+      const { OrqestraClient } = require(path.join(cwd, 'sdk'));
+      const sdk = new OrqestraClient({ origin, token });
+      const order = await sdk.importWorkflow({ format: 'yaml', document: await readFile(path.join(cwd, 'examples/order-workflow.yaml'), 'utf8') });
+      const paidOrder = { idempotencyKey: randomUUID(), inputs: { order_id: 'fixture-order', total_cents: 2599 } };
+      const receipt = await sdk.triggerWorkflow(order.id, paidOrder);
+      assert.equal((await sdk.triggerWorkflow(order.id, paidOrder)).execution_id, receipt.execution_id);
+      await assert.rejects(sdk.triggerWorkflow(order.id, { ...paidOrder, idempotencyKey: randomUUID() }), { status: 429 });
+      await waitFor(async () => (await sdk.getExecution(receipt.execution_id)).execution.status === 'success', 'SDK workflow checkpoints');
+      const completed = await sdk.getExecution(receipt.execution_id);
+      assert.deepEqual(completed.steps.find(step => step.step_id === 'reporting-record').output,
+        { values: { order_reference: 'fixture-order', amount_cents: 2599 }, missing: [] });
     } finally {
       try { await browser?.close(); } finally { await group.close(); }
     }

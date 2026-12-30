@@ -3,6 +3,19 @@ const transaction = require('../../config/transaction');
 const { HttpError } = require('../../utils/httpErrors');
 const { MANUAL_TRIGGER_OPERATION, describeManualRequest } = require('./manualIdempotency');
 const { resolveInputs } = require('../workflow/workflowInputs');
+const { readInteger } = require('../../config/env');
+
+const dailyQuota = readInteger('EXECUTION_DAILY_QUOTA', 0, 0, 100000);
+
+async function reserveExecution(client, userId) {
+  if (!dailyQuota) return true;
+  const { rowCount } = await client.query(
+    `INSERT INTO public.execution_daily_quota (user_id, utc_day, accepted)
+     VALUES ($1, (statement_timestamp() AT TIME ZONE 'UTC')::date, 1)
+     ON CONFLICT (user_id, utc_day) DO UPDATE SET accepted = execution_daily_quota.accepted + 1
+     WHERE execution_daily_quota.accepted < $2`, [userId, dailyQuota]);
+  return rowCount === 1;
+}
 
 async function insertIntent(client, workflow, occurrence = null, inputs) {
   let snapshot = workflow.config;
@@ -56,7 +69,9 @@ function acceptManual(workflowId, userId, key, admit, inputs = {}) {
       [workflowId, userId]
     );
     if (!workflow) return null;
-    const executionId = await insertIntent(client, workflow, null, resolveInputs(workflow.config, workflow.trigger_type, inputs));
+    const resolved = resolveInputs(workflow.config, workflow.trigger_type, inputs);
+    if (!await reserveExecution(client, userId)) throw new HttpError(429, 'Daily execution quota exhausted');
+    const executionId = await insertIntent(client, workflow, null, resolved);
     if (scope) {
       await client.query(`INSERT INTO public.api_idempotency
         (user_id, operation, key_digest, request_fingerprint, execution_id) VALUES ($1, $2, $3, $4, $5)`,
@@ -82,6 +97,10 @@ function acceptOccurrence(workflowId, occurrence) {
     const nextRun = CronExpressionParser.parse(workflow.cron_expression, {
       currentDate: workflow.claimed_at
     }).next().toDate();
+    if (!await reserveExecution(client, workflow.user_id)) {
+      await client.query('UPDATE workflows SET next_run_at = $2 WHERE id = $1', [workflowId, nextRun]);
+      return null;
+    }
     const id = await insertIntent(client, workflow, occurrence);
     await client.query('UPDATE workflows SET last_run_at = NOW(), next_run_at = $2 WHERE id = $1',
       [workflowId, nextRun]);

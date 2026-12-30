@@ -6,7 +6,9 @@ Define versioned DAG workflows, trigger them manually or on a schedule, and insp
 
 ## Install the release candidate
 
-Use the versioned `1.0.0-rc.7` tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Hosting options](HOSTING.md)
+Use a verified release tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Hosting options](HOSTING.md)
+
+The rc.8 candidate adds a bundled Node.js SDK. Import the paid-order workflow from Git, submit one event with a stable key, and inspect the returned execution and its checkpoints. [Application integration example](DEVELOPMENT.md#integrate-an-application-event) · [Private staging](HOSTED_STAGING.md)
 
 The public site at `/` links to the browser-only playground, workflow templates and developer documentation. Authenticated workflow management stays at `/dashboard/`. The playground uses local simulation data and never submits work to the API.
 
