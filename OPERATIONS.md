@@ -141,6 +141,14 @@ Freeze intake and cron, drain managed work, and verify the exact rc.9 commit and
 
 Grant the runtime role SELECT, INSERT and UPDATE on the developer API key, webhook and credential tables. Leave those tables owned by the migration role. Keep the optional master key in a protected service environment shared by the API and worker. Keep webhook ingress and signup off, leave cron paused, and verify one private log-only workflow and its replay before reopening the normal loopback API listener. If rolling back the application, leave the additive migration in place and preserve any accepted branch or credential snapshots until a compatible worker can process them.
 
+### Verified 1.0.0-rc.9 cutover
+
+Candidate `a17e534` passed GitHub Actions, including the three browser engines and the clean least-privilege package install. Two native builds reproduced archive SHA-256 `3a55db1713a02c1f4316923387fd68f2e41f221e3094837cc8bc34cb6050f14c`. [Candidate CI](https://github.com/venkat-2006/Orqestra/actions/runs/52773901523)
+
+Fresh authenticated PostgreSQL and Redis backups passed checksum and isolated restore checks. Migrations 0009–0011 added the developer API key, webhook and credential tables and a nullable execution source. The runtime received only SELECT, INSERT and UPDATE on the three new tables. All original row digests and 184 historical unmanaged executions matched. The Redis restore reproduced the states, scores and field digests of all 1,088 original retained jobs.
+
+The private log-only run recorded a successful checkpoint for execution 4632. Repeating the request with the original idempotency key returned 4632, and revocation blocked the smoke API key. The test added one completed job. All five processes resumed on loopback with signup and webhook ingress disabled and cron paused. The public Vercel project serves the static site and browser-only playground at its existing address. GitHub Pages remains the fallback. [Public site](https://orqestra-engine.vercel.app/)
+
 ### Verified 1.0.0-rc.8 cutover
 
 Candidate `923e23f` passed GitHub Actions and reproduced the archive SHA-256 `afa463443416f5854b47bc34629e2b4a60943eb4532947e51277b3e2fd4a0ef9` in two native builds. Fresh authenticated backups passed isolated PostgreSQL and Redis restores. The migration role applied only `0008_execution_daily_quota.sql`. The runtime role received SELECT, INSERT and UPDATE on the quota table. [Candidate CI](https://github.com/venkat-2006/Orqestra/actions/runs/52766439381)

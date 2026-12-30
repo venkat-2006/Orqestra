@@ -84,6 +84,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.8` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public project site serves developer documentation, the playground, templates and the API contract. The private workspace includes owner-scoped revision history and safe restoration. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc8-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
+All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.9` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public project site serves developer documentation, the playground, templates and the API contract. The private workspace supports workflow-scoped integration, revision history and checkpoint inspection. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc9-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
-Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)
+Current limitations include single-operator capability authentication, private-only webhook ingress and manual retention management. Hosted orchestration and public registration remain unavailable. [Performance measurements](BENCHMARK.md)

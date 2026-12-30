@@ -1,4 +1,26 @@
-# Phase 9 benchmark
+# Orqestra benchmarks
+
+## rc.9 API reference and editor
+
+Three alternating Lighthouse runs per release served the rc.8 and rc.9 public artifacts over the same loopback port with fresh browser profiles and Lighthouse's simulated mobile conditions. The performance scores were 32, 35 and 39 for rc.8 and 92, 92 and 100 for rc.9. The first launch attempt produced no report because Chrome's remote debugging port could not open inside the command sandbox. The successful comparison ran both versions under the same approved environment.
+
+| Median or static measurement | rc.8 | rc.9 |
+| --- | ---: | ---: |
+| Lighthouse performance | 35 | 92 |
+| Accessibility | 100 | 100 |
+| Largest contentful paint | 26.60 s | 3.31 s |
+| Total blocking time | 2.12 s | 4 ms |
+| Uncompressed initial JavaScript | 4.42 MB | 240 kB |
+| Uncompressed initial CSS | 346 kB | 7 kB |
+| Initial fonts | 53 kB | 30 kB |
+
+The rc.8 network waterfall loaded the full Scalar bundle before the contract, accounting for most bytes and JavaScript boot-up time. The rc.9 entry route reads local OpenAPI JSON for an endpoint index and requests Scalar JavaScript and CSS only after the reader opens the full reference. The full interactive bundle still weighs about 1.25 MB compressed.
+
+Three Chromium route-to-node measurements per graph size used the live dashboard code on disposable services. Medians were 30 ms for 10 steps, 46 ms for 50 steps and 74 ms for 100 steps, excluding network outside the local service and including one additional trigger node. The rendering measurements did not reveal a bottleneck that justified a canvas rewrite.
+
+Run the matched reference comparison from the package with `npm run perf:compare -- <rc8-public-artifact> reference`. Use `ORQESTRA_GRAPH_TIMING=1` with the isolated Chromium browser test for editor timings.
+
+## Phase 9 backend benchmark
 
 Run npm run benchmark from Orqestra/ using the same isolated PostgreSQL and Redis prerequisites as the integration suite. The harness rejects the recovered service ports and starts newly generated disposable services. It raises request budgets for the synthetic namespace only. It warms the API with 16 requests, issues 240 authenticated overview reads at concurrency 8, measures 30 serial SQL reads, and dispatches two separate bursts of 20 three-second log jobs. The harness fails if a workflow fails or does not finish.
 
