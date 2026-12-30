@@ -1,0 +1,46 @@
+name: orqestra-private
+
+x-service: &service
+  image: orqestra-runtime:local
+  network_mode: host
+  env_file: ../../private/orqestra-service.env
+  environment:
+    ORQESTRA_PROFILE: production
+    ORQESTRA_HOSTED_STAGING: "true"
+    DASHBOARD_ENABLED: "true"
+    API_SIGNUP_ENABLED: "false"
+    SCHEDULER_ENABLED: "false"
+    WEBHOOKS_ENABLED: "false"
+    OPS_RECOVERY_ENABLED: "false"
+    WORKER_CONCURRENCY: "2"
+    WORKER_STEP_PARALLELISM: "4"
+    PG_POOL_MAX: "3"
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 180s
+
+services:
+  api:
+    <<: *service
+    command: ["api"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/live').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+  worker:
+    <<: *service
+    command: ["worker"]
+  dispatcher:
+    <<: *service
+    command: ["dispatcher"]
+  dlq:
+    <<: *service
+    command: ["dlq"]
+  scheduler:
+    <<: *service
+    command: ["scheduler"]

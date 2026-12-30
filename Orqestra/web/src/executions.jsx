@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Activity, ArrowUpRight, CheckCircle2, GitMerge, ListChecks, XCircle } from 'lucide-react';
-import { Data, Heading, Notice, Status, displayDate, useData } from './components.jsx';
+import { Data, Heading, Notice, Status, displayDate, downloadFile, useData } from './components.jsx';
 import { OutputEvidence } from './evidence.jsx';
 import { arrange } from './graph.mjs';
 
@@ -198,7 +198,9 @@ export function ExecutionDetails({ api, id }) {
     <Heading title={'Execution #' + id} actions={<button className="button" onClick={() => setRefresh(refresh + 1)}>Refresh</button>} />
     <Data state={state}>{({ execution, steps, snapshot }) => <>
       <section className="panel">
-        <h2>Run details</h2>
+        <div className="settings-row"><h2>Run details</h2>
+          <button className="button" onClick={() => downloadFile(JSON.stringify(diagnosticRecord(execution, steps), null, 2),
+            'execution-' + execution.id + '-diagnostics.json', 'application/json')}>Export diagnostic summary</button></div>
         <dl className="details-grid mt-4">
           <div><dt>Status</dt><dd><Status value={execution.status} /></dd></div>
           <div><dt>Trigger</dt><dd>{execution.trigger_type || 'Unknown'}</dd></div>
@@ -230,6 +232,8 @@ export function ExecutionDetails({ api, id }) {
           }}>
           <summary><strong>{step.step_id}</strong><span className="muted">{step.step_type}</span><Status value={step.status} />
             <span className="muted">Retries {step.retry_count ?? 0}</span></summary>
+          {step.step_type === 'branch' && ['then','else'].includes(step.output?.selected) &&
+            <p className="muted">Selected path: {step.output.selected}</p>}
           {step.error_message && <p className="notice">{step.error_message}</p>}
           <p className="muted">Started {displayDate(step.started_at)} · Finished {displayDate(step.finished_at)} · {durationOf(step)}</p>
           {step.output === null ? <p className="muted mt-2">No output recorded.</p> :
@@ -242,4 +246,16 @@ export function ExecutionDetails({ api, id }) {
 
 function validGraph(snapshot) {
   try { arrange(snapshot); return true; } catch { return false; }
+}
+
+function diagnosticRecord(execution, steps) {
+  const { id, workflow_id, workflow_revision_number, status, failure_code, trigger_type, started_at,
+    finished_at, duration_ms, attempts_started } = execution;
+  return { id, workflow_id, workflow_revision_number, status, failure_code, trigger_type, started_at,
+    finished_at, duration_ms, attempts_started, steps: steps.map(step => ({
+      type: step.step_type, status: step.status, retry_count: step.retry_count,
+      started_at: step.started_at, finished_at: step.finished_at,
+      ...(step.step_type === 'branch' && ['then','else'].includes(step.output?.selected) && { branch: step.output.selected }),
+      ...(step.status === 'skipped' && step.output?.reason === 'branch_not_selected' && { skip_reason: 'branch_not_selected' })
+    })) };
 }

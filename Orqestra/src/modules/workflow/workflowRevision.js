@@ -26,4 +26,4 @@ function withRevision(workflow) {
   return { ...workflow, revision: workflowRevision(workflow) };
 }
 
-module.exports = { workflowRevision, readExpectedRevision, withRevision };
+module.exports = { canonical, workflowRevision, readExpectedRevision, withRevision };

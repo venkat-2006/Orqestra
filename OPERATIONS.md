@@ -135,6 +135,12 @@ The private verification listener accepted one log-only run, `4629`, which recor
 
 GitHub Pages serves the public documentation and browser-only examples over HTTPS. The Pages artifact has no authenticated dashboard, live Fastify API, persistent workers or backing databases. The recovered installation remains private. [Public website](https://venkat-2006.github.io/Orqestra/) · [Hosting boundaries](HOSTING.md)
 
+### 1.0.0-rc.10 cutover requirements
+
+Apply only migrations 0012 and 0013 after exact CI, fresh authenticated backups, isolated restores and frozen evidence checks. Grant SELECT and INSERT on OAuth identities, SELECT, INSERT, UPDATE and DELETE on browser sessions, SELECT, INSERT and UPDATE on webhook diagnostics, and USAGE on its sequence. The runtime role does not own any new relation. Verify old migrations, original rows, receipts, 184 historical unmanaged executions and all retained Redis jobs before and after applying.
+
+Leave OAuth, signup, webhook ingress and cron disabled on the recovered installation. Preserve its current master key and encryption compatibility. Test re-encryption and provider linking in isolated services. Verify one private log-only execution, checkpoint, matching replay identity and five healthy loopback processes. [OAuth configuration](OAUTH.md) · [Master-key rotation](SECURITY.md#master-key-rotation-in-rc10)
+
 ### 1.0.0-rc.9 cutover requirements
 
 Freeze intake and cron, drain managed work, and verify the exact rc.9 commit and archive checksum. Capture authenticated PostgreSQL and Redis backups and rehearse their restores on isolated instances. Apply migrations 0009–0011 under the migration role. Confirm original execution-source values remain null, and compare the original records, checkpoints, receipts, quota entries and retained Redis job fields and scores.

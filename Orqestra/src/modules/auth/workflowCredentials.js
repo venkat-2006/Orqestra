@@ -2,14 +2,14 @@ const { randomUUID } = require('node:crypto');
 const pool = require('../../config/db');
 const transaction = require('../../config/transaction');
 const { HttpError } = require('../../utils/httpErrors');
-const { readCredentialKey, seal, unseal } = require('../../utils/credentialCipher');
+const { readKeyring, sealFor, unsealFor } = require('../../utils/credentialCipher');
+const { bearerContext: context } = require('../../utils/credentialContext');
 const ActionError = require('../../engine/actions/ActionError');
 const { allowedUrl } = require('../../engine/actions/httpPolicy');
 const logger = require('../../observability/logger');
 const { keyId } = require('./apiKeySecret');
 
 const fields = 'id, name, origin, version, created_at, updated_at, revoked_at';
-const context = (owner, id, origin, version) => JSON.stringify(['http-bearer', owner, id, origin, version]);
 
 function validReference(reference) {
   return reference && Object.keys(reference).length === 2 && typeof reference.id === 'string' &&
@@ -18,14 +18,14 @@ function validReference(reference) {
 }
 
 async function resolveBearer(owner, reference, origin) {
-  const key = readCredentialKey();
+  const key = readKeyring();
   if (!key || !validReference(reference)) throw new ActionError('HTTP credential unavailable');
   const { rows: [row] } = await pool.query(`SELECT ciphertext FROM public.workflow_credentials
     WHERE id = $1 AND user_id = $2 AND version = $3 AND origin = $4 AND revoked_at IS NULL`,
   [reference.id, owner, reference.version, origin]);
   if (!row) throw new ActionError('HTTP credential unavailable');
   try {
-    return unseal(key, context(owner, reference.id, origin, reference.version), row.ciphertext);
+    return unsealFor(key, context(owner, reference.id, origin, reference.version), row.ciphertext);
   } catch {
     throw new ActionError('HTTP credential unavailable');
   }
@@ -46,7 +46,7 @@ function validate(body) {
 }
 
 async function write(owner, body, id) {
-  const key = readCredentialKey();
+  const key = readKeyring();
   if (!key) throw new HttpError(503, 'Credential encryption is not configured');
   const { name, origin } = validate(body);
   const credential = await transaction(async db => {
@@ -59,7 +59,7 @@ async function write(owner, body, id) {
       const { rows: [updated] } = await db.query(`UPDATE public.workflow_credentials SET
         name = $3, version = $4, ciphertext = $5, updated_at = statement_timestamp()
         WHERE id = $1 AND user_id = $2 RETURNING ${fields}`,
-      [id, owner, name, version, seal(key, context(owner, id, origin, version), body.value)]);
+      [id, owner, name, version, sealFor(key, context(owner, id, origin, version), body.value)]);
       return updated;
     }
     await db.query('SELECT pg_advisory_xact_lock($1, $2)', [104982, owner]);
@@ -69,7 +69,7 @@ async function write(owner, body, id) {
     const generated = randomUUID();
     const { rows: [created] } = await db.query(`INSERT INTO public.workflow_credentials
       (id, user_id, name, origin, ciphertext) VALUES ($1, $2, $3, $4, $5) RETURNING ${fields}`,
-    [generated, owner, name, origin, seal(key, context(owner, generated, origin, 1), body.value)]);
+    [generated, owner, name, origin, sealFor(key, context(owner, generated, origin, 1), body.value)]);
     return created;
   });
   logger.info({ ownerId: owner, credentialId: credential.id, version: credential.version }, 'Workflow credential saved');
@@ -77,7 +77,7 @@ async function write(owner, body, id) {
 }
 
 async function routes(app) {
-  readCredentialKey();
+  readKeyring();
   const { user, workflowRead, workflowWrite } = app.apiLimits;
   const read = [app.authenticate, user, workflowRead];
   const modify = [app.authenticate, user, workflowWrite];

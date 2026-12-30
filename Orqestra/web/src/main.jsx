@@ -25,8 +25,9 @@ const currentPage = () => location.hash.slice(1) || 'overview';
 const navigate = page => { location.hash = page; };
 const publicApi = request;
 
-function Auth({ onSession, expired }) {
-  const settings = useData(publicApi, '/auth/settings');
+const providerLabels = { github: 'GitHub', google: 'Google' };
+
+function Auth({ onSession, expired, settings }) {
   const [signup, setSignup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
@@ -60,6 +61,12 @@ function Auth({ onSession, expired }) {
         <span className="eyebrow">Orqestra workspace</span>
         <h1>{signup ? 'Create your account' : 'Sign in'}</h1>
         {expired && <Notice>Your session ended. Sign in to continue.</Notice>}
+        {new URLSearchParams(location.search).get('signin') === 'unavailable' &&
+          <Notice>Provider sign-in did not complete. Try again or use your password.</Notice>}
+        {settings.data?.oauth_providers?.length > 0 && <div className="grid gap-2 mt-5">
+          {settings.data.oauth_providers.map(provider => <a className="button" key={provider}
+            href={'/auth/oauth/' + provider + '/start'}>Continue with {providerLabels[provider]}</a>)}
+        </div>}
         <form className="mt-5 grid gap-4" onSubmit={submit}>
           <label>Email<input type="email" name="email" autoComplete="username" maxLength="254" required /></label>
           <label>Password<input type={visible ? 'text' : 'password'} name="password" autoComplete={passwordCompletion[signup ? 'signup' : 'login']} required /></label>
@@ -81,28 +88,41 @@ function App() {
   const [session, setSession] = useState();
   const [operator, setOperator] = useState('');
   const [expired, setExpired] = useState(false);
+  const [lookup, setLookup] = useState(false);
+  const settings = useData(publicApi, '/auth/settings');
+  const oauthEnabled = Boolean(settings.data?.oauth_providers?.length);
   const token = session?.token;
   useEffect(() => {
     const update = () => setPage(currentPage());
     window.addEventListener('hashchange', update);
     return () => window.removeEventListener('hashchange', update);
   }, []);
-  const signOut = useCallback((timeout = false) => {
+  useEffect(() => {
+    if (!oauthEnabled) return;
+    const control = new AbortController();
+    request('/auth/session', { signal: control.signal }).then(current => {
+      if (!control.signal.aborted) setSession(existing => existing ?? current);
+    }).catch(() => {}).finally(() => { if (!control.signal.aborted) setLookup(true); });
+    return () => control.abort();
+  }, [oauthEnabled]);
+  const signOut = useCallback(async (timeout = false) => {
+    if (session?.session === 'cookie' && !timeout) await request('/auth/session', { method: 'DELETE' });
     setSession(undefined);
     setOperator('');
     setExpired(timeout);
-  }, []);
+  }, [session]);
   const api = useCallback((path, options) => request(path, { ...options, token }).catch(error => {
-    if (error.status === 401 && !options?.signal?.aborted && token) {
-      setSession(current => current?.token === token ? undefined : current);
+    if (error.status === 401 && !options?.signal?.aborted && session) {
+      setSession(current => current === session ? undefined : current);
       setOperator('');
       setExpired(true);
     }
     throw error;
-  }), [token]);
+  }), [token, session]);
   const operatorApi = useCallback((path, options) => request(path, { ...options, token: operator }), [operator]);
   const heartbeat = useData(operatorApi, operator ? '/ops/status' : null);
-  if (!session) return <Auth onSession={setSession} expired={expired} />;
+  if (!session && oauthEnabled && !lookup) return <main className="auth-page"><Notice>Checking workspace session…</Notice></main>;
+  if (!session) return <Auth onSession={setSession} expired={expired} settings={settings} />;
 
   const [path, query] = page.split('?');
   const [section, id, extra] = path.split('/');
@@ -122,7 +142,7 @@ function App() {
       operatorApi={operatorApi} publicApi={publicApi} />;
     if (section === 'schedules' && !id) return <Schedules api={api} scheduler={heartbeat.data?.heartbeats?.services?.scheduler?.state}/>;
     if (section === 'templates' && !id) return <Templates inside/>;
-    if (section === 'settings' && !id) return <SettingsPage api={api}/>;
+    if (section === 'settings' && !id) return <SettingsPage api={api} session={session} providers={settings.data?.oauth_providers ?? []}/>;
     return <Heading title="Page not found" />;
   };
 

@@ -4,6 +4,7 @@ const https = require('node:https');
 const { createHash } = require('node:crypto');
 const ActionError = require('./ActionError');
 const { allowedUrl, lookupPublicAddress } = require('./httpPolicy');
+const providerRequest = require('./providerRequest');
 
 const httpAgent = new http.Agent({ keepAlive: false });
 const httpsAgent = new https.Agent({ keepAlive: false, rejectUnauthorized: true });
@@ -35,25 +36,32 @@ function prepare(step) {
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) {
     throw new ActionError('HTTP timeout must be between 1 and 30000 milliseconds');
   }
-  return { url, method, timeout, contractId: step.credential ? undefined : idempotentEndpoints.get(`${method} ${url.href}`) };
+  return { url, method, timeout, provider: providerRequest(step, url, method),
+    contractId: step.credential ? undefined : idempotentEndpoints.get(`${method} ${url.href}`) };
 }
 
 async function httpAction(step, { idempotencyKey, bearerCredential } = {}) {
-  const { url, method, timeout, contractId } = prepare(step);
+  const { url, method, timeout, provider, contractId } = prepare(step);
   if (idempotencyKey && !contractId) {
     throw new ActionError('HTTP idempotency contract is unavailable');
   }
   if (step.credential && (!bearerCredential || url.protocol !== 'https:')) throw new ActionError('HTTP credential unavailable');
+  const discord = provider?.mode === 'discord-webhook';
+  if (discord) {
+    if (!/^[A-Za-z0-9_-]{16,512}$/.test(bearerCredential)) throw new ActionError('Invalid Discord webhook credential');
+    url.pathname += '/' + bearerCredential;
+    url.searchParams.set('wait', 'true');
+  }
 
   try {
     const response = await axios({
       adapter: 'http',
       method,
       url: url.href,
-      data: step.body ?? {},
+      data: provider?.body ?? step.body ?? {},
       headers: {
         ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
-        ...(bearerCredential && { Authorization: 'Bearer ' + bearerCredential })
+        ...(bearerCredential && !discord && { Authorization: 'Bearer ' + bearerCredential })
       },
       timeout,
       signal: AbortSignal.timeout(timeout),
@@ -67,6 +75,9 @@ async function httpAction(step, { idempotencyKey, bearerCredential } = {}) {
     });
 
     // Authenticated upstreams can reflect request headers in any encoding.
+    if (provider?.mode === 'slack-message' && response.data?.ok !== true) {
+      throw new ActionError('Slack did not acknowledge the notification');
+    }
     return bearerCredential ? { status: response.status } : { status: response.status, data: response.data };
   } catch (err) {
     if (err instanceof ActionError) throw err;

@@ -1,6 +1,7 @@
 const YAML = require('yaml');
 const { HttpError } = require('../utils/httpErrors');
 const { validateDefinition } = require('../modules/workflow/workflowDefinition');
+const { canonical } = require('../modules/workflow/workflowRevision');
 
 const VERSION = 'orqestra/v1';
 const MAX_BYTES = 256 * 1024;
@@ -31,7 +32,7 @@ function parseWorkflow(text, format) {
 }
 
 function serializeWorkflow(workflow, format) {
-  const spec = { name: workflow.name, trigger_type: workflow.trigger_type, config: workflow.config };
+  const spec = { name: workflow.name, trigger_type: workflow.trigger_type, config: JSON.parse(canonical(workflow.config)) };
   if (workflow.trigger_type === 'cron') {
     spec.cron_expression = workflow.cron_expression;
     spec.schedule_enabled = Boolean(workflow.next_run_at);

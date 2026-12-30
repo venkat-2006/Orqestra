@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.9",
+    "version": "1.0.0-rc.10",
     "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Deployments can enable a daily execution admission quota that resets at UTC midnight. Idempotent trigger replay counts as a request but does not consume another execution admission. Developer API keys grant explicit workflow-specific permissions. Signed webhooks are available on configured private installations."
   },
   "servers": [
@@ -29,6 +29,17 @@
                   "properties": {
                     "registration_enabled": {
                       "type": "boolean"
+                    },
+                    "oauth_providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "github",
+                          "google"
+                        ]
+                      },
+                      "description": "Present only when this API has providers configured."
                     }
                   }
                 }
@@ -3291,6 +3302,496 @@
           }
         }
       }
+    },
+    "/auth/oauth/{provider}/start": {
+      "get": {
+        "operationId": "startProviderSignIn",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Redirect to the selected provider",
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github",
+                "google"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Browser redirect"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Provider disabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Starts a browser-bound, single-use authorization attempt using PKCE. Follow the Location in a browser."
+      }
+    },
+    "/auth/oauth/{provider}/callback": {
+      "get": {
+        "operationId": "finishProviderSignIn",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Exchange the provider code and establish the browser session",
+        "security": [],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github",
+                "google"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Browser redirect"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Provider disabled"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Consumes the attempt once and verifies the provider identity before issuing a browser session or linking an existing owner."
+      }
+    },
+    "/auth/oauth/{provider}/link": {
+      "post": {
+        "operationId": "linkProviderIdentity",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Start explicit account linking",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github",
+                "google"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "format": "password"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Provider consent URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authorization_url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "authorization_url"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Origin, current password or recent authentication required"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Requires a current password or a recently established browser session. Matching email addresses never link identities."
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "readBrowserSession",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Read the current session",
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current browser session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    },
+                    "session": {
+                      "const": "cookie"
+                    }
+                  },
+                  "required": [
+                    "user",
+                    "session"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Reads the current owner from the same-origin, revocable browser cookie."
+      },
+      "delete": {
+        "operationId": "revokeBrowserSession",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Revoke the current browser session",
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session revoked"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Origin rejected"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Revokes the cookie-backed session in PostgreSQL and clears the cookie. The application origin is required."
+      }
+    },
+    "/auth/identities": {
+      "get": {
+        "operationId": "listProviderIdentities",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "List connected provider types",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connected providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "identities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "github",
+                              "google"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "identities"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Returns the signed-in owner’s linked provider types and link timestamps."
+      }
+    },
+    "/executions/usage": {
+      "get": {
+        "operationId": "getWorkspaceUsage",
+        "tags": [
+          "Executions"
+        ],
+        "summary": "Read personal workspace daily execution usage",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current admissions and UTC reset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "limit": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "resets_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "accepted",
+                    "limit",
+                    "resets_at"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Shows the owner’s admitted executions and UTC reset time. A null limit means quota enforcement is disabled."
+      }
+    },
+    "/workflows/{id}/webhook/deliveries": {
+      "get": {
+        "operationId": "listWebhookDiagnostics",
+        "tags": [
+          "Developer integrations"
+        ],
+        "summary": "List bounded, owner-scoped webhook delivery metadata",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "duplicate",
+                "stale_signature",
+                "invalid_signature",
+                "invalid_payload",
+                "delivery_conflict",
+                "revoked",
+                "throttled",
+                "daily_quota",
+                "unavailable"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery outcomes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "event_id": {
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "result": {
+                            "type": "string",
+                            "enum": [
+                              "accepted",
+                              "duplicate",
+                              "stale_signature",
+                              "invalid_signature",
+                              "invalid_payload",
+                              "delivery_conflict",
+                              "revoked",
+                              "throttled",
+                              "daily_quota",
+                              "unavailable"
+                            ]
+                          },
+                          "execution_id": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        },
+        "description": "Returns recent signed delivery outcomes and their execution correlation when available. Raw bodies, signatures and credentials are excluded."
+      }
     }
   },
   "components": {
@@ -3312,6 +3813,12 @@
         "scheme": "bearer",
         "bearerFormat": "Orqestra developer API key",
         "description": "Workflow-specific bearer key. Required scope depends on the route. Keep keys on your application server."
+      },
+      "browserSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-orqestra_session",
+        "description": "Same-origin HTTPS browser session. Mutating requests require the configured Origin."
       }
     },
     "schemas": {

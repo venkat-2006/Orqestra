@@ -1,5 +1,13 @@
 # Secret scanning
 
+## Master-key rotation in rc.10
+
+Configure `CREDENTIAL_KEYRING` as comma-separated `id:64-lowercase-hex` entries and choose `CREDENTIAL_ACTIVE_KEY_ID`. Keep the existing `CREDENTIAL_ENCRYPTION_KEY` available while format-1 records exist. The rc.10 envelope authenticates its key identifier and owner/resource context. Deploy code that understands all key formats to every API and worker before choosing a new active writer key. Keep the keyring outside the database and Git.
+
+Use a temporary, non-owning maintenance role via `CREDENTIAL_ROTATION_DATABASE_URL`. Grant only schema usage, SELECT on the required row and context columns, and UPDATE on `workflow_credentials.ciphertext` and `workflow_webhooks.secret_ciphertext`. Run `node scripts/rotate-credentials.js status`, bounded `apply` calls until zero remain, then `verify`. Run the final verification after all writers use the active key. The command authenticates every envelope using that key alone. It reports counts, skips rows locked by another transaction and resumes by selecting remaining old-format rows. Credential and webhook references and versions remain stable. Keep retired keys in protected backup escrow while backups containing their ciphertext remain restorable.
+
+Webhook diagnostics hold up to 128 entries per hook and the API exposes only the configured recent window. Overwrites bound storage, and unverified signatures get at most one diagnostic write per hook per minute. Authentication and acceptance still use signed requests, transaction receipts and existing limits. A diagnostic write can fail independently of an accepted execution. [OAuth security configuration](OAUTH.md)
+
 Keep actual environment files, credentials, private keys, logs, database dumps, and recovery transcripts outside Git. Only the blank or nonfunctional values in the example environment file are intended to be shared. Test credentials must be disposable and generated at runtime.
 
 From the repository root, use these commands:

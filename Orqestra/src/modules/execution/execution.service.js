@@ -28,7 +28,7 @@ async function getExecution(id, userId, workflowId) {
     .filter(step => typeof step?.id === 'string' && typeof step.type === 'string')
     .map(step => ({ id: step.id, type: step.type, depends_on: Array.isArray(step.depends_on) ?
       step.depends_on.slice(0, 100).filter(dependency => typeof dependency === 'string') : [],
-    ...(workflow_snapshot.execution_features === 1 && typeof step.when?.branch === 'string' &&
+    ...([1, 2].includes(workflow_snapshot.execution_features) && typeof step.when?.branch === 'string' &&
       ['then', 'else'].includes(step.when.path) && { when: { branch: step.when.branch, path: step.when.path } }) })) : null;
   execution.trigger_type = trigger_source ?? (execution.scheduled_for ? 'cron' : execution_version ? 'manual' : null);
   const steps = await executionModel.getExecutionSteps(execution.id);

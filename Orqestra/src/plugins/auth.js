@@ -3,12 +3,27 @@ const { verifyToken } = require('../utils/jwt');
 const keys = require('../modules/auth/apiKey.model');
 const { prefix } = require('../modules/auth/apiKeySecret');
 const { HttpError } = require('../utils/httpErrors');
+const sessions = require('../modules/auth/browserSessions');
 
 const bearer = req => /^Bearer[ \t]+(\S+)$/i.exec(req.headers.authorization || '')?.[1];
 
-async function authPlugin(fastify) {
+async function authPlugin(fastify, { oauth }) {
   fastify.decorateRequest('apiKey', null);
+  fastify.decorateRequest('browserSession', null);
   fastify.decorate('authenticate', async (req, reply) => {
+    if (oauth && req.headers.authorization === undefined) {
+      const value = sessions.readCookie(req, sessions.sessionName(oauth.secure));
+      if (!value) return reply.code(401).send({ error: 'Unauthorized' });
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== oauth.origin) {
+        return reply.code(403).send({ error: 'Origin verification required' });
+      }
+      const row = await sessions.readSession(value);
+      if (!row) return reply.code(401).send({ error: 'Unauthorized' });
+      const { id, email, signed_in_at } = row;
+      req.user = { id, email };
+      req.browserSession = { value, signed_in_at };
+      return;
+    }
     try {
       const token = bearer(req);
       const decoded = token && verifyToken(token);

@@ -2,6 +2,13 @@
 
 This backlog tracks versioned work after the completed roadmap. Each release remains independently deployable.
 
+## rc.11 priorities
+
+1. Verify real GitHub and Google callback configurations and test tenant abuse controls on a synthetic hosted workspace with persistent workers.
+2. Verify Slack and Discord delivery against authorized test accounts and add bounded, independently tracked workflow failure alerts.
+3. Extend session controls and validate key retirement, restore and incident playbooks on hosted staging.
+4. Reduce optional Scalar transfer further and test developer onboarding with people new to the CLI.
+
 ## rc.10 priorities
 
 1. Verify hosted recovery with a separate synthetic workspace and persistent workers. Add real GitHub and Google sign-in only after owner isolation, admission and abuse controls pass hosted tests.

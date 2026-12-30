@@ -1,0 +1,12 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Record a GitHub issue event
+  trigger_type: manual
+  config:
+    inputs:
+      - { name: issue_number, type: integer, required: true }
+      - { name: action, type: string, required: true }
+    steps:
+      - { id: event, type: workflow-inputs }
+      - { id: checkpoint, type: select-fields, depends_on: [event], fields: [issue_number, action] }

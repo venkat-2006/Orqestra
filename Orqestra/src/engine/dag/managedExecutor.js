@@ -138,10 +138,15 @@ async function executeManagedJob(job, { finalDelivery = false } = {}) {
     const stored = claim.workflow_snapshot;
     // Older definitions allowed arbitrary action properties. Interpret new control
     // and credential fields only on snapshots issued by the matching dispatcher.
-    const snapshot = stored?.execution_features !== 1 && Array.isArray(stored?.steps) ?
+    const feature = stored?.execution_features;
+    const snapshot = feature !== 2 && Array.isArray(stored?.steps) ?
       { ...stored, steps: stored.steps.map(step => {
         if (!step || typeof step !== 'object') return step;
-        const { when: _when, join: _join, credential: _credential, ...legacy } = step;
+        if (feature === 1) {
+          const { integration: _integration, ...previous } = step;
+          return previous;
+        }
+        const { when: _when, join: _join, credential: _credential, integration: _integration, ...legacy } = step;
         return legacy;
       }) } : stored;
     try {

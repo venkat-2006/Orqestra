@@ -86,3 +86,51 @@ Use **Settings → Workflow credentials** or `orqestra credential set <name> <or
 Credentialed requests preserve the HTTPS origin allowlist, DNS address safeguards, no-redirect policy and request bounds. They persist the HTTP status only so reflected credentials cannot appear in a response checkpoint. They are not eligible for automatic replay after a request may have been sent. Replacement increments the version and invalidates old references for future resolution. Update and save a new workflow revision before using the replacement. Treat a request already in flight when a credential changes as potentially sent. Use a separate origin and credential for each service trust boundary.
 
 The order-routing example is exercised with disposable PostgreSQL, Redis and real workers. The generic outbound transport is tested with a controlled fixture. Sending notifications to live Slack or Discord workspaces or processing provider-hosted events requires authorized endpoint and credential tests. For a read-only health check, import **Scheduled health check**, review its allowlisted HTTPS destination and enable its schedule explicitly on a private test instance.
+
+## Provider examples
+
+The packaged GitHub issue adapter verifies the exact request bytes before JSON parsing, checks one configured repository ID and accepts opened, reopened and closed issues. It only forwards the issue number and action. A digest of the signed body provides a stable event identity even when an unsigned delivery header changes.
+
+Use this adapter in an existing Express 5 service. Mount the handler before JSON middleware for that path. Provision a workflow-scoped API key with execution trigger permission and use the positive workflow ID returned by import.
+
+```js
+const express = require('express');
+const { OrqestraClient } = require('@orqestra/sdk');
+const { createIssueReceiver } = require('./github-issues.cjs');
+
+const app = express();
+const client = new OrqestraClient({
+  origin: process.env.ORQESTRA_URL, apiKey: process.env.ORQESTRA_API_KEY
+});
+const receive = createIssueReceiver({
+  client, workflowId: Number(process.env.ORQESTRA_WORKFLOW_ID),
+  repositoryId: Number(process.env.GITHUB_REPOSITORY_ID), secret: process.env.GITHUB_WEBHOOK_SECRET
+});
+app.post('/github/issues', express.raw({ type: 'application/json', limit: '64kb' }), async (req, res) => {
+  try {
+    const result = await receive(req.body, req.headers);
+    if (result.status === 202) return res.status(202).json({ execution_id: result.execution_id });
+    return res.sendStatus(result.status);
+  } catch (error) {
+    if (error.status === 429 && error.retryAfterSeconds) res.set('Retry-After', String(error.retryAfterSeconds));
+    return res.sendStatus(error.status === 429 ? 429 : 503);
+  }
+});
+app.listen(8080, '127.0.0.1');
+```
+
+Route only your authorized Express service through its own secure ingress. Configure GitHub to send JSON issue events. For workloads that require redelivery, queue the authenticated event in your application or use GitHub's supported redelivery mechanism. If the request times out after acceptance, resend the original bytes.
+
+For Slack, import the Slack notification, allowlist `https://slack.com`, and replace the fixture channel and credential reference with a bot credential granted `chat:write` and invited to the target channel. For Discord, allowlist `https://discord.com`, save only the webhook token in the vault, and replace the sample webhook ID in the URL with the public ID portion. Do not paste the complete Discord URL into the workflow. The worker appends the secret only for the outbound request. Both providers use bounded messages, no automatic mentions or unfurls, status-only checkpoints and no automatic replay once an outcome may be uncertain. The fixtures cover the contracts without contacting provider accounts. [GitHub signing](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) · [Slack chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) · [Discord webhook resource](https://docs.discord.com/developers/resources/webhook)
+
+The dashboard's **Signed webhook** panel shows bounded delivery outcomes and links accepted deliveries to executions. The panel never displays raw requests or signatures. Signed duplicates and conflicts remain distinguishable, and no diagnostic action replays an event.
+
+## Check definitions in Git
+
+```sh
+orqestra workflow check examples/github-issue-checkpoint.yaml
+orqestra workflow diff previous.yaml next.yaml
+orqestra workflow edit 42 next.yaml --revision <current-saved-revision>
+```
+
+CI can run the offline check before reviewing a definition. The explicit edit command uses existing optimistic concurrency and immutable revisions. A stale revision returns HTTP 412. Exports use stable object-key ordering and preserve step order.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Activity, BookOpen, ChevronRight, CircleDot, Command, GitMerge, LayoutDashboard, Layers3, Menu, PanelLeftClose,
   PanelLeftOpen, Settings, Workflow, CalendarClock, Search, X } from 'lucide-react';
 import { Brand, ThemeControl } from './identity';
-import { useData, Data, Heading, Status, displayDate } from './components.jsx';
+import { useData, Data, Heading, Notice, Status, displayDate } from './components.jsx';
 import { DeveloperSettings } from './integrations.jsx';
 
 export const destinations = [
@@ -11,10 +11,59 @@ export const destinations = [
   ['settings','Settings',Settings]
 ];
 
-export function SettingsPage({ api }) {
-  return <><Heading title="Settings">Preferences for this workspace on this device.</Heading>
-    <section className="panel settings-row"><div><h2>Appearance</h2><p className="muted">Match your system or choose a theme.</p></div><ThemeControl/></section>
-    <section className="panel settings-row mt-5"><div><h2>Session</h2><p className="muted">Workspace credentials stay in memory. A page reload requires sign-in.</p></div></section>
+const labels = { github: 'GitHub', google: 'Google' };
+
+function ProviderSettings({ api, session, providers }) {
+  const identities = useData(api, '/auth/identities');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState();
+  return <section className="panel mt-5 grid gap-3"><h2>Connected sign-in methods</h2>
+    <Data state={identities}>{({ identities: connected }) => {
+      const available = providers.filter(name => !connected.some(identity => identity.provider === name));
+      return <><p>{connected.length ? connected.map(identity => labels[identity.provider]).join(', ') : 'No providers linked.'}</p>
+        {available.length > 0 && <form className="grid gap-3" onSubmit={async event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const data = new FormData(form);
+          const selected = data.get('provider');
+          const password = data.get('password');
+          form.reset();
+          setBusy(true);
+          setError(undefined);
+          try {
+            const result = await api('/auth/oauth/' + selected + '/link', { method: 'POST',
+              data: password ? { password } : {} });
+            const target = new URL(result.authorization_url);
+            if (target.origin !== ({ github:'https://github.com', google:'https://accounts.google.com' })[selected]) {
+              throw new Error('Provider redirect unavailable.');
+            }
+            location.assign(target.href);
+          } catch (failure) { setError(failure); setBusy(false); }
+        }}>
+          <label>Provider<select name="provider">
+            {available.map(name => <option key={name} value={name}>{labels[name]}</option>)}
+          </select></label>
+          {session.session !== 'cookie' && <label>Current password<input name="password" type="password"
+            autoComplete="current-password" required/></label>}
+          <div><button className="button" disabled={busy}>Link sign-in method</button></div>
+        </form>}
+      </>;
+    }}</Data>
+    {error && <Notice error={error}/>}
+  </section>;
+}
+
+export function SettingsPage({ api, session, providers }) {
+  const usage = useData(api, '/executions/usage');
+  return <><Heading title="Settings">Account, execution allowance and integration access.</Heading>
+    <section className="panel grid gap-3"><h2>Personal workspace</h2>
+      <p>{session.user.email}</p>
+      <Data state={usage}>{data => <p className="muted">{data.limit === null ? 'Daily execution quota is off.' :
+        data.accepted + ' of ' + data.limit + ' executions admitted today. Resets ' + displayDate(data.resets_at) + '.'}</p>}</Data>
+      <p className="muted">{session.session === 'cookie' ? 'This browser session expires after 12 hours.' :
+        'The password session stays in memory. Reloading requires sign-in.'}</p>
+    </section>
+    {providers.length > 0 && <ProviderSettings api={api} session={session} providers={providers}/>}
     <DeveloperSettings api={api}/></>;
 }
 
@@ -37,6 +86,7 @@ export function Workspace({ section, detail, session, signOut, publicApi, childr
   const [collapsed,setCollapsed] = useState(false);
   const [open,setOpen] = useState(false);
   const [search,setSearch] = useState('');
+  const [signOutError, setSignOutError] = useState();
   const dialog = useRef(null);
   const readiness = useData(publicApi,'/ready');
   const items = [...destinations.map(([id,label])=>[label,'#'+id]),['New workflow','#workflows/new'],
@@ -65,7 +115,8 @@ export function Workspace({ section, detail, session, signOut, publicApi, childr
       </nav>
       <div className="workspace-user"><span className="avatar" aria-hidden="true">{session.user.email[0].toUpperCase()}</span>
         <details className="user-menu"><summary title={session.user.email}>{session.user.email}</summary><a href="#settings">Settings</a></details>
-        <button className="sign-out" onClick={()=>signOut()}>Sign out</button></div>
+        <button className="sign-out" onClick={() => signOut().catch(setSignOutError)}>Sign out</button></div>
+      {signOutError && <Notice error={signOutError}/>}
     </aside>
     {open&&<button type="button" className="workspace-backdrop" aria-label="Close navigation" onClick={()=>setOpen(false)}/>}
     <div className="workspace-body"><header className="workspace-top">

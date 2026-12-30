@@ -24,7 +24,7 @@ async function insertIntent(client, workflow, occurrence = null, inputs, trigger
     snapshot = definition;
   }
   if (Array.isArray(snapshot?.steps) && snapshot.steps.some(step => step.type === 'branch' || step.type === 'http' && step.credential)) {
-    snapshot = { ...snapshot, execution_features: 1 };
+    snapshot = { ...snapshot, execution_features: snapshot.steps.some(step => step.type === 'http' && step.integration) ? 2 : 1 };
   }
   if (inputs !== undefined) snapshot = { ...snapshot, accepted_inputs: inputs };
   // The caller holds the workflow row lock. Read the revision in a fresh statement.
@@ -67,6 +67,7 @@ function acceptManual(workflowId, userId, key, admit, inputs = {}, source) {
         if (!receipt.request_fingerprint.equals(fingerprint)) {
           throw new HttpError(409, 'Idempotency-Key already used for a different request');
         }
+        source?.onReplay?.();
         return receipt.execution_id;
       }
     }

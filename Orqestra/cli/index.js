@@ -129,6 +129,28 @@ for (const name of ['create', 'import', 'validate']) {
   command(workflows, name + ' <file>', name === 'validate' ? 'Validate a JSON or YAML file through the API' : 'Create a workflow from a JSON or YAML file',
     async ({ api }, file) => api('/workflows/' + route, { method: 'POST', data: await documentFrom(file) }));
 }
+command(workflows, 'check <file>', 'Validate a workflow file locally without connecting to an API', async (_, file) => {
+  const { parseWorkflow } = require('../src/portability/workflowDocument');
+  const { document, format } = await documentFrom(file);
+  const spec = parseWorkflow(document, format);
+  return { valid: true, steps: spec.config.steps.length };
+});
+command(workflows, 'diff <before> <after>', 'Compare settings and step IDs in two local workflow files', async (_, before, after) => {
+  const { parseWorkflow } = require('../src/portability/workflowDocument');
+  const { canonical } = require('../src/modules/workflow/workflowRevision');
+  const parsed = await Promise.all([before, after].map(async file => {
+    const { document, format } = await documentFrom(file);
+    return parseWorkflow(document, format);
+  }));
+  const [left, right] = parsed.map(spec => new Map(spec.config.steps.map(step => [step.id, step])));
+  const withoutSteps = spec => ({ ...spec, config: Object.fromEntries(Object.entries(spec.config).filter(([key]) => key !== 'steps')) });
+  return {
+    settings_changed: canonical(withoutSteps(parsed[0])) !== canonical(withoutSteps(parsed[1])),
+    added: [...right.keys()].filter(id => !left.has(id)),
+    removed: [...left.keys()].filter(id => !right.has(id)),
+    changed: [...left.keys()].filter(id => right.has(id) && canonical(left.get(id)) !== canonical(right.get(id)))
+  };
+});
 command(workflows, 'edit <id> <file>', 'Replace an owned workflow definition from a file', async ({ api }, id, file, options) => {
   const { spec } = await api('/workflows/validate-document', { method: 'POST', data: await documentFrom(file) });
   return api('/workflows/' + idOf(id), { method: 'PUT', data: spec, revision: options.revision });

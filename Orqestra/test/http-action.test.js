@@ -8,7 +8,7 @@ const dns = require('node:dns/promises');
 const { tmpdir } = require('node:os');
 
 process.chdir(tmpdir());
-process.env.HTTP_ALLOWED_ORIGINS = 'http://approved.example,https://credentialed.example';
+process.env.HTTP_ALLOWED_ORIGINS = 'http://approved.example,https://credentialed.example,https://slack.com,https://discord.com';
 
 test('HTTP action checks destination and transport against an isolated fixture', async t => {
   const requests = [];
@@ -115,4 +115,41 @@ test('credentialed HTTP persists only status even when an upstream reflects Auth
   await assert.rejects(run(step), /HTTP credential unavailable/);
   await assert.rejects(run(step, { idempotencyKey: 'test-fixture', bearerCredential: secret }), /contract is unavailable/);
   assert.deepEqual(await run(step, { bearerCredential: secret }), { status: 200 });
+});
+
+test('Slack and Discord notification transport checks acknowledgment and redacts the result', async t => {
+  const secret = randomBytes(24).toString('base64url');
+  let destination;
+  let acknowledged = true;
+  const observed = [];
+  const fixture = http.createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    observed.push({ authorization: request.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) });
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: acknowledged, echo: secret }));
+  });
+  await new Promise(resolve => fixture.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => fixture.close(resolve)));
+  t.mock.method(https, 'request', (options, callback) => {
+    destination = { host: options.hostname, path: options.path };
+    return http.request({ method:options.method, host:'127.0.0.1', port:fixture.address().port,
+      headers:options.headers }, callback);
+  });
+  const run = require('../src/engine/actions/httpAction');
+  const common = { method:'POST', credential:{ id:'fixture', version:1 } };
+  const slack = { ...common, integration:'slack-message', url:'https://slack.com/api/chat.postMessage',
+    body:{ channel:'C000000000', text:'Fixture' } };
+  assert.deepEqual(await run(slack, { bearerCredential:secret }), { status:200 });
+  assert.equal(destination.host, 'slack.com');
+  assert.equal(observed[0].authorization, 'Bearer ' + secret);
+  assert.equal(observed[0].body.unfurl_links, false);
+  acknowledged = false;
+  await assert.rejects(run(slack, { bearerCredential:secret }), /did not acknowledge/);
+  const discord = { ...common, integration:'discord-webhook', url:'https://discord.com/api/v10/webhooks/100000000000000000',
+    body:{ content:'Fixture' } };
+  assert.deepEqual(await run(discord, { bearerCredential:secret }), { status:200 });
+  assert.equal(destination.host, 'discord.com');
+  assert.ok(destination.path.endsWith('/' + secret + '?wait=true'));
+  assert.equal(observed[2].authorization, undefined);
+  assert.deepEqual(observed[2].body.allowed_mentions, { parse:[] });
 });

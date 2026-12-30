@@ -1,4 +1,5 @@
 const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
+const keyId = /^[a-z][a-z0-9_-]{0,31}$/;
 
 function readCredentialKey(env = process.env) {
   const value = env.CREDENTIAL_ENCRYPTION_KEY;
@@ -23,4 +24,42 @@ function unseal(key, context, sealed) {
   return Buffer.concat([cipher.update(sealed.subarray(29)), cipher.final()]).toString('utf8');
 }
 
-module.exports = { readCredentialKey, seal, unseal };
+function readKeyring(env = process.env) {
+  const legacy = readCredentialKey(env);
+  const id = env.CREDENTIAL_ACTIVE_KEY_ID;
+  const list = env.CREDENTIAL_KEYRING;
+  if (id === undefined && list === undefined) return legacy ? { legacy } : null;
+  if (!id || !keyId.test(id) || !list) throw new Error('A valid active credential key and keyring are required');
+  const keys = new Map();
+  for (const entry of list.split(',')) {
+    const match = /^([a-z][a-z0-9_-]{0,31}):([a-f0-9]{64})$/.exec(entry);
+    if (!match || keys.has(match[1]) || keys.size >= 8) throw new Error('Invalid credential keyring');
+    keys.set(match[1], Buffer.from(match[2], 'hex'));
+  }
+  if (!keys.has(id)) throw new Error('Active credential key is missing from keyring');
+  return { id, keys, legacy };
+}
+
+const headerFor = id => Buffer.from([2, id.length, ...Buffer.from(id)]);
+const aad = (context, id) => JSON.stringify([context, id]);
+
+function sealFor(ring, context, value) {
+  if (!ring.id) return seal(ring.legacy, context, value);
+  const envelope = seal(ring.keys.get(ring.id), aad(context, ring.id), value);
+  return Buffer.concat([headerFor(ring.id), envelope.subarray(1)]);
+}
+
+function unsealFor(ring, context, encrypted) {
+  if (encrypted[0] === 1 && ring.legacy) return unseal(ring.legacy, context, encrypted);
+  const length = encrypted[1];
+  if (encrypted[0] !== 2 || length < 1 || length > 32 || encrypted.length < 31 + length) {
+    throw new Error('Unsupported credential format');
+  }
+  const id = encrypted.subarray(2, 2 + length).toString('utf8');
+  if (!keyId.test(id)) throw new Error('Unsupported credential key identifier');
+  const key = ring.keys?.get(id);
+  if (!key) throw new Error('Credential key unavailable');
+  return unseal(key, aad(context, id), Buffer.concat([Buffer.from([1]), encrypted.subarray(2 + length)]));
+}
+
+module.exports = { readCredentialKey, seal, unseal, readKeyring, sealFor, unsealFor, headerFor };

@@ -1,0 +1,14 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Send a Discord notification
+  trigger_type: manual
+  config:
+    steps:
+      - id: notify
+        type: http
+        integration: discord-webhook
+        method: POST
+        url: https://discord.com/api/v10/webhooks/100000000000000000
+        credential: { id: 00000000-0000-4000-8000-000000000000, version: 1 }
+        body: { content: Your application workflow requested a notification. }

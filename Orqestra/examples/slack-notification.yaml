@@ -1,0 +1,14 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Send a Slack notification
+  trigger_type: manual
+  config:
+    steps:
+      - id: notify
+        type: http
+        integration: slack-message
+        method: POST
+        url: https://slack.com/api/chat.postMessage
+        credential: { id: 00000000-0000-4000-8000-000000000000, version: 1 }
+        body: { channel: C000000000, text: Your application workflow requested a notification. }

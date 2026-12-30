@@ -78,7 +78,9 @@ test('clean production installation uses the verified archive, least privileges,
       assert.deepEqual(historyAcl, { read_append: true, edit_history: false });
       const { dashboardScenario } = await import('../browser/scenario.mjs');
       browser = await chromium.launch();
+      const onboarding = performance.now();
       const run = await dashboardScenario(await browser.newPage(), { origin, operator, createUser: false, user, name: 'Packaged runtime smoke' });
+      console.log(JSON.stringify({ packagedDashboardFirstSuccessfulWorkflowMs: Math.round(performance.now() - onboarding) }));
       assert.equal(JSON.parse(runNode(['cli/index.js', '--api', origin, '--json', 'execution', 'status', String(run.execution)],
         { ORQESTRA_TOKEN: token })).execution.status, 'success');
       const { OrqestraClient } = require(path.join(cwd, 'sdk'));

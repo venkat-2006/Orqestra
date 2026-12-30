@@ -4,6 +4,7 @@ const { parseHttpUrl } = require('./actions/httpPolicy');
 const unstableAction = require('./actions/unstableAction');
 const slowAction = require('./actions/slowAction');
 const { keyId } = require('../modules/auth/apiKeySecret');
+const providerRequest = require('./actions/providerRequest');
 
 const registry = Object.create(null);
 const definitions = new Map();
@@ -67,6 +68,7 @@ add('http', step => {
       (step.timeout !== undefined && (!Number.isInteger(step.timeout) || step.timeout < 1 || step.timeout > 30000))) {
     throw new Error('Invalid HTTP configuration');
   }
+  providerRequest(step, url, String(step.method || 'GET').toUpperCase());
 }, httpAction);
 // Keep legacy snapshot execution available for the two original diagnostic actions.
 add('unstable', () => {}, unstableAction, false);

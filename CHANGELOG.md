@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.10
+
+- Added opt-in GitHub and Google sign-in with explicit linking, revocable browser sessions and personal workspace usage.
+- Added a master-key ring, resumable credential re-encryption and a retirement verification command.
+- Added owner-scoped webhook delivery diagnostics and an execution summary export that omits raw output.
+- Added GitHub issue intake, Slack and Discord notifications verified with fixtures, and offline workflow validation and comparison.
+- Added a portable single-host deployment layout with separately supervised application roles.
+
 ## 1.0.0-rc.9
 
 - Added workflow-scoped developer API keys with one-time issuance, expiration, revocation and SDK support.

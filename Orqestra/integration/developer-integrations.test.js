@@ -16,6 +16,7 @@ test('machine keys, signed webhook delivery, branch checkpoints and credential i
     const group = services({ ...process.env, PORT: String(port), DATABASE_URL: databaseUrl, DASHBOARD_ENABLED: 'false',
       REDIS_PREFIX: 'developer-integrations-' + process.env.ORQESTRA_TEST_ID,
       EXECUTION_DAILY_QUOTA: '2', WEBHOOKS_ENABLED: 'true', CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+      API_RATE_IP_MAX: '600', API_RATE_USER_MAX: '600', API_RATE_TRIGGER_REQUEST_MAX: '600',
       HTTP_ALLOWED_ORIGINS: 'https://api.example.test' });
     async function request(path, status, { method = 'GET', token, data, raw, headers, base = origin } = {}) {
       const res = await fetch(base + path, { method, headers: {
@@ -74,6 +75,21 @@ test('machine keys, signed webhook delivery, branch checkpoints and credential i
       assert.equal(first.execution_id, second.execution_id);
       await deliver(409, { raw: '{"inputs":{"amount":6}}' });
       await deliver(429, { delivery: 'over-quota' });
+      const deliveries = '/workflows/' + workflow.id + '/webhook/deliveries';
+      const { deliveries: evidence } = await request(deliveries, 200, { token: owner });
+      assert.ok(['stale_signature', 'invalid_signature', 'invalid_payload', 'accepted', 'duplicate', 'delivery_conflict', 'daily_quota']
+        .every(result => evidence.some(row => row.result === result)));
+      assert.ok(evidence.every(row => Object.keys(row).every(key => ['event_id','recorded_at','result','execution_id'].includes(key))));
+      assert.equal((await request(deliveries + '?result=duplicate', 200, { token: owner })).deliveries[0].execution_id, first.execution_id);
+      assert.deepEqual(await request(deliveries, 200, { token: stranger }), { deliveries: [] });
+      assert.equal((await request('/executions/usage', 200, { token: owner })).accepted, 2);
+      for (let offset = 0; offset < 132; offset += 6) {
+        const replays = await Promise.all(Array.from({ length: 6 }, () => deliver(202)));
+        assert.ok(replays.every(replay => replay.execution_id === first.execution_id));
+      }
+      assert.equal((await pool.query('SELECT count(*)::int AS n FROM webhook_diagnostics')).rows[0].n, 128);
+      await pool.query("UPDATE webhook_diagnostics SET recorded_at=statement_timestamp()-interval '15 days'");
+      assert.deepEqual(await request(deliveries, 200, { token: owner }), { deliveries: [] });
       const rotated = await request('/workflows/' + workflow.id + '/webhook', 200, { method: 'PUT', token: owner });
       assert.equal(rotated.id, hook.id);
       await deliver(401);

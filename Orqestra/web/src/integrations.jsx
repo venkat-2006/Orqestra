@@ -120,6 +120,9 @@ export function WebhookSettings({ api, workflowId }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState();
   const state = useData(api, path, refresh);
+  const [filter, setFilter] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const deliveries = useData(api, expanded ? path + '/deliveries' + (filter ? '?result=' + filter : '') : null, refresh);
   async function change(method) {
     setSecret(undefined);
     setError(undefined);
@@ -131,7 +134,7 @@ export function WebhookSettings({ api, workflowId }) {
     } catch (failure) { setError(failure); }
     finally { setBusy(false); }
   }
-  return <details className="panel mt-5"><summary>Signed webhook</summary>
+  return <details className="panel mt-5" onToggle={event => setExpanded(event.currentTarget.open)}><summary>Signed webhook</summary>
     <Data state={state}>{({ webhook, delivery_enabled }) => <div className="grid gap-3 mt-3">
       <p className="muted">{delivery_enabled ? 'This instance accepts signed deliveries on its private ingress.' :
         'Delivery is disabled by this instance’s configuration.'}</p>
@@ -142,6 +145,19 @@ export function WebhookSettings({ api, workflowId }) {
         {webhook && !webhook.revoked_at && <button type="button" className="button danger" disabled={busy}
           onClick={() => { if (window.confirm('Revoke webhook delivery?')) void change('DELETE'); }}>Revoke webhook</button>}</div>
     </div>}</Data>
+    {expanded && <section className="grid gap-3 mt-4">
+      <h3>Recent deliveries</h3>
+      <label>Delivery result<select value={filter} onChange={event => setFilter(event.target.value)}>
+        <option value="">All results</option>
+        {['accepted','duplicate','stale_signature','invalid_signature','invalid_payload','delivery_conflict',
+          'revoked','throttled','daily_quota','unavailable'].map(result =>
+          <option key={result} value={result}>{result.replaceAll('_', ' ')}</option>)}
+      </select></label>
+      <Data state={deliveries}>{({ deliveries: rows }) => rows.length ? <ul className="grid gap-2">{rows.map(row =>
+        <li key={row.event_id}><strong>{row.result.replaceAll('_', ' ')}</strong> · {displayDate(row.recorded_at)}
+          {row.execution_id && <> · <a href={'#executions/' + row.execution_id}>Execution {row.execution_id}</a></>}</li>
+      )}</ul> : <p className="muted">No matching delivery evidence.</p>}</Data>
+    </section>}
     {secret && <OneTimeSecret value={secret} dismiss={() => setSecret(undefined)}/>}
     {error && <Notice error={error}/>}
   </details>;
