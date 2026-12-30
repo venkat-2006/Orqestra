@@ -23,6 +23,17 @@ export async function preview(page, filename, fullPage = true) {
   }
 }
 
+export function collectPageErrors(page) {
+  const errors = [];
+  page.on('pageerror', error => errors.push({
+    path: new URL(page.url()).pathname,
+    name: error.name,
+    message: error.message,
+    stack: error.stack
+  }));
+  return errors;
+}
+
 async function expectViewportFit(page, width, route) {
   await expect.poll(() => page.evaluate(target => innerWidth === target ? document.documentElement.scrollWidth : Infinity, width),
     { message: `${route} fits at ${width} CSS pixels` }).toBeLessThanOrEqual(width + 1).catch(async error => {
@@ -36,9 +47,8 @@ async function expectViewportFit(page, width, route) {
 }
 
 export async function publicScenario(page, origin, { clipboardPermissions = true } = {}) {
-  const pageErrors = [];
+  const pageErrors = collectPageErrors(page);
   const unexpectedRequests = [];
-  page.on('pageerror', error => pageErrors.push(error.message));
   page.on('request', request => {
     if (/^\/(?:executions|workflows|ops|auth)(?:\/|$)/.test(new URL(request.url()).pathname)) {
       unexpectedRequests.push(request.url());

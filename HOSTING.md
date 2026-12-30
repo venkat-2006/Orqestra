@@ -8,6 +8,12 @@ The Actions workflow builds the site only after the same commit passes applicati
 
 To reproduce the static output, set `ORQESTRA_PUBLIC_ORIGIN` to the public HTTPS project URL, run `npm ci` and `npm run web:public` from `Orqestra/`, then publish only `dist/public-site`. Run `node browser/site-smoke.mjs` with official Playwright Chromium installed to test the local artifact. Pass the live HTTPS project URL to test the deployed build. Private environment files and the package archive are not required by the site. For rollback, restore the last verified site source in a reviewed commit on `main` and publish through the same verification gate.
 
+## Publication checks
+
+Actions verifies every candidate, including the static build at a project prefix and at the origin root. The Pages job compares a fingerprint of tracked web sources, OpenAPI, and npm manifests with the deployed public marker. Superseded commits and unchanged public content skip publication. The publishing job checks both conditions again inside its deployment lock and verifies the marker, routes and version after publication.
+
+The rc.6 Actions audit found no cancelled or pending runs on `main` at the time of inspection. Runs 22 and 24 passed verification and failed the current-main guard after a new commit arrived. Run 23 recorded an unnamed WebKit page error on its first attempt and passed the unchanged rerun. Its original log lacked the location and stack. The browser check now retains that evidence while still rejecting every page error. Older failures involved viewport timing, canvas drag persistence and a Redis test that retried before both API instances had reconnected. Later runs passed after fixes for those cases. [Latest rc.6 checks](https://github.com/venkat-2006/Orqestra/actions/runs/52681924922) · [WebKit attempts](https://github.com/venkat-2006/Orqestra/actions/runs/52679263285)
+
 ## Hosted orchestration
 
 The full application requires persistent API, execution worker, dispatcher, scheduler and DLQ processes. Keep PostgreSQL and Redis on private networking with durable storage and verified backups. Put HTTPS at the reverse proxy and expose only the API and web application through it. Use unique hosted credentials, a fresh database, dedicated runtime and migration roles, disabled signup and cron, and an owner account provisioned privately. The public static site is independent of this deployment. [Production runbook](PRODUCTION.md)

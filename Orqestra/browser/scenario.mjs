@@ -1,10 +1,9 @@
 import { expect } from '@playwright/test';
 import { selectOrCreate } from './session.mjs';
-import { expectGraphToFit, preview } from './public-scenario.mjs';
+import { collectPageErrors, expectGraphToFit, preview } from './public-scenario.mjs';
 
 export async function dashboardScenario(page, { origin, user, operator, createUser, name, collect = true, verifyLayout = false }) {
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.name));
+  const errors = collectPageErrors(page);
   const failed = [];
   page.on('response',response=>{
     if(response.status()>=400) failed.push(response.status()+' '+new URL(response.url()).pathname);

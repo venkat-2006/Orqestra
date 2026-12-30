@@ -67,6 +67,12 @@ jobs:
         run: |
           npm run web:public
           node browser/site-smoke.mjs
+      - name: Verify the root static build
+        env:
+          ORQESTRA_PUBLIC_ORIGIN: https://example.test/
+        run: |
+          npm run web:public
+          node browser/site-smoke.mjs
       - name: Upload verified candidate
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -86,28 +92,60 @@ jobs:
       contents: read
       pages: read
     outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+      source: ${{ steps.plan.outputs.source }}
+      url: ${{ steps.pages.outputs.base_url }}
       version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24.x
       - id: pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - id: plan
+        name: Check whether the verified site needs publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: |
+          source=$(git -C .. ls-tree HEAD -- Orqestra/web Orqestra/docs/openapi.json Orqestra/package.json Orqestra/package-lock.json | git hash-object --stdin)
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main" != "$CANDIDATE_SHA" ]]; then
+            echo "Publishing skipped. Main has advanced to $main."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$(curl --fail --silent --max-time 10 "${SITE_URL%/}/_orqestra-source.txt?candidate=$CANDIDATE_SHA")" == "$source" ]]; then
+            echo "The verified product tree is already public."
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.plan.outputs.needed == 'true'
+        with:
+          node-version: 24.x
       - run: npm ci
-      - run: npm run web:public
+        if: steps.plan.outputs.needed == 'true'
+      - name: Build and identify the public artifact
+        if: steps.plan.outputs.needed == 'true'
         env:
           ORQESTRA_PUBLIC_ORIGIN: ${{ steps.pages.outputs.base_url }}
+          SITE_SOURCE: ${{ steps.plan.outputs.source }}
+        run: |
+          npm run web:public
+          printf '%s\n' "$SITE_SOURCE" > dist/public-site/_orqestra-source.txt
       - id: version
+        if: steps.plan.outputs.needed == 'true'
         run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        if: steps.plan.outputs.needed == 'true'
         with:
           path: Orqestra/dist/public-site
 
   publish-site:
     needs: public-site
+    if: needs.public-site.outputs.needed == 'true'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -122,17 +160,31 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - name: Require the current main commit
+      - name: Recheck main and the live artifact inside the deployment lock
+        id: current
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_SHA: ${{ github.sha }}
-        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$CANDIDATE_SHA"
+          SITE_URL: ${{ needs.public-site.outputs.url }}
+          SITE_SOURCE: ${{ needs.public-site.outputs.source }}
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main" != "$CANDIDATE_SHA" ]]; then
+            echo "Publishing skipped. Main has advanced to $main."
+          elif [[ "$(curl --fail --silent --max-time 10 "${SITE_URL%/}/_orqestra-source.txt?candidate=$CANDIDATE_SHA-recheck")" == "$SITE_SOURCE" ]]; then
+            echo "The verified product tree has already been published."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - id: publish
+        if: steps.current.outputs.publish == 'true'
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
       - name: Check the published pages
+        if: steps.current.outputs.publish == 'true'
         env:
           SITE_URL: ${{ steps.publish.outputs.page_url }}
           SITE_VERSION: ${{ needs.public-site.outputs.version }}
+          SITE_SOURCE: ${{ needs.public-site.outputs.source }}
         shell: bash
         run: |
           base="${SITE_URL%/}"
@@ -141,3 +193,4 @@ jobs:
           done
           curl --fail --silent --show-error "$base/openapi.json" | jq -e --arg version "$SITE_VERSION" '.info.version == $version'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/dashboard/")" = 404
+          test "$(curl --fail --silent --show-error --retry 4 --retry-all-errors "$base/_orqestra-source.txt?published=$GITHUB_SHA")" = "$SITE_SOURCE"
