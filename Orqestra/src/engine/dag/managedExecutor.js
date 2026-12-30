@@ -6,6 +6,8 @@ const { MAX_STEP_RETRIES, getRetryDelay, sleep, shouldRetry } = require('../../r
 const store = require('../../modules/execution/checkpoint.model');
 const { MAX_JOB_ATTEMPTS, ExecutionError, classifyFailure } = require('../../reliability/failurePolicy');
 const { readInteger } = require('../../config/env');
+const { readiness, branchSkip, validate: validateBranch } = require('../actions/branch');
+const { resolveBearer } = require('../../modules/auth/workflowCredentials');
 
 const unfinished = new Set(['pending', 'running']);
 const stepParallelism = readInteger('WORKER_STEP_PARALLELISM', 16, 1, 100);
@@ -17,6 +19,7 @@ function requireValidSnapshot(snapshot) {
       (Array.isArray(step.depends_on) && step.depends_on.every(id => typeof id === 'string')))
   )) throw new Error('Invalid workflow snapshot');
   validateWorkflowGraph(snapshot);
+  snapshot.steps.filter(step => step.type === 'branch').forEach(validateBranch);
 }
 
 function canReplayHttp(state, policy) {
@@ -55,6 +58,15 @@ async function runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy
       return external ? uncertain() : save('failed', { message: 'Step retry budget exhausted' });
     }
 
+    let bearerCredential;
+    if (external && step.credential) {
+      try {
+        bearerCredential = await resolveBearer(claim.user_id, step.credential, policy.url.origin);
+      } catch (error) {
+        if (!(error instanceof ActionError)) throw error;
+        return save('failed', { message: 'HTTP credential unavailable' });
+      }
+    }
     assertHealthy();
     state = await store.startAction(claim, step.id, policy?.contractId);
     if (!state) return external ? uncertain() : save('failed', { message: 'Step retry budget exhausted' });
@@ -64,7 +76,7 @@ async function runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy
     let output;
     try {
       output = await handler(step, step.type === 'workflow-inputs' ? { acceptedInputs: claim.workflow_snapshot.accepted_inputs } :
-        { idempotencyKey: state.action_idempotency_key, dependencyOutputs });
+        { idempotencyKey: state.action_idempotency_key, dependencyOutputs, bearerCredential });
     } catch (error) {
       if (external && (!canReplayHttp(state, policy) || state.retry_count >= MAX_STEP_RETRIES || !shouldRetry(error))) {
         return uncertain();
@@ -123,7 +135,15 @@ async function executeManagedJob(job, { finalDelivery = false } = {}) {
   }
 
   try {
-    const snapshot = claim.workflow_snapshot;
+    const stored = claim.workflow_snapshot;
+    // Older definitions allowed arbitrary action properties. Interpret new control
+    // and credential fields only on snapshots issued by the matching dispatcher.
+    const snapshot = stored?.execution_features !== 1 && Array.isArray(stored?.steps) ?
+      { ...stored, steps: stored.steps.map(step => {
+        if (!step || typeof step !== 'object') return step;
+        const { when: _when, join: _join, credential: _credential, ...legacy } = step;
+        return legacy;
+      }) } : stored;
     try {
       requireValidSnapshot(snapshot);
     } catch {
@@ -140,12 +160,15 @@ async function executeManagedJob(job, { finalDelivery = false } = {}) {
       const before = remaining.size;
       const ready = [];
       for (const step of remaining.values()) {
-        const dependencies = (step.depends_on || []).map(id => checkpoints.get(id).status);
-        if (dependencies.some(status => ['failed', 'skipped', 'uncertain'].includes(status))) {
-          await store.recordStep(claim, step.id, 'skipped', { message: 'Dependency did not succeed' });
-          checkpoints.get(step.id).status = 'skipped';
+        const state = readiness(step, checkpoints);
+        if (state === 'failed' || state === 'unselected') {
+          const output = state === 'unselected' ? branchSkip : null;
+          await store.recordStep(claim, step.id, 'skipped', {
+            output, message: state === 'unselected' ? 'Branch path was not selected' : 'Dependency did not succeed'
+          });
+          Object.assign(checkpoints.get(step.id), { status: 'skipped', output });
           remaining.delete(step.id);
-        } else if (dependencies.every(status => status === 'success')) {
+        } else if (state === 'ready') {
           ready.push(step);
         }
       }
@@ -157,7 +180,8 @@ async function executeManagedJob(job, { finalDelivery = false } = {}) {
       const results = await Promise.allSettled(ready.slice(0, stepParallelism).map(async step => {
         const checkpoint = checkpoints.get(step.id);
         const dependencyOutputs = Object.fromEntries(
-          (step.depends_on || []).map(id => [id, checkpoints.get(id).output])
+          (step.depends_on || []).filter(id => checkpoints.get(id).status === 'success')
+            .map(id => [id, checkpoints.get(id).output])
         );
         Object.assign(checkpoint, await runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy));
         remaining.delete(step.id);

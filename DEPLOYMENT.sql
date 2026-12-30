@@ -11,6 +11,7 @@ GRANT SELECT, INSERT, UPDATE ON public.executions, public.execution_steps,
 GRANT SELECT, INSERT ON public.api_idempotency TO orqestra_runtime;
 GRANT SELECT, INSERT ON public.workflow_revisions TO orqestra_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.execution_daily_quota TO orqestra_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.developer_api_keys, public.workflow_webhooks, public.workflow_credentials TO orqestra_runtime;
 GRANT SELECT ON public.orqestra_schema_migrations TO orqestra_runtime;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO orqestra_runtime;
 COMMIT;

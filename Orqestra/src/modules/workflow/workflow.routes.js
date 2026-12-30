@@ -38,7 +38,8 @@ async function routes(fastify) {
 
   fastify.get(
     '/:id',
-    { preHandler: read, schema: { params: idParams } },
+    { preHandler: [fastify.authenticateFor('workflow:read', true), user, workflowRead, fastify.recordApiKeyUse],
+      schema: { params: idParams } },
     controller.getWorkflow
   );
   fastify.get('/actions', { preHandler: read }, async () => ({ actions: listActions() }));

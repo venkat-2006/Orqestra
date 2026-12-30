@@ -7,6 +7,10 @@ export interface WorkflowStep {
   id: string;
   type: string;
   depends_on?: string[];
+  condition?: { field?: string; operator: 'equals' | 'not-equals' | 'greater-than' | 'less-than' | 'is-true' | 'is-false' | 'is-null' | 'exists' | 'contains'; value?: RunInput | null };
+  when?: { branch: string; path: 'then' | 'else' };
+  join?: 'any-selected';
+  credential?: { id: string; version: number };
   [property: string]: Json | undefined;
 }
 export interface WorkflowDefinition {
@@ -34,10 +38,10 @@ export interface ExecutionDetails {
     workflow_id: number;
     workflow_revision_number: number | null;
     status: ExecutionStatus;
-    trigger_type: 'manual' | 'cron' | null;
+    trigger_type: 'manual' | 'cron' | 'webhook' | null;
   };
   steps: { step_id: string; step_type: string; status: string; output: Json; retry_count: number | null }[];
-  snapshot: { id: string; type: string; depends_on: string[] }[] | null;
+  snapshot: { id: string; type: string; depends_on: string[]; when?: { branch: string; path: 'then' | 'else' } }[] | null;
 }
 export class OrqestraApiError extends Error {
   constructor(status: number, retryAfter?: string | null);
@@ -45,7 +49,7 @@ export class OrqestraApiError extends Error {
   readonly retryAfterSeconds: number | null;
 }
 export class OrqestraClient {
-  constructor(options: { origin: string; token?: string; timeoutMs?: number });
+  constructor(options: { origin: string; timeoutMs?: number } & ({ token?: string; apiKey?: never } | { apiKey: string; token?: never }));
   health(options?: RequestOptions): Promise<{ status: 'healthy'; rate_limit_redis: 'available' | 'unavailable' }>;
   getWorkflow(id: Id, options?: RequestOptions): Promise<SavedWorkflow>;
   importWorkflow(document: { format: 'json' | 'yaml'; document: string }, options?: RequestOptions): Promise<SavedWorkflow>;

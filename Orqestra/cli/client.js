@@ -31,12 +31,12 @@ async function request(origin, route, { token, method = 'GET', data, key, raw, r
   });
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    if (typeof body?.error === 'string') for (const credential of [token, data?.password]) {
+    if (typeof body?.error === 'string') for (const credential of [token, data?.password, data?.value]) {
       if (credential) body.error = body.error.replaceAll(credential, '[redacted]');
     }
     throw new ApiError(res.status, body, res.headers.get('Retry-After'));
   }
-  return raw ? res.text() : res.json();
+  return res.status === 204 ? { revoked: true } : raw ? res.text() : res.json();
 }
 
 module.exports = { request, originOf, idOf, SAFE_KEY, ApiError, safeText };

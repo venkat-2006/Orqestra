@@ -69,6 +69,10 @@ try {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(target('docs/api/'));
   await expect(page.getByRole('heading', { name: 'Orqestra API', exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.contract-index summary').filter({ hasText: 'GET /health' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Open full API reference' }).click();
+  await expect(page.locator('#scalar-reference').getByRole('heading', { name: 'Orqestra API', exact: true }))
+    .toBeVisible({ timeout: process.argv[2] ? 105000 : 20000 });
   await expect(page.getByRole('button', { name: /^Test Request/ })).toHaveCount(0);
   await preview(page, '02-public-reference', false);
   const contract = await page.request.get(target('openapi.json'));

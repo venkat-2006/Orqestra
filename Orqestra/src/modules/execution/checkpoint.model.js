@@ -154,8 +154,10 @@ function finishExecution(claim, expectedSteps, invalidSnapshot = false) {
     if (!invalidSnapshot) {
       const { rows: [counts] } = await client.query(`
         SELECT count(*)::integer AS total,
-               count(*) FILTER (WHERE status = 'success')::integer AS succeeded,
-               count(*) FILTER (WHERE status IN ('failed', 'skipped', 'uncertain'))::integer AS unsuccessful,
+               count(*) FILTER (WHERE status = 'success' OR
+                 (status = 'skipped' AND output = '{"reason":"branch_not_selected"}'::jsonb))::integer AS succeeded,
+               count(*) FILTER (WHERE status IN ('failed', 'uncertain') OR
+                 (status = 'skipped' AND output IS DISTINCT FROM '{"reason":"branch_not_selected"}'::jsonb))::integer AS unsuccessful,
                bool_or(status = 'uncertain') AS uncertain
         FROM execution_steps WHERE execution_id = $1 AND checkpoint_key IS NOT NULL
       `, [claim.id]);

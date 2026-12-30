@@ -6,6 +6,7 @@ import { connectDependency } from './simulation.mjs';
 import { workflowChanges } from './workflow-changes.mjs';
 import { InputAuthoring } from './input-authoring.jsx';
 import { RevisionHistory } from './revision-history.jsx';
+import { WebhookSettings } from './integrations.jsx';
 import { templateById, workflowDocument } from './catalog.mjs';
 import { Code } from './identity';
 import { stringify } from 'yaml';
@@ -84,14 +85,20 @@ export function Workflows({ api, navigate }) {
   </>;
 }
 
-function StepForm({ step, steps, actions, inputs, update, remove, duplicate }) {
-  const { id: _id, type: _type, depends_on: _depends, ...settings } = step;
+function StepForm({ step, steps, actions, inputs, credentials, update, remove, duplicate }) {
+  const { id: _id, type: _type, depends_on: _depends, when, join, credential, ...settings } = step;
   const [id, setId] = useState(step.id);
   const [type, setType] = useState(step.type);
   const [deps, setDeps] = useState(step.depends_on || []);
   const [config, setConfig] = useState(JSON.stringify(settings, null, 2));
   const [fields, setFields] = useState(Array.isArray(settings.fields) ? settings.fields.join(', ') : 'message');
+  const [branch, setBranch] = useState(when?.branch || '');
+  const [path, setPath] = useState(when?.path || 'then');
+  const [merge, setMerge] = useState(join === 'any-selected');
+  const [credentialRef, setCredentialRef] = useState(credential ? credential.id + ':' + credential.version : '');
   const [error, setError] = useState();
+  const branchSources = steps.filter(candidate => candidate.type === 'branch' && deps.includes(candidate.id));
+  const activeCredentials = credentials.filter(item => !item.revoked_at);
   const availableInputs = type === 'select-fields' && deps.length === 1 &&
     steps.some(candidate => candidate.id === deps[0] && candidate.type === 'workflow-inputs') ? inputs : [];
   function apply(event) {
@@ -100,7 +107,11 @@ function StepForm({ step, steps, actions, inputs, update, remove, duplicate }) {
       const value = type === 'workflow-inputs' ? {} : type === 'select-fields' ?
         {fields:fields.split(',').map(value=>value.trim()).filter(Boolean)} : JSON.parse(config);
       if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Action configuration must be a JSON object.');
-      update({ ...value, id, type, depends_on: type === 'workflow-inputs' ? [] : deps });
+      const [credentialId, version] = credentialRef.split(':');
+      update({ ...value, id, type, depends_on: type === 'workflow-inputs' ? [] : deps,
+        ...(type !== 'workflow-inputs' && branchSources.some(item => item.id === branch) && { when: { branch, path } }),
+        ...(type !== 'workflow-inputs' && merge && deps.length > 1 && { join: 'any-selected' }),
+        ...(type === 'http' && credentialId && { credential: { id: credentialId, version: Number(version) } }) });
       setError(undefined);
     } catch (failure) {
       setError(failure);
@@ -124,6 +135,22 @@ function StepForm({ step, steps, actions, inputs, update, remove, duplicate }) {
           </label>)}
       </div>}
     </fieldset>}
+    {branchSources.length > 0 && <div className="grid gap-3 sm:grid-cols-2">
+      <label>Branch dependency<select value={branch} onChange={event => setBranch(event.target.value)}>
+        <option value="">Any selected path</option>{branchSources.map(item => <option key={item.id}>{item.id}</option>)}
+      </select></label>
+      {branch && <label>Required branch path<select value={path} onChange={event => setPath(event.target.value)}>
+        <option value="then">Then</option><option value="else">Else</option>
+      </select></label>}
+    </div>}
+    {deps.length > 1 && <label className="inline-check"><input type="checkbox" checked={merge}
+      onChange={event => setMerge(event.target.checked)}/>Join after successful selected paths</label>}
+    {type === 'http' && <label>Bearer credential<select value={credentialRef} onChange={event => setCredentialRef(event.target.value)}>
+      <option value="">None</option>
+      {credentialRef && !activeCredentials.some(row => row.id + ':' + row.version === credentialRef) &&
+        <option value={credentialRef}>Saved version (unavailable)</option>}
+      {activeCredentials.map(row => <option key={row.id} value={row.id + ':' + row.version}>{row.name} · v{row.version}</option>)}
+    </select></label>}
     {type === 'workflow-inputs' ? <p className="muted">A root step that returns the run inputs. Edit the fields in Input definitions above.</p> :
       type==='select-fields' ? <label>Field names<input value={fields} onChange={event=>setFields(event.target.value)} required
       aria-describedby="field-names-help"/><small id="field-names-help">Enter exact top-level names separated by commas. Choose one dependency.</small></label> :
@@ -148,6 +175,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const [layoutTab,setLayoutTab] = useState('Canvas');
   const [draft,setDraft] = useState(null);
   const [snap,setSnap] = useState(false);
+  const credentials = useData(api, '/credentials');
   const [focusMode,setFocusMode] = useState(false);
   const [action,setAction] = useState('log');
   const [revision,setRevision] = useState(0);
@@ -400,6 +428,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
           aria-pressed={candidate.id===selected} className="button" onClick={()=>setSelected(candidate.id)}>{candidate.id} {candidate.type}</button>)}</div>
       </div><aside className="editor-inspector"><details open><summary>Step inspector</summary>
       {step && <StepForm key={step.id+':'+revision} step={step} steps={steps} actions={actions} inputs={fields}
+        credentials={credentials.data?.credentials ?? []}
         update={changed => {
           const next = renameStep(steps, step.id, changed.id).map(candidate => candidate.id === changed.id ? changed : candidate);
           arrange(next);
@@ -435,6 +464,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         })}>Duplicate workflow</button>}
       </div>
     </section>
+    {id && initial.trigger_type === 'manual' && <WebhookSettings api={api} workflowId={id}/>}
     {id && <section className="panel mt-5">
       {confirm ? <div className="flex flex-wrap items-center gap-2">
         <p className="muted">Deletion also removes this workflow’s execution history.</p>

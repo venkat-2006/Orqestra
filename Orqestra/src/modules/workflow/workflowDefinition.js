@@ -55,7 +55,9 @@ function validateDefinition(value) {
     throw new HttpError(400, 'Invalid workflow graph: ' + error.message);
   }
   validateEditorLayout(config.editor_layout, steps);
-  if (Object.hasOwn(config, 'accepted_inputs')) throw new HttpError(400, 'Accepted inputs are assigned by the execution service');
+  if (Object.hasOwn(config, 'accepted_inputs') || Object.hasOwn(config, 'execution_features')) {
+    throw new HttpError(400, 'Execution metadata is assigned by the execution service');
+  }
   validateInputs(config.inputs, trigger_type, steps);
   let nextRunAt = null;
   let nextScheduledAt = null;

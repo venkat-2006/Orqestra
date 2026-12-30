@@ -135,6 +135,12 @@ The private verification listener accepted one log-only run, `4629`, which recor
 
 GitHub Pages serves the public documentation and browser-only examples over HTTPS. The Pages artifact has no authenticated dashboard, live Fastify API, persistent workers or backing databases. The recovered installation remains private. [Public website](https://venkat-2006.github.io/Orqestra/) · [Hosting boundaries](HOSTING.md)
 
+### 1.0.0-rc.9 cutover requirements
+
+Freeze intake and cron, drain managed work, and verify the exact rc.9 commit and archive checksum. Capture authenticated PostgreSQL and Redis backups and rehearse their restores on isolated instances. Apply migrations 0009–0011 under the migration role. Confirm original execution-source values remain null, and compare the original records, checkpoints, receipts, quota entries and retained Redis job fields and scores.
+
+Grant the runtime role SELECT, INSERT and UPDATE on the developer API key, webhook and credential tables. Leave those tables owned by the migration role. Keep the optional master key in a protected service environment shared by the API and worker. Keep webhook ingress and signup off, leave cron paused, and verify one private log-only workflow and its replay before reopening the normal loopback API listener. If rolling back the application, leave the additive migration in place and preserve any accepted branch or credential snapshots until a compatible worker can process them.
+
 ### Verified 1.0.0-rc.8 cutover
 
 Candidate `923e23f` passed GitHub Actions and reproduced the archive SHA-256 `afa463443416f5854b47bc34629e2b4a60943eb4532947e51277b3e2fd4a0ef9` in two native builds. Fresh authenticated backups passed isolated PostgreSQL and Redis restores. The migration role applied only `0008_execution_daily_quota.sql`. The runtime role received SELECT, INSERT and UPDATE on the quota table. [Candidate CI](https://github.com/venkat-2006/Orqestra/actions/runs/52766439381)

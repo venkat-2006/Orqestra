@@ -68,6 +68,24 @@ test('managed checkpoint recovery with disposable PostgreSQL', { timeout: 20000 
       assert.equal((await executeManagedJob(parameters)).success, true);
       assert.deepEqual((await getSteps(parameters)).get('result').output, { values: { region: 'west', days: 7 }, missing: [] });
 
+      const branching = await fixture([
+        { id: 'input', type: 'workflow-inputs' },
+        { id: 'decision', type: 'branch', depends_on: ['input'], condition: { field: 'amount', operator: 'greater-than', value: 5 } },
+        { id: 'selected', type: 'log', depends_on: ['decision'], when: { branch: 'decision', path: 'then' } },
+        { id: 'skipped', type: 'log', depends_on: ['decision'], when: { branch: 'decision', path: 'else' } },
+        { id: 'joined', type: 'collect', depends_on: ['selected', 'skipped'], join: 'any-selected' }
+      ], [{ name: 'amount', type: 'integer', required: true }], { amount: 12 });
+      crashDuring(branching, 'log', 'selected');
+      const priorDecision = (await getSteps(branching)).get('decision');
+      assert.deepEqual(priorDecision.output, { selected: 'then' });
+      await expire(branching);
+      assert.equal((await executeManagedJob(branching)).success, true);
+      const resumed = await getSteps(branching);
+      assert.deepEqual(resumed.get('decision'), priorDecision);
+      assert.equal(resumed.get('selected').retry_count, 1);
+      assert.equal(resumed.get('skipped').status, 'skipped');
+      assert.deepEqual(Object.keys(resumed.get('joined').output), ['selected']);
+
       const parallel = await fixture([
         { id: 'join', type: 'log', depends_on: ['left', 'right'] },
         { id: 'left', type: 'log' }, { id: 'right', type: 'log' }

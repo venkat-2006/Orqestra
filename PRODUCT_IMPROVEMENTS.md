@@ -2,6 +2,14 @@
 
 This backlog tracks versioned work after the completed roadmap. Each release remains independently deployable.
 
+## rc.10 priorities
+
+1. Verify hosted recovery with a separate synthetic workspace and persistent workers. Add real GitHub and Google sign-in only after owner isolation, admission and abuse controls pass hosted tests.
+2. Add a versioned master-key ring and a verified re-encryption command. Exercise interruption, retirement and rollback with disposable encrypted credentials.
+3. Verify GitHub event ingestion and a notification integration against authorized accounts. Document redaction and stable event identity for provider retries.
+4. Build richer delivery diagnostics and credential-operation audit history while keeping signed request bodies, headers and secrets out of diagnostics.
+5. Reduce the optional full Scalar bundle's cold transfer time. Keep the endpoint index and the raw OpenAPI document available independently.
+
 ## Completed in rc.4
 
 | Problem and impact | Improvement | Priority and complexity | Security and reliability | Verification |

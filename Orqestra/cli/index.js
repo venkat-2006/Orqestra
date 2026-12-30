@@ -80,6 +80,33 @@ command(auth, 'login <email>', 'Sign in using a hidden prompt or standard input'
 command(auth, 'logout', 'Remove the saved session for this API', ({ session }) => session.clear());
 command(auth, 'status', 'Verify the active API session', ({ api }) => api('/protected'));
 
+const apiKeys = program.command('api-key').description('Manage workflow-scoped developer API keys');
+command(apiKeys, 'list', 'List key metadata', ({ api }) => api('/api-keys'));
+command(apiKeys, 'create <workflow> <name>', 'Create a key and print its one-time value', ({ api }, workflow, name, options) =>
+  api('/api-keys', { method: 'POST', data: { name, workflow_id: Number(idOf(workflow)),
+    scopes: options.scopes.split(','), expires_in_days: Number(options.days) } }))
+  .requiredOption('--scopes <scopes>', 'Comma-separated workflow:read, execution:trigger, execution:read')
+  .option('--days <days>', 'Lifetime in days', '30');
+command(apiKeys, 'revoke <id>', 'Revoke a developer API key', ({ api }, id) =>
+  api('/api-keys/' + encodeURIComponent(id), { method: 'DELETE' }));
+
+const webhooks = program.command('webhook').description('Manage signed private workflow webhooks');
+command(webhooks, 'inspect <workflow>', 'Show webhook metadata', ({ api }, workflow) =>
+  api('/workflows/' + idOf(workflow) + '/webhook'));
+command(webhooks, 'rotate <workflow>', 'Create or rotate a webhook and print its one-time secret', ({ api }, workflow) =>
+  api('/workflows/' + idOf(workflow) + '/webhook', { method: 'PUT' }));
+command(webhooks, 'revoke <workflow>', 'Revoke webhook delivery', ({ api }, workflow) =>
+  api('/workflows/' + idOf(workflow) + '/webhook', { method: 'DELETE' }));
+
+const vault = program.command('credential').description('Manage workflow credentials');
+command(vault, 'list', 'List credential metadata', ({ api }) => api('/credentials'));
+command(vault, 'set <name> <origin>', 'Read a bearer value from a hidden prompt or standard input', async ({ api }, name, origin, options) =>
+  api(options.id ? '/credentials/' + encodeURIComponent(options.id) : '/credentials',
+    { method: options.id ? 'PUT' : 'POST', data: { name, origin, value: await readPassword() } }))
+  .option('--id <id>', 'Replace this credential and increment its version');
+command(vault, 'revoke <id>', 'Revoke a workflow credential', ({ api }, id) =>
+  api('/credentials/' + encodeURIComponent(id), { method: 'DELETE' }));
+
 const workflows = program.command('workflow').description('Manage workflow definitions');
 command(workflows, 'list', 'List your workflows', ({ api }) => api('/workflows'));
 command(workflows, 'inspect <id>', 'Show a workflow', ({ api }, id) => api('/workflows/' + idOf(id)));

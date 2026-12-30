@@ -43,7 +43,7 @@ async function prepareRehearsal(pool, url, note) {
   const apply = await runMigrations(pool, { apply: true });
   assert.deepEqual(apply.added, originalLedger.pending);
   const finalLedger = [...apply.applied, ...apply.added];
-  assert.equal(finalLedger.length, 8);
+  assert.equal(finalLedger.length, 11);
   assert.deepEqual(await baselineEvidence(pool), before, 'All original projected rows must survive migration');
   assert.deepEqual((await originalKeys()).rows, beforeKeys);
   const { rows: installedIndexes } = await pool.query(`
@@ -68,8 +68,8 @@ async function prepareRehearsal(pool, url, note) {
   const table = 'rollback_probe_' + randomBytes(4).toString('hex');
   try {
     for (const file of fs.readdirSync(migrations)) fs.copyFileSync(path.join(migrations, file), path.join(scratch, file));
-    fs.writeFileSync(path.join(scratch, '0009_rollback_probe.sql'), 'CREATE TABLE public.' + table + ' (id int); SELECT 1/0;');
-    await assert.rejects(runMigrations(pool, { apply: true, directory: scratch }), /0009_rollback_probe.sql/);
+    fs.writeFileSync(path.join(scratch, '0012_rollback_probe.sql'), 'CREATE TABLE public.' + table + ' (id int); SELECT 1/0;');
+    await assert.rejects(runMigrations(pool, { apply: true, directory: scratch }), /0012_rollback_probe.sql/);
     assert.equal((await pool.query('SELECT to_regclass($1) AS relation', ['public.' + table])).rows[0].relation, null);
     assert.deepEqual((await runMigrations(pool)).applied, finalLedger);
     assert.deepEqual(await baselineEvidence(pool), before);

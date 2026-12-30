@@ -3,6 +3,7 @@ const logAction = require('./actions/logAction');
 const { parseHttpUrl } = require('./actions/httpPolicy');
 const unstableAction = require('./actions/unstableAction');
 const slowAction = require('./actions/slowAction');
+const { keyId } = require('../modules/auth/apiKeySecret');
 
 const registry = Object.create(null);
 const definitions = new Map();
@@ -55,7 +56,12 @@ add('log', step => {
   }
 }, logAction);
 add('http', step => {
-  if (!parseHttpUrl(step.url) ||
+  const url = parseHttpUrl(step.url);
+  if (!url ||
+      (step.credential !== undefined && (url.protocol !== 'https:' || !step.credential ||
+        Object.keys(step.credential).length !== 2 || typeof step.credential.id !== 'string' ||
+        !keyId.test(step.credential.id) || !Number.isInteger(step.credential.version) ||
+        step.credential.version < 1 || step.credential.version > 2147483647)) ||
       (step.method !== undefined && (typeof step.method !== 'string' ||
         !/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/i.test(step.method))) ||
       (step.timeout !== undefined && (!Number.isInteger(step.timeout) || step.timeout < 1 || step.timeout > 30000))) {
@@ -73,6 +79,7 @@ registerLocalAction('collect', {
 });
 registerLocalAction('select-fields', require('./actions/selectFields'));
 registerLocalAction('rename-fields', require('./actions/renameFields'));
+registerLocalAction('branch', require('./actions/branch'));
 add('workflow-inputs', step => {
   if (step.depends_on?.length) throw new Error('Workflow inputs must be a root step');
 }, async (_step, { acceptedInputs } = {}) => {

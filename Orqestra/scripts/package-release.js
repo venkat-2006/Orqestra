@@ -51,7 +51,7 @@ try {
     'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js']) {
     copy(file, file);
   }
-  for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'DEPLOYMENT.sql',
+  for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'INTEGRATIONS.md', 'DEPLOYMENT.sql',
     'deploy/orqestra@.service']) copy('../' + file, file);
   copy('../INSTALL.md', 'README.md');
   copy('.env.example', '.env.example');

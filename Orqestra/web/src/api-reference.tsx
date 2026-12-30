@@ -4,19 +4,46 @@ import { ArrowLeft, Download } from 'lucide-react';
 import { Brand, ThemeControl, VERSION } from './identity';
 import { referenceFetch } from './reference-request.mjs';
 import { siteOnly, sitePath } from './site-path.mjs';
-import '@scalar/api-reference/style.css';
 import './design.css';
 import './reference.css';
+
+type Contract = { paths: Record<string, Record<string, { summary?: string; description?: string }>> };
+const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
+
+function ContractIndex() {
+  const [contract, setContract] = useState<Contract>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const control = new AbortController();
+    fetch(sitePath('/openapi.json'), { credentials: 'omit', redirect: 'error', signal: control.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Contract is unavailable');
+        return response.json();
+      }).then(setContract).catch(() => { if (!control.signal.aborted) setFailed(true); });
+    return () => control.abort();
+  }, []);
+  return <section className="contract-index">
+    <h1>Orqestra API</h1>
+    <p>Browse the endpoints below or open the full reference for schemas and examples.</p>
+    {failed && <p role="status">The endpoint list could not load. Use the OpenAPI JSON link above.</p>}
+    {contract && <ul>{Object.entries(contract.paths).flatMap(([path, operations]) =>
+      Object.entries(operations).filter(([method]) => methods.has(method)).map(([method, operation]) =>
+        <li key={method + path}><details><summary><code>{method.toUpperCase()} {path}</code>
+          <span>{operation.summary}</span></summary><p>{operation.description ?? operation.summary}</p></details></li>))}</ul>}
+  </section>;
+}
 
 function Reference() {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('Loading API reference…');
+  const [interactive, setInteractive] = useState(!siteOnly);
   useEffect(() => {
     const element = container.current;
-    if (!element) return;
+    if (!interactive || !element) return;
     let stopped = false;
     let dispose = () => {};
-    import('@scalar/api-reference').then(({ createApiReference }) => {
+    Promise.all([import('@scalar/api-reference'), import('@scalar/api-reference/style.css')])
+      .then(([{ createApiReference }]) => {
       if (stopped) return;
       const config = {
         url: sitePath('/openapi.json'),
@@ -48,9 +75,9 @@ function Reference() {
       observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
       dispose = () => { observer.disconnect(); reference.destroy(); };
       setStatus('');
-    }).catch(() => setStatus('The interactive reference could not load. The OpenAPI JSON remains available.'));
+    }).catch(() => { if (!stopped) setStatus('The interactive reference could not load. The OpenAPI JSON remains available.'); });
     return () => { stopped = true; dispose(); };
-  }, []);
+  }, [interactive]);
   return <>
     <a href="#api" className="skip">Skip to API reference</a>
     <header className="reference-header">
@@ -63,8 +90,13 @@ function Reference() {
     <main className="reference-page" id="api">
       <p className="reference-policy">{siteOnly ? 'Browse the API contract and schemas. Use your own Orqestra installation to send requests.' :
         'Test requests use this instance and its real data. Use a test account and confirm mutations before sending.'}</p>
-      {status && <p className="reference-policy" role="status">{status}</p>}
-      <div ref={container} />
+      {siteOnly && <div className="reference-mode">
+        <button className="p-button ghost" onClick={() => { setStatus('Loading API reference…'); setInteractive(value => !value); }}>
+          {interactive ? 'Return to endpoint list' : 'Open full API reference'}
+        </button>
+      </div>}
+      {interactive ? <>{status && <p className="reference-policy" role="status">{status}</p>}
+        <div id="scalar-reference" ref={container} /></> : <ContractIndex/>}
     </main>
   </>;
 }

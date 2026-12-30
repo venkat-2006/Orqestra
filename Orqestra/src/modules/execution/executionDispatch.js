@@ -17,21 +17,25 @@ async function reserveExecution(client, userId) {
   return rowCount === 1;
 }
 
-async function insertIntent(client, workflow, occurrence = null, inputs) {
+async function insertIntent(client, workflow, occurrence = null, inputs, triggerSource = null) {
   let snapshot = workflow.config;
   if (snapshot && Object.hasOwn(snapshot, 'editor_layout')) {
     const { editor_layout: _layout, ...definition } = snapshot;
     snapshot = definition;
+  }
+  if (Array.isArray(snapshot?.steps) && snapshot.steps.some(step => step.type === 'branch' || step.type === 'http' && step.credential)) {
+    snapshot = { ...snapshot, execution_features: 1 };
   }
   if (inputs !== undefined) snapshot = { ...snapshot, accepted_inputs: inputs };
   // The caller holds the workflow row lock. Read the revision in a fresh statement.
   const { rows: [{ revision }] } = await client.query(
     'SELECT max(number) AS revision FROM workflow_revisions WHERE workflow_id = $1', [workflow.id]);
   const { rows: [execution] } = await client.query(
-    `INSERT INTO executions (workflow_id, user_id, status, execution_version, workflow_snapshot, scheduled_for, started_at, workflow_revision_number)
-     VALUES ($1, $2, 'pending', 1, $3, $4, NULL, $5)
+    `INSERT INTO executions (workflow_id, user_id, status, execution_version, workflow_snapshot, scheduled_for, started_at,
+       workflow_revision_number, trigger_source)
+     VALUES ($1, $2, 'pending', 1, $3, $4, NULL, $5, $6)
      RETURNING id`,
-    [workflow.id, workflow.user_id, snapshot, occurrence, revision]
+    [workflow.id, workflow.user_id, snapshot, occurrence, revision, triggerSource]
   );
   await client.query('UPDATE executions SET queue_job_id = $2 WHERE id = $1',
     [execution.id, 'execution-' + execution.id]);
@@ -40,19 +44,21 @@ async function insertIntent(client, workflow, occurrence = null, inputs) {
   return execution.id;
 }
 
-function acceptManual(workflowId, userId, key, admit, inputs = {}) {
+function acceptManual(workflowId, userId, key, admit, inputs = {}, source) {
   return transaction(async client => {
+    if (source) await source.authorize(client);
     let scope;
     let fingerprint;
     if (key !== undefined) {
       const request = describeManualRequest(workflowId, key, inputs);
-      scope = [userId, MANUAL_TRIGGER_OPERATION, request.keyDigest];
+      const operation = source?.operation ?? MANUAL_TRIGGER_OPERATION;
+      scope = [userId, operation, request.keyDigest];
       fingerprint = request.fingerprint;
       // Lock even on a miss. The next statement gets a fresh READ COMMITTED snapshot.
       // A hash collision can delay a request, but the exact scope below decides identity.
       await client.query("SET LOCAL lock_timeout = '5s'");
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-        [JSON.stringify([userId, MANUAL_TRIGGER_OPERATION, request.keyDigest.toString('hex')])]);
+        [JSON.stringify([userId, operation, request.keyDigest.toString('hex')])]);
       const { rows: [receipt] } = await client.query(
         `SELECT request_fingerprint, execution_id FROM public.api_idempotency
          WHERE user_id = $1 AND operation = $2 AND key_digest = $3`, scope
@@ -71,7 +77,7 @@ function acceptManual(workflowId, userId, key, admit, inputs = {}) {
     if (!workflow) return null;
     const resolved = resolveInputs(workflow.config, workflow.trigger_type, inputs);
     if (!await reserveExecution(client, userId)) throw new HttpError(429, 'Daily execution quota exhausted');
-    const executionId = await insertIntent(client, workflow, null, resolved);
+    const executionId = await insertIntent(client, workflow, null, resolved, source ? 'webhook' : null);
     if (scope) {
       await client.query(`INSERT INTO public.api_idempotency
         (user_id, operation, key_digest, request_fingerprint, execution_id) VALUES ($1, $2, $3, $4, $5)`,

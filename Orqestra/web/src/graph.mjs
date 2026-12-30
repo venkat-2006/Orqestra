@@ -33,11 +33,16 @@ export function renameStep(steps, oldId, newId) {
   if (oldId !== newId && steps.some(step => step.id === newId)) throw new Error('That step ID is already in use.');
   return steps.map(step => ({
     ...step, id: step.id === oldId ? newId : step.id,
-    ...(step.depends_on ? { depends_on: step.depends_on.map(id => id === oldId ? newId : id) } : {})
+    ...(step.depends_on ? { depends_on: step.depends_on.map(id => id === oldId ? newId : id) } : {}),
+    ...(step.when?.branch === oldId ? { when: { ...step.when, branch: newId } } : {})
   }));
 }
 
 export function deleteStep(steps, id) {
-  return steps.filter(step => step.id !== id).map(step =>
-    step.depends_on ? { ...step, depends_on: step.depends_on.filter(dep => dep !== id) } : step);
+  return steps.filter(step => step.id !== id).map(step => {
+    const next = step.depends_on ? { ...step, depends_on: step.depends_on.filter(dep => dep !== id) } : { ...step };
+    if (next.when?.branch === id) delete next.when;
+    if (next.join && (next.depends_on?.length ?? 0) < 2) delete next.join;
+    return next;
+  });
 }

@@ -1,0 +1,29 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Route an application order
+  trigger_type: manual
+  config:
+    inputs:
+      - { name: order_id, type: string, required: true }
+      - { name: amount_cents, type: integer, required: true }
+    steps:
+      - { id: order, type: workflow-inputs }
+      - id: route
+        type: branch
+        depends_on: [order]
+        condition: { field: amount_cents, operator: greater-than, value: 10000 }
+      - id: review
+        type: log
+        message: Queue the order for review
+        depends_on: [route]
+        when: { branch: route, path: then }
+      - id: ordinary
+        type: log
+        message: Continue ordinary order processing
+        depends_on: [route]
+        when: { branch: route, path: else }
+      - id: result
+        type: collect
+        depends_on: [review, ordinary]
+        join: any-selected

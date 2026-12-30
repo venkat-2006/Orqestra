@@ -163,3 +163,6 @@ $env:TEST_REDIS_WSL_DISTRO = 'Ubuntu'
 npm.cmd test
 npm.cmd run test:integration
 ```
+# Release candidate follow-up
+
+The original nine phases remain complete. The rc.9 integration increment adds workflow-scoped API keys, signed private webhooks, deterministic branches and origin-bound encrypted HTTP credentials on the existing dispatch and checkpoint path. Public execution and registration remain gated on verified hosted infrastructure. [Developer integration guide](INTEGRATIONS.md) · [Prioritized follow-up](PRODUCT_IMPROVEMENTS.md#rc10-priorities)

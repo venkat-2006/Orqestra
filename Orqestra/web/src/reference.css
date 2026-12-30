@@ -20,3 +20,10 @@
   .reference-header .identity img{width:26px;height:26px}.reference-version{display:none}.reference-header .theme-control{margin-left:auto}
   .reference-header .p-button{padding-inline:7px;font-size:11px}.reference-header .p-button svg,.reference-back svg{display:none}}
 @media(max-width:355px){.reference-header .identity span{display:none}}
+.reference-mode,.contract-index{width:min(100% - 2rem,72rem);margin:1rem auto}
+.contract-index h1{margin-bottom:.5rem;font-size:clamp(2rem,5vw,3.4rem)}
+.contract-index ul{list-style:none;padding:0;margin:1.5rem 0}
+.contract-index li{border-top:1px solid var(--border);padding:.8rem 0}
+.contract-index summary{cursor:pointer;overflow-wrap:anywhere}
+.contract-index summary span{display:inline-block;margin-inline-start:1rem}
+.contract-index details p{margin-top:.65rem}

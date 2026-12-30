@@ -122,7 +122,7 @@ function App() {
       operatorApi={operatorApi} publicApi={publicApi} />;
     if (section === 'schedules' && !id) return <Schedules api={api} scheduler={heartbeat.data?.heartbeats?.services?.scheduler?.state}/>;
     if (section === 'templates' && !id) return <Templates inside/>;
-    if (section === 'settings' && !id) return <SettingsPage/>;
+    if (section === 'settings' && !id) return <SettingsPage api={api}/>;
     return <Heading title="Page not found" />;
   };
 

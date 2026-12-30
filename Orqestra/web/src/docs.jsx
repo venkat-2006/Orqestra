@@ -20,6 +20,10 @@ const topics = [
   ['api','REST API and authentication','Authenticated resources are owner-scoped. Supply a JWT as a bearer token and use OpenAPI to check the request and response schemas. Operator access uses a distinct capability.', 'GET /executions\nAuthorization: Bearer <session-jwt>','Orqestra/docs/openapi.json'],
   ['idempotency','Idempotency and rate limits','Repeat a manual trigger with its original Idempotency-Key to receive the same execution identity. Reusing a key with different request semantics returns 409. Respect Retry-After on 429 responses.', 'POST /executions/42/trigger\nIdempotency-Key: <unique-request-key>','README.md'],
   ['application-integration','Run a workflow from your application','Install the SDK from the verified release archive into your server. Import the paid order YAML once. Use your application event ID as the replay key and inspect the resulting checkpoint through the SDK or workspace.', 'orqestra workflow import examples/order-workflow.yaml\nnpm install /path/to/package/sdk','DEVELOPMENT.md'],
+  ['developer-keys','Developer API keys','In Settings, issue a one-time bearer key restricted to one workflow and the permissions your application needs. Supply it to the server-side SDK as apiKey.', 'orqestra api-key create 42 order-service --scopes execution:trigger,execution:read','INTEGRATIONS.md'],
+  ['webhook-delivery','Signed private webhooks','Enable delivery only on private ingress. Sign the exact UTF-8 body with the current timestamp and a stable delivery ID. Retrying the same ID and inputs returns the same execution.', 'orqestra webhook inspect 42\norqestra webhook rotate 42','INTEGRATIONS.md'],
+  ['branches','Conditional execution','A branch evaluates one successful dependency and records the decision. Unselected paths are skipped. An any-selected join waits for terminal dependencies and receives only successful selected outputs.', 'orqestra workflow import examples/order-routing.yaml','INTEGRATIONS.md'],
+  ['vault','Encrypted HTTP credentials','Store an origin-bound bearer credential in Settings, then select its exact version in an HTTP step. The worker records only HTTP status, and requests with uncertain outcomes require review.', 'orqestra credential list','INTEGRATIONS.md'],
   ['dead-letter','Dead-letter queue and recovery','The DLQ consumes eligible delivery failure notices. PostgreSQL retains the durable evidence. Reconciliation checks execution checkpoints and retained jobs before making an eligible transition. Review uncertain external outcomes manually.', null,'OPERATIONS.md'],
   ['portability','JSON and YAML','Portable orqestra/v1 documents contain the workflow definition and optional visual layout. Exports omit ownership and execution history. Review imported actions and schedules before running them.', null,'DEVELOPMENT.md'],
   ['trusted-actions','Trusted action registry','Select fields projects exact top-level keys from one successful dependency. Rename fields additionally maps those keys to unique output names. Both report absent source keys and perform no network requests.', null,'DEVELOPMENT.md'],
@@ -27,13 +31,13 @@ const topics = [
   ['troubleshooting','Troubleshooting','Check readiness, then view scoped execution evidence and inspect dispatcher and worker heartbeats. Keep original receipts and job evidence while investigating. Rehearse backup restoration in isolated services.', 'npm run preflight\nnode cli/index.js health','OPERATIONS.md'],
   ['production','Production deployment and security','Keep listeners on loopback and configure a private HTTPS proxy where authorized. Use least-privilege PostgreSQL, authenticated Redis, protected environment values and verified backups. Never enable external ingress from the local deployment by default.', null,'PRODUCTION.md'],
   ['backups','Backup and restore','Capture PostgreSQL and Redis evidence in a private directory outside Git. Verify checksums and rehearse both restores in isolation. Compare the original records, checkpoints, receipts and retained jobs before opening intake.', null,'OPERATIONS.md'],
-  ['limitations','Known limitations','The current release candidate does not include a webhook trigger endpoint, automatic data retention, MFA or per-operator identities. HTTP side effects are not guaranteed exactly once. Public release requires publication approval and license confirmation.', null,'RELEASE_NOTICES.md']
+  ['limitations','Known limitations','Webhook delivery requires explicitly configured private ingress. Hosted orchestration, public signup, OAuth, automatic data retention and per-operator identities remain unavailable. External side effects can require manual review.', null,'RELEASE_NOTICES.md']
 ];
 const groups = [
   ['Getting started',['getting-started','installation','configuration','first-workflow']],
-  ['Core concepts',['architecture','workflows','changes','inputs','dag','scheduling']],
+  ['Core concepts',['architecture','workflows','changes','revisions','inputs','branches','dag','scheduling']],
   ['Reliability',['retries','idempotency','dead-letter']],
-  ['Developer tools',['cli','api','portability','trusted-actions']],
+  ['Developer tools',['cli','api','application-integration','developer-keys','webhook-delivery','vault','portability','trusted-actions']],
   ['Operations',['monitoring','production','backups','troubleshooting','limitations']]
 ];
 const ordered = groups.flatMap(([,ids])=>ids.map(id=>topics.find(topic=>topic[0]===id)));

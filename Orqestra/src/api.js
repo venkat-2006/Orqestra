@@ -45,7 +45,12 @@ function createApi(config = readApiRateLimits()) {
     api.decorate('apiLimits', limits);
     await api.register(require('./plugins/auth'));
     await api.register(require('./modules/auth/auth.routes'), { prefix: '/auth', registration });
+    await api.register(require('./modules/auth/apiKey.routes'), { prefix: '/api-keys' });
+    await api.register(require('./modules/auth/workflowCredentials').routes, { prefix: '/credentials' });
     await api.register(require('./modules/workflow/workflow.routes'), { prefix: '/workflows' });
+    const webhooks = require('./modules/workflow/webhook.routes');
+    await api.register(webhooks.management, { prefix: '/workflows' });
+    await api.register(webhooks.deliveries, { prefix: '/hooks' });
     await api.register(require('./modules/execution/execution.routes'), { prefix: '/executions' });
     api.get('/openapi.json', async () => openapi);
 

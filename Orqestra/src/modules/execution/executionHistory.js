@@ -31,7 +31,7 @@ async function history(req) {
   const { rows } = await pool.query(
     'SELECT e.id, e.workflow_id, w.name AS workflow_name, e.status, e.started_at, e.finished_at, ' +
     'e.duration_ms, e.attempts_started, e.moved_to_dlq, e.failure_code, ' +
-    "CASE WHEN e.scheduled_for IS NOT NULL THEN 'cron' WHEN e.execution_version IS NOT NULL THEN 'manual' END AS trigger_type FROM executions e " +
+    "COALESCE(e.trigger_source, CASE WHEN e.scheduled_for IS NOT NULL THEN 'cron' WHEN e.execution_version IS NOT NULL THEN 'manual' END) AS trigger_type FROM executions e " +
     'JOIN workflows w ON w.id = e.workflow_id AND w.user_id = e.user_id ' +
     'WHERE ' + where + ' ORDER BY e.id DESC LIMIT $' + limitParam, params);
   const entries = rows.slice(0, limit);

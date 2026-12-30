@@ -10,7 +10,7 @@ async function routes(fastify) {
   fastify.post(
     '/:id/trigger',
     {
-      preHandler: [fastify.authenticate, user, triggerRequest],
+      preHandler: [fastify.authenticateFor('execution:trigger', true), user, triggerRequest, fastify.recordApiKeyUse],
       schema: { params: idParams }
     },
     (req, reply) => controller.triggerWorkflow(req, reply, () => triggerAdmission(req, reply))
@@ -19,7 +19,7 @@ async function routes(fastify) {
   fastify.get(
     '/:id',
     {
-      preHandler: read,
+      preHandler: [fastify.authenticateFor('execution:read'), user, executionRead, fastify.recordApiKeyUse],
       schema: { params: idParams }
     },
     controller.getExecution

@@ -100,6 +100,20 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
         'successful parameterized workflow');
       const { rows: [inputStep] } = await pool.query("SELECT output FROM execution_steps WHERE execution_id=$1 AND step_id='report-request'", [inputExecution]);
       assert.deepEqual(inputStep.output, { values: { region: 'west', days: 7 }, missing: [] });
+      await inputPage.getByRole('link', { name: 'Settings', exact: true }).click();
+      await inputPage.getByLabel('Key name').fill('Application fixture');
+      await inputPage.getByRole('button', { name: 'Create API key' }).click();
+      const revealed = inputPage.getByRole('textbox', { name: 'One-time secret value' });
+      assert.ok((await revealed.inputValue()).startsWith('oqk_'));
+      await inputPage.getByRole('button', { name: 'Dismiss secret' }).click();
+      await expect(revealed).toHaveCount(0);
+      await expect(inputPage.getByText('Application fixture', { exact: true })).toBeVisible();
+      if (engine === 'chromium') {
+        for (const theme of ['light', 'dark']) {
+          await inputPage.getByRole('banner').getByRole('combobox', { name: 'Color theme' }).selectOption(theme);
+          await preview(inputPage, '20-developer-settings-' + theme);
+        }
+      }
       if (process.env.ORQESTRA_GRAPH_TIMING === '1') {
         for (const size of [10, 50, 100]) {
           const durations = [];

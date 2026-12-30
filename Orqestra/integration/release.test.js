@@ -84,12 +84,19 @@ test('clean production installation uses the verified archive, least privileges,
       const { OrqestraClient } = require(path.join(cwd, 'sdk'));
       const sdk = new OrqestraClient({ origin, token });
       const order = await sdk.importWorkflow({ format: 'yaml', document: await readFile(path.join(cwd, 'examples/order-workflow.yaml'), 'utf8') });
+      const issue = await fetch(origin + '/api-keys', {
+        method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Release fixture', workflow_id: order.id, expires_in_days: 1,
+          scopes: ['execution:trigger', 'execution:read'] })
+      });
+      assert.equal(issue.status, 201);
+      const machine = new OrqestraClient({ origin, apiKey: (await issue.json()).key });
       const paidOrder = { idempotencyKey: randomUUID(), inputs: { order_id: 'fixture-order', total_cents: 2599 } };
-      const receipt = await sdk.triggerWorkflow(order.id, paidOrder);
-      assert.equal((await sdk.triggerWorkflow(order.id, paidOrder)).execution_id, receipt.execution_id);
-      await assert.rejects(sdk.triggerWorkflow(order.id, { ...paidOrder, idempotencyKey: randomUUID() }), { status: 429 });
-      await waitFor(async () => (await sdk.getExecution(receipt.execution_id)).execution.status === 'success', 'SDK workflow checkpoints');
-      const completed = await sdk.getExecution(receipt.execution_id);
+      const receipt = await machine.triggerWorkflow(order.id, paidOrder);
+      assert.equal((await machine.triggerWorkflow(order.id, paidOrder)).execution_id, receipt.execution_id);
+      await assert.rejects(machine.triggerWorkflow(order.id, { ...paidOrder, idempotencyKey: randomUUID() }), { status: 429 });
+      await waitFor(async () => (await machine.getExecution(receipt.execution_id)).execution.status === 'success', 'SDK workflow checkpoints');
+      const completed = await machine.getExecution(receipt.execution_id);
       assert.deepEqual(completed.steps.find(step => step.step_id === 'reporting-record').output,
         { values: { order_reference: 'fixture-order', amount_cents: 2599 }, missing: [] });
     } finally {

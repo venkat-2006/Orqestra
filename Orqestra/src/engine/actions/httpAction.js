@@ -35,14 +35,15 @@ function prepare(step) {
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 30000) {
     throw new ActionError('HTTP timeout must be between 1 and 30000 milliseconds');
   }
-  return { url, method, timeout, contractId: idempotentEndpoints.get(`${method} ${url.href}`) };
+  return { url, method, timeout, contractId: step.credential ? undefined : idempotentEndpoints.get(`${method} ${url.href}`) };
 }
 
-async function httpAction(step, { idempotencyKey } = {}) {
+async function httpAction(step, { idempotencyKey, bearerCredential } = {}) {
   const { url, method, timeout, contractId } = prepare(step);
   if (idempotencyKey && !contractId) {
     throw new ActionError('HTTP idempotency contract is unavailable');
   }
+  if (step.credential && (!bearerCredential || url.protocol !== 'https:')) throw new ActionError('HTTP credential unavailable');
 
   try {
     const response = await axios({
@@ -50,7 +51,10 @@ async function httpAction(step, { idempotencyKey } = {}) {
       method,
       url: url.href,
       data: step.body ?? {},
-      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      headers: {
+        ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
+        ...(bearerCredential && { Authorization: 'Bearer ' + bearerCredential })
+      },
       timeout,
       signal: AbortSignal.timeout(timeout),
       proxy: false,
@@ -62,13 +66,14 @@ async function httpAction(step, { idempotencyKey } = {}) {
       httpsAgent
     });
 
-    return { status: response.status, data: response.data };
+    // Authenticated upstreams can reflect request headers in any encoding.
+    return bearerCredential ? { status: response.status } : { status: response.status, data: response.data };
   } catch (err) {
     if (err instanceof ActionError) throw err;
     if (err.cause instanceof ActionError) throw err.cause;
     const status = err.response?.status;
     if (Number.isInteger(status)) {
-      const failure = new ActionError(`HTTP request returned status ${status}`, { cause: err });
+      const failure = new ActionError(`HTTP request returned status ${status}`, bearerCredential ? undefined : { cause: err });
       failure.retryable = [408, 425, 429].includes(status) || status >= 500;
       throw failure;
     }

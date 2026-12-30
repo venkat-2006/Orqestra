@@ -94,6 +94,17 @@ function validateWorkflowGraph(workflowConfig) {
   validateDependencies(workflowConfig);
 
   detectCycles(workflowConfig);
+  const steps = new Map(workflowConfig.steps.map(step => [step.id, step]));
+  for (const step of steps.values()) {
+    if (step.join !== undefined && (step.join !== 'any-selected' || (step.depends_on?.length ?? 0) < 2)) {
+      throw new Error('An any-selected join requires at least two dependencies');
+    }
+    if (step.when !== undefined && (!step.when || Object.keys(step.when).length !== 2 ||
+        !step.depends_on?.includes(step.when.branch) || steps.get(step.when.branch)?.type !== 'branch' ||
+        !['then', 'else'].includes(step.when.path))) {
+      throw new Error('A step must select then or else from a direct branch dependency');
+    }
+  }
 }
 
 module.exports = {

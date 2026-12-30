@@ -1,12 +1,14 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const http = require('node:http');
+const https = require('node:https');
+const { randomBytes } = require('node:crypto');
 const net = require('node:net');
 const dns = require('node:dns/promises');
 const { tmpdir } = require('node:os');
 
 process.chdir(tmpdir());
-process.env.HTTP_ALLOWED_ORIGINS = 'http://approved.example';
+process.env.HTTP_ALLOWED_ORIGINS = 'http://approved.example,https://credentialed.example';
 
 test('HTTP action checks destination and transport against an isolated fixture', async t => {
   const requests = [];
@@ -91,4 +93,26 @@ test('HTTP action checks destination and transport against an isolated fixture',
     await assert.rejects(run({ url: 'http://approved.example', timeout: 0 }), /HTTP timeout must/);
     await assert.rejects(run({ url: 'http://approved.example', method: 'CONNECT' }), /Unsupported HTTP method/);
   });
+});
+
+test('credentialed HTTP persists only status even when an upstream reflects Authorization', async t => {
+  const secret = randomBytes(24).toString('base64url');
+  const fixture = http.createServer((request, response) => {
+    assert.equal(request.headers.authorization, 'Bearer ' + secret);
+    response.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({ reflected: request.headers.authorization }));
+  });
+  await new Promise(resolve => fixture.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => fixture.close(resolve)));
+  t.mock.method(https, 'request', (options, callback) => {
+    assert.equal(options.hostname, 'credentialed.example');
+    assert.equal(options.protocol, 'https:');
+    assert.equal(typeof options.lookup, 'function');
+    return http.request({ host: '127.0.0.1', port: fixture.address().port, headers: options.headers }, callback);
+  });
+  const run = require('../src/engine/actions/httpAction');
+  const step = { url: 'https://credentialed.example/', credential: { id: 'fixture', version: 1 } };
+  await assert.rejects(run(step), /HTTP credential unavailable/);
+  await assert.rejects(run(step, { idempotencyKey: 'test-fixture', bearerCredential: secret }), /contract is unavailable/);
+  assert.deepEqual(await run(step, { bearerCredential: secret }), { status: 200 });
 });

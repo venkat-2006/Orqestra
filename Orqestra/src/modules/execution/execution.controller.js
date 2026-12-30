@@ -9,7 +9,7 @@ async function triggerWorkflow(req, reply, admit) {
 }
 
 async function getExecution(req, reply) {
-  return reply.send(await executionService.getExecution(req.params.id, req.user.id));
+  return reply.send(await executionService.getExecution(req.params.id, req.user.id, req.apiKey?.workflowId));
 }
 
 module.exports = {

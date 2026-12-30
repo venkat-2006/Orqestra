@@ -15,7 +15,8 @@ const failures = '0005_durable_failure_evidence.sql';
 const idempotency = '0006_api_idempotency.sql';
 const revisions = '0007_workflow_revision_history.sql';
 const quota = '0008_execution_daily_quota.sql';
-const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency, revisions, quota];
+const migrations = [baseline, foundation, checkpoints, contracts, failures, idempotency, revisions, quota,
+  '0009_developer_api_keys.sql', '0010_workflow_webhooks.sql', '0011_workflow_credentials.sql'];
 const cli = join(__dirname, '../scripts/migrate.js');
 
 test('fresh database supports read-only status, concurrent apply, and idempotent rerun', () =>

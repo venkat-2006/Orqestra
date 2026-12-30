@@ -3,6 +3,7 @@ import { Activity, BookOpen, ChevronRight, CircleDot, Command, GitMerge, LayoutD
   PanelLeftOpen, Settings, Workflow, CalendarClock, Search, X } from 'lucide-react';
 import { Brand, ThemeControl } from './identity';
 import { useData, Data, Heading, Status, displayDate } from './components.jsx';
+import { DeveloperSettings } from './integrations.jsx';
 
 export const destinations = [
   ['overview','Overview',LayoutDashboard],['workflows','Workflows',Workflow],['executions','Executions',Layers3],
@@ -10,10 +11,11 @@ export const destinations = [
   ['settings','Settings',Settings]
 ];
 
-export function SettingsPage() {
+export function SettingsPage({ api }) {
   return <><Heading title="Settings">Preferences for this workspace on this device.</Heading>
     <section className="panel settings-row"><div><h2>Appearance</h2><p className="muted">Match your system or choose a theme.</p></div><ThemeControl/></section>
-    <section className="panel settings-row mt-5"><div><h2>Session</h2><p className="muted">Workspace credentials stay in memory. A page reload requires sign-in.</p></div></section></>;
+    <section className="panel settings-row mt-5"><div><h2>Session</h2><p className="muted">Workspace credentials stay in memory. A page reload requires sign-in.</p></div></section>
+    <DeveloperSettings api={api}/></>;
 }
 
 export function Schedules({ api, scheduler }) {

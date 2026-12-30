@@ -82,7 +82,7 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: { input: pages.map(page => fileURLToPath(new URL(page + 'index.html', root))) } },
     server: {
       host: '127.0.0.1', port: 5173, strictPort: true,
-      proxy: Object.fromEntries(['/auth', '/protected', '/workflows', '/executions', '/ops', '/ready', '/live', '/health', '/openapi.json']
+      proxy: Object.fromEntries(['/auth', '/api-keys', '/credentials', '/hooks', '/protected', '/workflows', '/executions', '/ops', '/ready', '/live', '/health', '/openapi.json']
         .map(route => [route, target]))
     }
   };

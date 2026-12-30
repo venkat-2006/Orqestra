@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.9
+
+- Added workflow-scoped developer API keys with one-time issuance, expiration, revocation and SDK support.
+- Added private signed webhooks with rotation, timestamp validation and durable delivery receipts.
+- Added checkpointed branching and joins, plus an order-routing example that works without external services.
+- Added an optional encrypted, origin-bound HTTP credential vault with masked dashboard and CLI management.
+- Added a lightweight public API endpoint index with the full Scalar reference available on demand.
+
 ## 1.0.0-rc.8
 
 - Ship a server-side JavaScript and TypeScript SDK for saved definitions, manual execution receipts and checkpoint inspection.

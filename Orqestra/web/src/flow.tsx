@@ -9,7 +9,7 @@ import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { arrange } from './graph.mjs';
 
-type Step = { id: string; type: string; depends_on?: string[] };
+type Step = { id: string; type: string; depends_on?: string[]; when?: { branch: string; path: string } };
 type GraphNode = Node<{ label: string; kind: string }, 'orqestra'>;
 type Props = { steps: Step[]; trigger?: string; states?: Record<string, string>; selected?: string;
   onSelect?: (id: string) => void; onConnect?: (source: string, target: string) => void;
@@ -19,7 +19,7 @@ type Props = { steps: Step[]; trigger?: string; states?: Record<string, string>;
   onLayoutChange?: (points: Array<XYPosition & { id: string }>) => void };
 
 const icons = { manual: Zap, cron: Clock3, log: Terminal, http: Globe2, collect: GitMerge,
-  'select-fields': ListFilter, 'workflow-inputs': SlidersHorizontal };
+  'select-fields': ListFilter, 'workflow-inputs': SlidersHorizontal, branch: GitMerge };
 const kickoff = '$trigger';
 const cardSize = { width: 174, height: 56 };
 const emptyStates: Record<string,string> = {};
@@ -61,6 +61,7 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
   })), [layout,positions,selected]);
   const edges = useMemo(() => steps.flatMap(step => (step.depends_on?.length ? step.depends_on : [kickoff]).map(source => ({
     id: JSON.stringify([source,step.id]), source, target: step.id, animated: states[step.id] === 'running',
+    label: step.when?.branch === source ? step.when?.path : undefined,
     className: [states[step.id] === 'running' && 'active-edge', (source === selected || step.id === selected) && 'related-edge'].filter(Boolean).join(' ')
   }))), [steps, states, selected]);
   const fit = useCallback(() => {

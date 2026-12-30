@@ -3,6 +3,7 @@ const { originOf, idOf, SAFE_KEY } = require('./validation');
 const errorMessages = {
   400: 'The request failed validation',
   401: 'A valid Orqestra credential is required',
+  403: 'The credential does not grant this permission',
   404: 'The requested resource was not found',
   409: 'The request conflicts with existing state',
   412: 'The saved workflow revision has changed',
@@ -26,8 +27,15 @@ class OrqestraClient {
   #token;
   #timeoutMs;
 
-  constructor({ origin, token, timeoutMs = 12000 }) {
+  constructor({ origin, token, apiKey, timeoutMs = 12000 }) {
     this.#origin = originOf(origin);
+    if (apiKey !== undefined) {
+      if (token !== undefined || typeof apiKey !== 'string' ||
+          !/^oqk_[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}$/.test(apiKey)) {
+        throw new TypeError('Expected one valid developer API key');
+      }
+      token = apiKey;
+    }
     if (token !== undefined && (typeof token !== 'string' || !/^[\x21-\x7e]{1,8192}$/.test(token))) {
       throw new TypeError('Expected a nonempty bearer credential');
     }

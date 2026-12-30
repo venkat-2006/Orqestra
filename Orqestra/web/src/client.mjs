@@ -23,7 +23,7 @@ export async function request(path, { token, method = 'GET', data, key, signal, 
     throw new RequestError(response.status, details?.error || 'Request failed (HTTP ' + response.status + ')',
       response.headers.get('Retry-After'));
   }
-  return raw ? response.text() : response.json();
+  return response.status === 204 ? null : raw ? response.text() : response.json();
 }
 
 export function errorText(error) {
