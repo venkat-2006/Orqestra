@@ -126,6 +126,10 @@ export async function dashboardScenario(page, { origin, user, operator, createUs
   await page.getByLabel('Recorded revision').selectOption('1');
   await expect(page.getByRole('heading', { name:'Revision #1', exact:true })).toBeVisible();
   await expect(page.locator('.revision-columns .flow-canvas')).toHaveCount(2);
+  for (const width of [768, 390, 1280]) {
+    await page.setViewportSize({ width, height:900 });
+    await expectGraphToFit(page);
+  }
   await preview(page,'20-revision-comparison');
   await page.getByLabel('Comparison view').selectOption('yaml');
   await expect(page.getByRole('region', { name:'Revision history' }).locator('pre').first()).toContainText('trigger_type: manual');

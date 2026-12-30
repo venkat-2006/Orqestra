@@ -26,7 +26,7 @@ export async function preview(page, filename, fullPage = true) {
 export function collectPageErrors(page) {
   const errors = [];
   page.on('pageerror', error => errors.push({
-    path: new URL(page.url()).pathname,
+    path: new URL(page.url()).pathname + new URL(page.url()).hash,
     name: error.name,
     message: error.message,
     stack: error.stack

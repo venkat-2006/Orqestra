@@ -143,7 +143,7 @@ After startup, verify all five roles and keep listeners on loopback, signup disa
 
 ### Verified 1.0.0-rc.7 cutover
 
-Release commit `e4e2ef3` passed the full GitHub Actions run, including Chromium, Firefox, WebKit, the packaged least-privilege install and reproducible packaging. Two native builds produced SHA-256 `48fa63e70628ad51fd90a6e75274423bb4d4952ea28be83aefa73296939d4d51`. [Verified CI](https://github.com/venkat-2006/Orqestra/actions/runs/52720123333)
+The deployment candidate at `e4e2ef3` passed the full GitHub Actions run, including Chromium, Firefox, WebKit, the packaged least-privilege install and reproducible packaging. The final rc.7 archive incorporates the closeout WebKit containment fix and reproduced SHA-256 `1034680f31da38a85b5bd0e55a56df1ae1c1be97174bc5618dc1ac7b307202a4` across two native builds. [Deployment candidate CI](https://github.com/venkat-2006/Orqestra/actions/runs/52720123333)
 
 Fresh PostgreSQL and Redis backups passed checksum and isolated restore checks. Migration 0007 added 29 accurately labeled workflow baselines. All original row digests and 184 unmanaged executions matched before and after migration. The runtime received SELECT and INSERT on the new history table. No original execution was assigned an inferred revision. PostgreSQL SCRAM authentication and Redis authentication remained in place.
 
