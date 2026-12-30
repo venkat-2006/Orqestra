@@ -12,6 +12,8 @@
   --green:#7edeb1; --yellow:#ffd080; --red:#ffaaa4; --cyan:#9ed8e0;
   --shadow:0 16px 48px #0003; --r:7px; --page:1260px;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-6:24px; --space-8:32px;
+  --page-gutter:clamp(16px,4vw,56px); --section-space:clamp(48px,7vw,104px);
+  --panel-pad:clamp(14px,1.6vw,22px); --control-height:40px;
   --quick:160ms; --ease:cubic-bezier(.2,.7,.3,1);
   color:var(--fg); background:var(--bg); color-scheme:dark;
   font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased;

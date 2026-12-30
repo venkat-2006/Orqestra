@@ -31,11 +31,14 @@ test('change previews separate layout, action and dependency changes without inc
 
 test('manual inputs are bounded, typed, owner data and captured by the deterministic reader', async () => {
   const config = { steps: [{ id: 'inputs', type: 'workflow-inputs' }], inputs: [
-    { name: 'region', type: 'string', required: true }, { name: 'days', type: 'integer', default: 7 },
+    { name: 'region', type: 'string', required: true, description: 'A reporting region' }, { name: 'days', type: 'integer', default: 7 },
     { name: 'enabled', type: 'boolean', default: false }
   ] };
   const spec = { name: 'report', trigger_type: 'manual', config };
   assert.equal(validateDefinition(spec).config, config);
+  assert.throws(() => validateDefinition({ ...spec, config: { ...config, inputs: [
+    { ...config.inputs[0], description: 'x'.repeat(181) }
+  ] } }), { statusCode: 400 });
   assert.throws(() => validateDefinition({ ...spec, trigger_type: 'cron' }), { statusCode: 400 });
   assert.throws(() => validateDefinition({ ...spec, config: { ...config, accepted_inputs: {} } }), { statusCode: 400 });
   assert.throws(() => resolveInputs(config, 'manual', {}), { statusCode: 400 });

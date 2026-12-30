@@ -121,7 +121,8 @@ function Canvas({ steps, trigger = 'manual', states = emptyStates, selected, onS
       minZoom={0.05} maxZoom={2}
       proOptions={{ hideAttribution: true }}>
       <Background color="var(--border)" gap={19} size={1.4}/>
-      {!compact && <><Controls showInteractive={false}/><MiniMap pannable zoomable nodeColor="var(--accent-2)" maskColor="var(--accent-wash)"/></>}
+      {!compact && <><Controls showInteractive={false}/><MiniMap pannable zoomable width={136} height={88}
+        nodeColor="var(--accent-2)" maskColor="var(--accent-wash)"/></>}
     </ReactFlow></StepStates.Provider>
     {!compact && <button type="button" className="flow-layout p-button" onClick={() => {
       lastPositions.current = {};

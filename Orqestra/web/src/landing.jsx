@@ -1,3 +1,4 @@
+import { sitePath } from './site-path.mjs';
 import { ArrowDown, ArrowRight, ArrowUpRight, Braces, Check, ChevronRight, Clock3, Database, GitMerge, GitPullRequest,
   Layers3, ListRestart, Play, Radio, Server, ShieldCheck, Terminal, Zap } from 'lucide-react';
 import { Code, External, REPO, repositoryFile, VERSION } from './identity';
@@ -83,8 +84,8 @@ export default function Landing() {
       <div className="hero-lead"><div className="version-mark"><i/> Self-hosted orchestration <span>{VERSION}</span></div>
       <h1>Everything<br/>in <em>sync.</em></h1>
       <p>Design workflows as a graph. Run independent steps in parallel and pick up from durable checkpoints on your own infrastructure.</p>
-      <div className="hero-actions"><a href="/playground/" className="p-button primary"><Play size={16} fill="currentColor"/> Try the playground <ArrowRight size={16}/></a>
-        <a href="/docs/#installation" className="p-button ghost">Get started <ArrowUpRight size={15}/></a></div></div>
+      <div className="hero-actions"><a href={sitePath('/playground/')} className="p-button primary"><Play size={16} fill="currentColor"/> Try the playground <ArrowRight size={16}/></a>
+        <a href={sitePath('/docs/#installation')} className="p-button ghost">Get started <ArrowUpRight size={15}/></a></div></div>
       <figure className="convergence" data-convergence data-switcher data-mode="0">
         <div className="convergence-toolbar"><span>Report pipeline</span>
           <div role="group" aria-label="Illustrated execution outcome">
@@ -130,7 +131,7 @@ export default function Landing() {
       <div className="feature-layout">
         <article className="feature-build panel-public"><div><GitMerge size={23}/><h3>Build visually.</h3>
           <p>Arrange actions on a canvas. Connect dependencies, validate the DAG and take a workflow definition with you in JSON or YAML.</p>
-          <a href="/templates/">Browse workflow templates <ChevronRight size={15}/></a></div>
+          <a href={sitePath('/templates/')}>Browse workflow templates <ChevronRight size={15}/></a></div>
           <div className="mini-flow"><div><Zap size={17}/> Trigger</div><span/><div><Terminal size={17}/> Log action</div><span/><div><GitMerge size={17}/> Collect</div></div>
         </article>
         <article className="feature-evidence panel-public"><span className="eyebrow">Execution evidence</span><h3>Every step has a record.</h3>
@@ -172,12 +173,12 @@ export default function Landing() {
 
     <section className="story wrap developer-section"><div className="section-head"><span className="eyebrow"><Braces size={15}/> Developer experience</span>
       <h2>Yours to script.</h2><p>The dashboard, CLI and API work against the same orchestration engine. Start with a portable definition, then automate how you run it.</p>
-      <a href="/docs/api/" className="p-button ghost">API reference <ArrowUpRight size={15}/></a></div><DeveloperCode/></section>
+      <a href={sitePath('/docs/api/')} className="p-button ghost">API reference <ArrowUpRight size={15}/></a></div><DeveloperCode/></section>
 
     <section className="story wrap install-section"><div className="installation panel-public">
       <div><span className="eyebrow">Native installation · {VERSION}</span><h2>Run it where<br/>you do your work.</h2>
         <p>Set up Node.js 22.13+, PostgreSQL 16 and Redis 7 on Windows or Linux. Verify the candidate archive using its paired SHA-256 manifest.</p></div>
-      <div className="install-actions"><a href="/docs/#installation" className="p-button primary">Installation guide <ArrowRight size={16}/></a>
+      <div className="install-actions"><a href={sitePath('/docs/#installation')} className="p-button primary">Installation guide <ArrowRight size={16}/></a>
         <a href={REPO + '/actions'} className="p-button ghost">CI artifacts <ArrowUpRight size={15}/></a>
         <p>Candidate artifacts are available through verified GitHub Actions runs. Public publication and license confirmation are pending.</p></div>
     </div></section>

@@ -1,3 +1,4 @@
+import { siteOnly, sitePath } from './site-path.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
 import { Code, External, VERSION, repositoryFile } from './identity';
@@ -63,7 +64,7 @@ export default function Docs() {
       <a key={id} href={'#'+id} aria-current={id===slug?'location':undefined}>{name}</a>)}</section>;
   });
   const command = slug === 'installation' && platform === 'Windows' ? code.replaceAll('npm ','npm.cmd ') :
-    slug === 'api' && language === 'cURL' ? 'curl -H "Authorization: Bearer <session-jwt>" http://127.0.0.1:3001/executions' : code;
+    slug === 'api' && language === 'cURL' ? 'curl -H "Authorization: Bearer <session-jwt>" ' + (siteOnly ? '<your-orqestra-origin>' : 'http://127.0.0.1:3001') + '/executions' : code;
   return <div className="wrap public-page docs-layout">
     <header className="docs-mast"><div><span className="eyebrow">Developer guide · {VERSION}</span><h1>Documentation.</h1></div>
       <button className="p-button ghost" onClick={()=>search.current.showModal()}><Search size={16}/> Search <kbd>Ctrl K</kbd></button></header>
@@ -76,10 +77,10 @@ export default function Docs() {
     </dialog>
     <div className="docs-grid"><aside className="docs-nav">
       <details className="docs-mobile"><summary>Documentation topics</summary><nav aria-label="Mobile documentation topics">{links(ordered)}</nav></details>
-      <nav className="docs-desktop" aria-label="Documentation topics">{links(ordered)}<a className="p-button ghost" href="/docs/api/">Interactive API reference</a></nav>
+      <nav className="docs-desktop" aria-label="Documentation topics">{links(ordered)}<a className="p-button ghost" href={sitePath('/docs/api/')}>Interactive API reference</a></nav>
     </aside>
     <article className="docs-article" id={slug} key={slug}>
-      <nav aria-label="Breadcrumb" className="docs-crumb"><a href="/docs/">Docs</a><span>{group}</span></nav>
+      <nav aria-label="Breadcrumb" className="docs-crumb"><a href={sitePath('/docs/')}>Docs</a><span>{group}</span></nav>
       <h2>{title}</h2><p>{description}</p>
       {slug==='installation' && <div className="public-tabs" role="group" aria-label="Platform">{['Linux','Windows'].map(value=>
         <button key={value} aria-pressed={value===platform} onClick={()=>setPlatform(value)}>{value}</button>)}</div>}
@@ -87,7 +88,7 @@ export default function Docs() {
         <button key={value} aria-pressed={value===language} onClick={()=>setLanguage(value)}>{value}</button>)}</div>}
       {command&&<div id={slug+'--example'}><Code title="Example" value={command}/></div>}
       <div id={slug+'--references'} className="docs-references"><External href={repositoryFile(file)}>Source guide</External>
-        <External href="/docs/api/">Interactive API reference</External></div>
+        <External href={sitePath('/docs/api/')}>Interactive API reference</External></div>
       <nav className="docs-next" aria-label="Adjacent topics">
         {ordered[index-1]&&<a href={'#'+ordered[index-1][0]}><ArrowLeft size={14}/>{ordered[index-1][1]}</a>}
         {ordered[index+1]&&<a href={'#'+ordered[index+1][0]}>{ordered[index+1][1]}<ArrowRight size={14}/></a>}

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.5",
+    "version": "1.0.0-rc.6",
     "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Idempotent trigger replay counts as a request but does not consume another execution admission."
   },
   "servers": [
@@ -2151,6 +2151,11 @@
                           "type": "boolean"
                         }
                       ]
+                    },
+                    "description": {
+                      "type": "string",
+                      "maxLength": 180,
+                      "description": "Optional help shown in the manual run form. Store non-secret text."
                     }
                   }
                 }
@@ -2299,6 +2304,11 @@
                           "type": "boolean"
                         }
                       ]
+                    },
+                    "description": {
+                      "type": "string",
+                      "maxLength": 180,
+                      "description": "Optional help shown in the manual run form. Store non-secret text."
                     }
                   }
                 }

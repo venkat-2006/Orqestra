@@ -4,54 +4,73 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const target = process.env.ORQESTRA_DEV_API ?? 'http://127.0.0.1:3001';
 const root = new URL('.', import.meta.url);
-const pages = ['', 'playground/', 'templates/', 'docs/', 'docs/api/', 'dashboard/'];
-const publicOrigin = process.env.ORQESTRA_PUBLIC_ORIGIN;
-let developmentServer;
-const staticHome = {
-  name: 'orqestra-static-home',
-  configureServer(server) { developmentServer = server; },
-  async transformIndexHtml(html, context) {
-    if (!['/', '/index.html'].includes(context.path)) return html;
-    const temporary = !developmentServer && await createServer({
-      configFile: false, root: fileURLToPath(root), plugins: [react()],
-      appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null }
-    });
-    try {
-      const { default: HomeDocument } = await (developmentServer || temporary).ssrLoadModule('/src/home-document.jsx');
-      return html.replace('<div id="root"></div>', () => '<div id="root">' + renderToStaticMarkup(createElement(HomeDocument)) + '</div>');
-    } finally { if (temporary) await temporary.close(); }
+export default defineConfig(({ mode }) => {
+  const siteOnly = mode === 'public-site';
+  const pages = ['', 'playground/', 'templates/', 'docs/', 'docs/api/'];
+  if (!siteOnly) pages.push('dashboard/');
+  const publicOrigin = process.env.ORQESTRA_PUBLIC_ORIGIN;
+  if (siteOnly && !publicOrigin) throw new Error('Set ORQESTRA_PUBLIC_ORIGIN to the HTTPS project site URL');
+  const origin = publicOrigin ? new URL(publicOrigin) : null;
+  if (origin && (origin.protocol !== 'https:' || !/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/.test(origin.pathname) ||
+    (!siteOnly && origin.pathname !== '/') || origin.search || origin.hash || origin.username || origin.password)) {
+    throw new Error('Invalid Orqestra public site URL');
   }
-};
-const origin = publicOrigin ? new URL(publicOrigin) : null;
-if (origin && (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search ||
-  origin.hash || origin.username || origin.password)) throw new Error('ORQESTRA_PUBLIC_ORIGIN must be an HTTPS origin');
-const indexMetadata = {
-  name: 'orqestra-index-metadata',
-  transformIndexHtml(html, { path }) {
-    if (!origin || path.startsWith('/dashboard/')) return html;
-    const url = new URL(path.replace(/index\.html$/, ''), origin).href;
-    return { html: html.replace('content="/brand/social.png"', 'content="' + origin.origin + '/brand/social.png"'),
-      tags: [{ tag: 'link', attrs: { rel: 'canonical', href: url } },
-        { tag: 'meta', attrs: { property: 'og:url', content: url } }] };
-  },
-  generateBundle() {
-    if (!origin) return;
-    this.emitFile({ type: 'asset', fileName: 'sitemap.xml',
-      source: '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-        pages.filter(page => page !== 'dashboard/').map(page => '<url><loc>' + origin.href + page + '</loc></url>').join('') + '</urlset>' });
-  }
-};
-export default defineConfig({
-  root: fileURLToPath(root),
-  plugins: [react(), tailwind(), staticHome, indexMetadata],
-  build: { outDir: '../dist/dashboard', emptyOutDir: true,
-    rolldownOptions: { input: pages.map(page => fileURLToPath(new URL(page + 'index.html', root))) } },
-  server: {
-    host: '127.0.0.1', port: 5173, strictPort: true,
-    proxy: Object.fromEntries(['/auth', '/protected', '/workflows', '/executions', '/ops', '/ready', '/live', '/health', '/openapi.json']
-      .map(route => [route, target]))
-  }
+  if (origin && !origin.pathname.endsWith('/')) origin.pathname += '/';
+  const base = siteOnly ? origin.pathname : '/';
+  let developmentServer;
+  const staticHome = {
+    name: 'orqestra-static-home',
+    configureServer(server) { developmentServer = server; },
+    async transformIndexHtml(html, context) {
+      if (!['/', '/index.html'].includes(context.path)) return html;
+      const temporary = !developmentServer && await createServer({
+        configFile: false, root: fileURLToPath(root), plugins: [react()], mode, base,
+        appType: 'custom', server: { middlewareMode: true, hmr: false, watch: null }
+      });
+      try {
+        const { default: HomeDocument } = await (developmentServer || temporary).ssrLoadModule('/src/home-document.jsx');
+        return html.replace('<div id="root"></div>', () => '<div id="root">' + renderToStaticMarkup(createElement(HomeDocument)) + '</div>');
+      } finally { if (temporary) await temporary.close(); }
+    }
+  };
+  const indexMetadata = {
+    name: 'orqestra-index-metadata',
+    transformIndexHtml(html, { path }) {
+      if (!origin || path.startsWith('/dashboard/')) return html;
+      const url = new URL(path.replace(/^\//, '').replace(/index\.html$/, ''), origin).href;
+      const policy = { tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy',
+        content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" } };
+      return { html: html.replace('content="/brand/social.png"', 'content="' + new URL('brand/social.png', origin).href + '"'),
+        tags: [{ tag: 'link', attrs: { rel: 'canonical', href: url } },
+          { tag: 'meta', attrs: { property: 'og:url', content: url } }, ...(siteOnly ? [policy] : [])] };
+    },
+    generateBundle() {
+      if (!origin) return;
+      if (siteOnly) {
+        const schema = JSON.parse(readFileSync(new URL('../docs/openapi.json', root), 'utf8'));
+        schema.servers = [];
+        this.emitFile({ type: 'asset', fileName: 'openapi.json', source: JSON.stringify(schema, null, 2) + '\n' });
+        this.emitFile({ type: 'asset', fileName: '.nojekyll', source: '' });
+      }
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml',
+        source: '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          pages.filter(page => page !== 'dashboard/').map(page => '<url><loc>' + origin.href + page + '</loc></url>').join('') + '</urlset>' });
+    }
+  };
+  return {
+    root: fileURLToPath(root),
+    base,
+    plugins: [react(), tailwind(), staticHome, indexMetadata],
+    build: { outDir: siteOnly ? '../dist/public-site' : '../dist/dashboard', emptyOutDir: true,
+      rolldownOptions: { input: pages.map(page => fileURLToPath(new URL(page + 'index.html', root))) } },
+    server: {
+      host: '127.0.0.1', port: 5173, strictPort: true,
+      proxy: Object.fromEntries(['/auth', '/protected', '/workflows', '/executions', '/ops', '/ready', '/live', '/health', '/openapi.json']
+        .map(route => [route, target]))
+    }
+  };
 });

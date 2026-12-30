@@ -1,5 +1,7 @@
 # Production deployment
 
+The hosted orchestration runtime needs an always-on supervisor for all five roles and private, authenticated PostgreSQL and Redis. Use the supplied Linux `systemd` unit and release archive, with separate migration credentials, HTTPS at the proxy, and signup and cron disabled. The public Pages build requires no application secrets. [Hosting decisions and public artifact](HOSTING.md)
+
 Use the versioned archive according to [INSTALL.md](INSTALL.md). Orqestra runs a Fastify API with a same-origin dashboard, an execution worker, a transactional outbox dispatcher with reconciliation, a DLQ consumer and a cron scheduler. PostgreSQL owns workflows, snapshots, checkpoints, receipts and durable execution state. Redis retains delivery evidence. Both must be restored and reconciled together after data loss.
 
 ## Production boundaries

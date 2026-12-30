@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-rc.6
+
+- Added a separate static project site with prefix-aware routes, documentation, browser simulations and a read-only API reference.
+- Added visual editing for manual input names, descriptions, types, required flags and defaults. The field-selection action can pick declared input names from a direct dependency.
+- Tightened mobile and workspace spacing, made the canvas fit short workflows more naturally, and stopped the dashboard trend panel from stretching to fill its neighbor's height.
+
 ## 1.0.0-rc.5
 
 - Review proposed workflow changes before saving. Dashboard edits reject stale definitions, and API and CLI callers can opt into the same check.

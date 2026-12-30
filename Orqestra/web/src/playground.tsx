@@ -1,3 +1,4 @@
+import { sitePath } from './site-path.mjs';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CircleDot, Pause, Play, RotateCcw, StepForward, Terminal } from 'lucide-react';
 import { catalog, templateById, workflowDocument } from './catalog.mjs';
@@ -61,7 +62,7 @@ export default function Playground() {
     if (receipt.status === 202 && !receipt.reused) { setClock(0); setRunning(true); }
   }
   async function share() {
-    const url = new URL('/playground/',location.origin);
+    const url = new URL(sitePath('/playground/'),location.origin);
     url.search = new URLSearchParams({workflow:template.id,scenario}).toString();
     try { await navigator.clipboard.writeText(url.href);setShareStatus('Scenario link copied.'); }
     catch { setShareStatus(url.href); }
@@ -128,6 +129,6 @@ export default function Playground() {
       {activity.map((value,index)=><p key={index} className="receipt-line" role="status">{value.status === 409
         ? '409 Conflict · ' + value.error : '202 Accepted · ' + value.execution_id + (value.reused ? ' · original receipt' : '')}</p>)}
     </section>}
-    <p className="lab-note"><a href="/templates/">Browse real workflow templates <ArrowRight size={15}/></a></p>
+    <p className="lab-note"><a href={sitePath('/templates/')}>Browse real workflow templates <ArrowRight size={15}/></a></p>
   </div>;
 }

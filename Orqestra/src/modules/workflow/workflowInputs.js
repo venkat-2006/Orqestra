@@ -22,8 +22,9 @@ function validateInputs(fields, trigger, steps) {
   }
   const names = new Set();
   for (const field of fields) {
-    if (!isRecord(field) || !Object.keys(field).every(key => ['name', 'type', 'required', 'default'].includes(key)) ||
+    if (!isRecord(field) || !Object.keys(field).every(key => ['name', 'description', 'type', 'required', 'default'].includes(key)) ||
         !nameAllowed(field.name) || names.has(field.name) || !['string', 'integer', 'boolean'].includes(field.type) ||
+        (Object.hasOwn(field, 'description') && (typeof field.description !== 'string' || field.description.length > 180)) ||
         (Object.hasOwn(field, 'required') && typeof field.required !== 'boolean') ||
         (Object.hasOwn(field, 'default') && inputType(field.default) !== field.type)) {
       throw new HttpError(400, 'Invalid or duplicate workflow input declaration');

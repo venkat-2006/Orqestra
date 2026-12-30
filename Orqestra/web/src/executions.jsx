@@ -53,20 +53,24 @@ export function Overview({ api, publicApi }) {
       {Object.entries(statisticLabels).map(([key, [label,Icon]]) => <div className="metric panel" key={key}>
         <span>{label}<Icon size={15}/></span><strong>{typeof totals[key] === 'number' ? totals[key].toLocaleString() : '—'}</strong>
       </div>)}
-    </div><div className="overview-insights"><Trends totals={totals}/>
+    </div></>}</Data>
+    <div className="overview-insights">
+      <div className="overview-activity">
+        {summary.data && <Trends totals={summary.data}/>}
+        <section className="panel">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2>Recent executions</h2><a href="#executions">All executions</a>
+          </div>
+          <Data state={recent}>{page => <ExecutionTable rows={page.executions} />}</Data>
+        </section>
+      </div>
       <section className="panel system-panel"><h2>System health</h2>
         <Data state={readiness}>{value=><div>{Object.entries(value.dependencies ?? {}).map(([name,ready])=>
           <div className="service" key={name}><span>{name}</span><Status value={ready?'ready':'unavailable'}/></div>)}</div>}</Data>
         <h2>Quick actions</h2><a href="#workflows">Manage workflows <ArrowUpRight size={14}/></a>
         <a href="#templates">Use a workflow template <ArrowUpRight size={14}/></a>
         <a href="#operations">Open operations <ArrowUpRight size={14}/></a></section>
-    </div></>}</Data>
-    <section className="panel mt-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2>Recent executions</h2><a href="#executions">All executions</a>
-      </div>
-      <Data state={recent}>{page => <ExecutionTable rows={page.executions} />}</Data>
-    </section>
+    </div>
   </>;
 }
 

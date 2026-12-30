@@ -4,6 +4,7 @@ import { Data, Heading, Notice, Status, displayDate, downloadFile, useData } fro
 import { runWorkflow } from './client.mjs';
 import { connectDependency } from './simulation.mjs';
 import { workflowChanges } from './workflow-changes.mjs';
+import { InputAuthoring } from './input-authoring.jsx';
 import { templateById, workflowDocument } from './catalog.mjs';
 import { Code } from './identity';
 import { stringify } from 'yaml';
@@ -82,7 +83,7 @@ export function Workflows({ api, navigate }) {
   </>;
 }
 
-function StepForm({ step, steps, actions, update, remove, duplicate }) {
+function StepForm({ step, steps, actions, inputs, update, remove, duplicate }) {
   const { id: _id, type: _type, depends_on: _depends, ...settings } = step;
   const [id, setId] = useState(step.id);
   const [type, setType] = useState(step.type);
@@ -90,6 +91,8 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
   const [config, setConfig] = useState(JSON.stringify(settings, null, 2));
   const [fields, setFields] = useState(Array.isArray(settings.fields) ? settings.fields.join(', ') : 'message');
   const [error, setError] = useState();
+  const availableInputs = type === 'select-fields' && deps.length === 1 &&
+    steps.some(candidate => candidate.id === deps[0] && candidate.type === 'workflow-inputs') ? inputs : [];
   function apply(event) {
     event.preventDefault();
     try {
@@ -120,10 +123,14 @@ function StepForm({ step, steps, actions, update, remove, duplicate }) {
           </label>)}
       </div>}
     </fieldset>}
-    {type === 'workflow-inputs' ? <p className="muted">A root step that returns the run inputs. Declare the fields under <code>config.inputs</code> in the JSON or YAML definition.</p> :
+    {type === 'workflow-inputs' ? <p className="muted">A root step that returns the run inputs. Edit the fields in Input definitions above.</p> :
       type==='select-fields' ? <label>Field names<input value={fields} onChange={event=>setFields(event.target.value)} required
       aria-describedby="field-names-help"/><small id="field-names-help">Enter exact top-level names separated by commas. Choose one dependency.</small></label> :
       <label>Action configuration (JSON)<textarea className="code-input" rows="4" value={config} onChange={e => setConfig(e.target.value)} /></label>}
+    {availableInputs.length > 0 && <div className="input-reference"><p>Fields from the input reader</p>
+      {availableInputs.filter(field => field.name).map((field, index) => <button key={index} className="button" type="button"
+        onClick={() => setFields(current => [...new Set([...current.split(',').map(name=>name.trim()).filter(Boolean), field.name])].join(', '))}>
+        Add {field.name}</button>)}</div>}
     <div className="flex flex-wrap gap-2"><button className="button" type="submit">Apply step</button>
       <button className="button" type="button" onClick={duplicate}>Duplicate step</button>
       <button className="button danger" type="button" onClick={remove}>Remove step</button></div>
@@ -152,6 +159,9 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const [showInputs, setShowInputs] = useState(false);
   const [runPending, setRunPending] = useState(() => Boolean(id && sessionStorage.getItem('orqestra:run:' + session.user.id + ':' + id)));
   const steps = workflow.config.steps;
+  const fields = Array.isArray(workflow.config.inputs) ? workflow.config.inputs : [];
+  const reader = steps.find(node => node.type === 'workflow-inputs');
+  const readerHasDependents = Boolean(reader && steps.some(node => node.depends_on?.includes(reader.id)));
   const inputFields = Array.isArray(saved.config.inputs) && saved.config.steps.some(node => node.type === 'workflow-inputs') ? saved.config.inputs : [];
   const step = steps.find(current => current.id === selected);
   const edit = (field, value) => setWorkflow(previous => ({ ...previous, [field]: value }));
@@ -161,6 +171,27 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
   const setSteps = list => {
     setUndo(stack=>[...stack.slice(-29),steps]);setRedo([]);applySteps(list);
   };
+  function addInput() {
+    if (fields.length >= 16 || (!reader && steps.length >= 100)) return;
+    let next = 1;
+    while (fields.some(field => field.name === 'input_' + next)) next++;
+    const nodeIds = new Set(steps.map(node => node.id));
+    let readerId = 'inputs';
+    for (let index = 2; nodeIds.has(readerId); index++) readerId = 'inputs-' + index;
+    const newSteps = reader ? steps : [{ id: readerId, type: 'workflow-inputs' }, ...steps];
+    edit('config', { ...workflow.config, steps: newSteps, inputs: [...fields, { name: 'input_' + next, type: 'string' }] });
+    if (!reader) {setSelected(readerId);setUndo([]);setRedo([]);}
+  }
+  function removeInput(index) {
+    if (fields.length === 1) {
+      if (readerHasDependents) return;
+      const { inputs: _inputs, ...config } = workflow.config;
+      const remaining = reader ? steps.filter(node=>node.id!==reader.id) : steps;
+      edit('config', { ...config, steps: remaining });
+      if (selected === reader?.id) setSelected(remaining[0]?.id);
+      setUndo([]);setRedo([]);
+    } else edit('config', { ...workflow.config, inputs: fields.filter((_, item)=>item!==index) });
+  }
   const goBack = () => {
     if (!undo.length) return;
     setRedo([steps,...redo]);applySteps(undo.at(-1));setUndo(undo.slice(0,-1));setRevision(revision+1);
@@ -287,6 +318,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
           </select> : <input name={field.name} type={field.type === 'integer' ? 'number' : 'text'} step="1" maxLength="1024"
             required={field.required && !Object.hasOwn(field, 'default')}
             aria-describedby={Object.hasOwn(field, 'default') ? 'input-default-' + field.name : undefined}/>}
+          {field.description && <small className="muted">{field.description}</small>}
           {field.type !== 'boolean' && Object.hasOwn(field, 'default') &&
             <small className="muted" id={'input-default-' + field.name}>Default: {field.default}</small>}
         </label>)}
@@ -309,10 +341,13 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label>Workflow name<input maxLength="120" value={workflow.name} onChange={e => edit('name', e.target.value)} /></label>
         <label>Trigger<select value={workflow.trigger_type} onChange={e => edit('trigger_type', e.target.value)}>
-          <option value="manual">Manual</option><option value="cron">Cron</option>
+          <option value="manual">Manual</option><option value="cron" disabled={fields.length > 0}>Cron</option>
           {workflow.trigger_type === 'webhook' && <option value="webhook">Webhook (legacy definition)</option>}
         </select></label>
       </div>
+      {workflow.trigger_type === 'manual' && <InputAuthoring fields={fields}
+        change={inputs => edit('config', { ...workflow.config, inputs })} add={addInput} remove={removeInput}
+        canAdd={fields.length < 16 && (Boolean(reader) || steps.length < 100)} removeBlocked={readerHasDependents}/>}
       {workflow.trigger_type === 'cron' && <div className="mt-3 grid gap-3">
         <label>Cron expression<input value={workflow.cron_expression || ''} placeholder="0 9 * * 1-5" onChange={e => {
           setSchedulePreview(undefined);edit('cron_expression', e.target.value);
@@ -351,7 +386,7 @@ function Editor({ initial, api, session, navigate, id, actions, scheduler }) {
         <div className="step-picker">{steps.map(candidate=><button key={candidate.id} type="button" data-node={candidate.id}
           aria-pressed={candidate.id===selected} className="button" onClick={()=>setSelected(candidate.id)}>{candidate.id} {candidate.type}</button>)}</div>
       </div><aside className="editor-inspector"><details open><summary>Step inspector</summary>
-      {step && <StepForm key={step.id+':'+revision} step={step} steps={steps} actions={actions}
+      {step && <StepForm key={step.id+':'+revision} step={step} steps={steps} actions={actions} inputs={fields}
         update={changed => {
           const next = renameStep(steps, step.id, changed.id).map(candidate => candidate.id === changed.id ? changed : candidate);
           arrange(next);

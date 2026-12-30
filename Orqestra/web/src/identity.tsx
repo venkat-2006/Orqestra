@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowUpRight, Check, Copy, Monitor, Moon, Sun } from 'lucide-react';
 import rawPackage from '../../package.json';
 import { applyTheme, readTheme, saveTheme, scheme } from './theme-preference.mjs';
+import { sitePath } from './site-path.mjs';
 
 export const VERSION = rawPackage.version;
 export const REPO = 'https://github.com/venkat-2006/Orqestra';
@@ -28,9 +29,9 @@ export function ThemeControl() {
     }}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
   </label>;
 }
-export function Brand({ href = '/' }: { href?: string }) {
+export function Brand({ href = sitePath('/') }: { href?: string }) {
   return <a className="identity" href={href} aria-label="Orqestra home">
-    <img width="33" height="33" src="/brand/mark.svg" alt="" /><span>Orqestra</span>
+    <img width="33" height="33" src={sitePath('/brand/mark.svg')} alt="" /><span>Orqestra</span>
   </a>;
 }
 

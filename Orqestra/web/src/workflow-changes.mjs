@@ -16,8 +16,8 @@ export function workflowChanges(saved, draft) {
       saved.cron_expression?.trim() !== draft.cron_expression?.trim() ||
       Boolean(saved.schedule_enabled) !== Boolean(draft.schedule_enabled))) add('Trigger', 'Cron settings');
 
-  const { steps: previous, editor_layout: previousLayout = [], ...previousOptions } = saved.config;
-  const { steps: next, editor_layout: nextLayout = [], ...nextOptions } = draft.config;
+  const { steps: previous, editor_layout: previousLayout = [], inputs: previousInputs = [], ...previousOptions } = saved.config;
+  const { steps: next, editor_layout: nextLayout = [], inputs: nextInputs = [], ...nextOptions } = draft.config;
   const previousById = new Map(previous.map(step => [step.id, step]));
   const nextIds = new Set(next.map(step => step.id));
   for (const { id } of previous) {
@@ -38,6 +38,7 @@ export function workflowChanges(saved, draft) {
     else if (!equal(oldDependencies, dependencies)) add('Dependencies', id, 'Dependencies reordered');
   }
   if (!equal(previousOptions, nextOptions)) add('Configuration', 'Workflow options');
+  if (!equal(previousInputs, nextInputs)) add('Configuration', 'Input definitions');
   if (previous.length === next.length && previous.every(step => nextIds.has(step.id)) &&
       !equal(previous.map(step => step.id), next.map(step => step.id))) add('Configuration', 'Step order');
   const points = layout => Object.fromEntries(Array.isArray(layout) ? layout.filter(Boolean).map(({ id, x, y }) => [id, [x, y]]) : []);

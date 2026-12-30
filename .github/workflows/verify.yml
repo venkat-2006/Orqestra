@@ -61,6 +61,12 @@ jobs:
           cmp "$RUNNER_TEMP/orqestra-first-sha256" dist/release/SHA256SUMS.txt
           (cd dist/release && sha256sum -c SHA256SUMS.txt)
       - run: npm run test:release
+      - name: Verify the project-path static build
+        env:
+          ORQESTRA_PUBLIC_ORIGIN: https://example.test/preview/
+        run: |
+          npm run web:public
+          node browser/site-smoke.mjs
       - name: Upload verified candidate
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -71,3 +77,64 @@ jobs:
             Orqestra/dist/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+
+  public-site:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.x
+      - id: pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - run: npm ci
+      - run: npm run web:public
+        env:
+          ORQESTRA_PUBLIC_ORIGIN: ${{ steps.pages.outputs.base_url }}
+      - id: version
+        run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: Orqestra/dist/public-site
+
+  publish-site:
+    needs: public-site
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Require the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$CANDIDATE_SHA"
+      - id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Check the published pages
+        env:
+          SITE_URL: ${{ steps.publish.outputs.page_url }}
+          SITE_VERSION: ${{ needs.public-site.outputs.version }}
+        shell: bash
+        run: |
+          base="${SITE_URL%/}"
+          for route in / /playground/ /templates/ /docs/ /docs/api/ /sitemap.xml; do
+            curl --fail --silent --show-error --retry 4 --retry-all-errors "$base$route" -o /dev/null
+          done
+          curl --fail --silent --show-error "$base/openapi.json" | jq -e --arg version "$SITE_VERSION" '.info.version == $version'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/dashboard/")" = 404

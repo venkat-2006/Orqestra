@@ -1,3 +1,4 @@
+import { siteOnly, sitePath } from './site-path.mjs';
 import { useState } from 'react';
 import { ArrowRight, GitMerge, Search } from 'lucide-react';
 import { stringify } from 'yaml';
@@ -53,8 +54,8 @@ export function Templates({ inside = false }) {
       {item.requirements&&<p className="template-requirements">{item.requirements}</p>}
       <div className="template-actions">
         <button className="p-button ghost" onClick={()=>setCurrent(current===item.id?undefined:item.id)} aria-expanded={current===item.id}>Preview</button>
-        <a className="p-button ghost" href={'/playground/?workflow='+item.id}>Try <ArrowRight size={13}/></a>
-        <a className="p-button primary" href={(inside?'':'/dashboard/')+'#workflows/new?template='+item.id}>Use template</a>
+        <a className="p-button ghost" href={sitePath('/playground/?workflow=')+item.id}>Try <ArrowRight size={13}/></a>
+        {(inside || !siteOnly) && <a className="p-button primary" href={(inside?'':'/dashboard/')+'#workflows/new?template='+item.id}>Use template</a>}
       </div>
       {current===item.id&&<div className="template-preview">
         <div className="public-tabs"><button onClick={()=>save(item,'json')}>Export JSON</button><button onClick={()=>save(item,'yaml')}>Export YAML</button></div>
