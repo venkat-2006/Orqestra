@@ -9,6 +9,18 @@ import { readFileSync } from 'node:fs';
 const target = process.env.ORQESTRA_DEV_API ?? 'http://127.0.0.1:3001';
 const root = new URL('.', import.meta.url);
 const supportedMethods = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options']);
+const flowResize = {
+  name: 'orqestra-flow-resize',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.replaceAll('\\', '/').endsWith('/node_modules/@xyflow/react/dist/index.js')) return;
+    const constructors = /\bnew ResizeObserver\b/g;
+    // Fail explicitly when upgrading the pinned React Flow distribution.
+    if ([...code.matchAll(constructors)].length !== 2) throw new Error('Review the React Flow resize adapter after upgrading');
+    return 'import { FlowResizeObserver } from "/src/flow-resize-observer.mjs";\n' +
+      code.replace(constructors, 'new FlowResizeObserver');
+  }
+};
 export default defineConfig(({ mode }) => {
   const siteOnly = mode === 'public-site';
   const pages = ['', 'playground/', 'templates/', 'docs/', 'docs/api/'];
@@ -82,7 +94,8 @@ export default defineConfig(({ mode }) => {
     root: fileURLToPath(root),
     define: { __ORQESTRA_PUBLIC_ENDPOINTS__: JSON.stringify(endpoints) },
     base,
-    plugins: [react(), tailwind(), staticHome, indexMetadata],
+    plugins: [flowResize, react(), tailwind(), staticHome, indexMetadata],
+    optimizeDeps: { exclude: ['@xyflow/react'] },
     build: { outDir: siteOnly ? '../dist/public-site' : '../dist/dashboard', emptyOutDir: true,
       rolldownOptions: { input: pages.map(page => fileURLToPath(new URL(page + 'index.html', root))) } },
     server: {
