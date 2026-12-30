@@ -8,7 +8,7 @@ Define versioned DAG workflows, trigger them manually or on a schedule, and insp
 
 Use a verified release tarball, check its SHA-256, and install runtime dependencies from its shrinkwrap. The archive includes the API, product site, dashboard, CLI and migrations. The default deployment is private and binds to loopback. [Installation instructions](INSTALL.md) · [Production setup](PRODUCTION.md) · [Hosting options](HOSTING.md)
 
-The rc.8 candidate adds a bundled Node.js SDK. Import the paid-order workflow from Git, submit one event with a stable key, and inspect the returned execution and its checkpoints. [Application integration example](DEVELOPMENT.md#integrate-an-application-event) · [Private staging](HOSTED_STAGING.md)
+The rc.8 release adds a bundled Node.js SDK. Import the paid-order workflow from Git, submit one event with a stable key, and inspect the returned execution and its checkpoints. [Application integration example](DEVELOPMENT.md#integrate-an-application-event) · [Private staging](HOSTED_STAGING.md)
 
 The public site at `/` links to the browser-only playground, workflow templates and developer documentation. Authenticated workflow management stays at `/dashboard/`. The playground uses local simulation data and never submits work to the API.
 
@@ -84,6 +84,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.7` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public project site serves developer documentation, the playground, templates and the API contract. The private workspace includes owner-scoped revision history and safe restoration. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc7-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
+All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.8` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public project site serves developer documentation, the playground, templates and the API contract. The private workspace includes owner-scoped revision history and safe restoration. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc8-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
 Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)

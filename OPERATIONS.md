@@ -135,6 +135,14 @@ The private verification listener accepted one log-only run, `4629`, which recor
 
 GitHub Pages serves the public documentation and browser-only examples over HTTPS. The Pages artifact has no authenticated dashboard, live Fastify API, persistent workers or backing databases. The recovered installation remains private. [Public website](https://venkat-2006.github.io/Orqestra/) · [Hosting boundaries](HOSTING.md)
 
+### Verified 1.0.0-rc.8 cutover
+
+Candidate `923e23f` passed GitHub Actions and reproduced the archive SHA-256 `afa463443416f5854b47bc34629e2b4a60943eb4532947e51277b3e2fd4a0ef9` in two native builds. Fresh authenticated backups passed isolated PostgreSQL and Redis restores. The migration role applied only `0008_execution_daily_quota.sql`. The runtime role received SELECT, INSERT and UPDATE on the quota table. [Candidate CI](https://github.com/venkat-2006/Orqestra/actions/runs/52766439381)
+
+The private log-only smoke created one successful checkpoint, returned the same execution identity on replay, denied a fresh execution above the one-per-owner test quota and rejected access from a second owner. The frozen row digests, 184 historical unmanaged executions and 1,087 original Redis jobs matched. The smoke added one completed job. The regular deployment retains the opt-in quota default, disables signup, keeps cron paused and runs all five application processes on loopback.
+
+Private hosted staging requires a positive quota and disables outbound HTTP and operator recovery alongside registration and cron. Supply a dedicated synthetic database and Redis instance. [Staging requirements](HOSTED_STAGING.md)
+
 ### 1.0.0-rc.7 cutover requirements
 
 Rehearse migration `0007_workflow_revision_history.sql` against a fresh backup in isolation. Verify one labeled baseline per existing workflow and a null revision number on all previous executions. Compare original row projections, migration checksums and queue fingerprints before and after cutover. While intake is frozen, apply only pending migration 0007 with the separate migration role. Grant the existing runtime role only SELECT and INSERT on `public.workflow_revisions`. A separate role must own the table.
