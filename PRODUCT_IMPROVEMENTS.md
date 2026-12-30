@@ -12,11 +12,7 @@ This backlog tracks versioned work after the completed roadmap. Each release rem
 
 ## Current release
 
-rc.5 is verified locally. The release adds owner-scoped workflow change previews, stale-edit protection and typed manual inputs on immutable execution snapshots. The isolated browser journeys pass in Chromium, Firefox and WebKit. PostgreSQL and Redis require authentication on the recovered host. [Deployment and release artifact](OPERATIONS.md#verified-100-rc5-cutover) · [Visual and performance review](DESIGN_REVIEW.md#rc5-workflow-review)
-
-## rc.6 candidate
-
-The static project site and API documentation build independently from the runtime. The native product adds visual input authoring, direct dependency field suggestions, and a compact layout for small graphs and empty dashboards. Public runtime hosting still needs an authorized persistent environment. [Hosting decision](HOSTING.md) · [Layout review](DESIGN_REVIEW.md#rc6-layout-review)
+rc.6 is deployed locally and the project site is public. The site's API documentation and simulations build independently from the runtime. The native product adds visual input authoring, direct dependency field suggestions, and a compact layout for small graphs and empty dashboards. Public runtime hosting still needs an authorized persistent environment. [Verified deployment](OPERATIONS.md#verified-100-rc6-cutover) · [Hosting decision](HOSTING.md) · [Layout review](DESIGN_REVIEW.md#rc6-layout-review)
 
 ## rc.7 priorities
 

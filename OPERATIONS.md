@@ -125,6 +125,16 @@ The private verification listener completed one log-only DAG for execution `4626
 
 The API, worker, dispatcher, DLQ consumer and scheduler are healthy, and cron polling remains paused. The API is bound to `127.0.0.1:3001`. The site is at `/`, the workspace at `/dashboard/`, and the same-origin Scalar reference at `/docs/api/`. The machine-readable contract remains at `/openapi.json`. The public demos use browser fixtures.
 
+### Verified 1.0.0-rc.6 cutover
+
+Candidate `ef1e57a` passed 36 unit tests, 22 backend integration tests, Chromium, Firefox and WebKit, a clean least-privilege installation, secret and dependency scans, and reproducible packaging. A WebKit page error on the first attempt did not recur on the unchanged candidate or in a separate Windows WebKit run. Two local archive builds produced SHA-256 `0108d237fe8172ef4e071da3022a4b63b38322b9066b711c39e16ae83c6ee590`. [Verified CI and public deployment](https://github.com/venkat-2006/Orqestra/actions/runs/52679263285)
+
+Fresh authenticated PostgreSQL and Redis backups matched their checksums and were restored in separate instances. The frozen state matched the full original row digests, six migration entries, 184 historical unmanaged executions and 1,085 retained Redis jobs. Preflight reported no pending migrations. The existing PostgreSQL and Redis configurations stayed in service.
+
+The private verification listener accepted one log-only run, `4629`, which recorded two successful checkpoints. The CLI returned `4629` again with its existing idempotency key. Original database contents, receipts and retained job fingerprints matched after the test. The new completed job brought the total to 1,086. The temporary listener exited before the API reopened on `127.0.0.1:3001`. All five roles were healthy with cron paused and signup disabled. The protected maintenance directory retains the archives, isolated restore proofs and rc.5 rollback launcher.
+
+GitHub Pages serves the public documentation and browser-only examples over HTTPS. The Pages artifact has no authenticated dashboard, live Fastify API, persistent workers or backing databases. The recovered installation remains private. [Public website](https://venkat-2006.github.io/Orqestra/) · [Hosting boundaries](HOSTING.md)
+
 ### 1.0.0-rc.5 cutover requirements
 
 The candidate uses existing tables and the immutable JSONB execution snapshot. Preflight should report no pending migrations. Capture fresh PostgreSQL and Redis backups, verify their checksums and isolated restores, and compare the frozen original database digests, six migration entries, historical unmanaged executions and actual retained Redis job evidence. Keep cron polling paused and verify all five loopback services and their heartbeats during the log-only smoke.

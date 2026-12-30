@@ -82,6 +82,6 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. The recovered local host runs `1.0.0-rc.5` on loopback with cron polling paused and authenticated PostgreSQL and Redis connections. The release adds workflow change protection and typed manual run inputs. Public publication awaits license confirmation and owner approval. [Development roadmap](DEVELOPMENT_ROADMAP.md) · [Verified release](OPERATIONS.md#verified-100-rc5-cutover) · [Product improvements](PRODUCT_IMPROVEMENTS.md)
+All nine roadmap phases are complete. The recovered local host runs `1.0.0-rc.6` on loopback with cron polling paused and authenticated PostgreSQL and Redis connections. The public project site serves documentation, the playground, templates and the API contract. The workspace and execution runtime are available through a private Orqestra installation. [Public project site](https://venkat-2006.github.io/Orqestra/) · [Verified release](OPERATIONS.md#verified-100-rc6-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
 Current limitations include single-operator capability authentication, no webhook trigger endpoint, and no automatic retention cleanup. The benchmark covers local single-host operation. [Measured benchmark](BENCHMARK.md)
