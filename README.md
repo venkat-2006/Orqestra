@@ -225,8 +225,9 @@ flowchart TD
 | CLI | Terminal-based workflow and execution management |
 | SDK | Programmatic application integration |
 
-For deeper technical details, see the
-[Architecture and Development Roadmap](DEVELOPMENT_ROADMAP.md).
+For deeper technical details, see the [architecture guide](ARCHITECTURE.md),
+[engineering decisions](docs/adr/README.md) and
+[development roadmap](DEVELOPMENT_ROADMAP.md).
 
 ---
 
@@ -585,7 +586,7 @@ It includes:
 - Infrastructure reconciliation.
 - Uncertain external outcome handling.
 
-### Idempotent Execution Requests
+### Idempotent manual execution
 
 Clients can provide an `Idempotency-Key` when submitting
 manual execution requests.
@@ -607,7 +608,7 @@ curl.exe -X POST http://127.0.0.1:3001/executions/42/trigger `
 | Temporary lock contention | May return `503`; retry with the same key |
 | No idempotency key | Each valid request may create a new execution |
 
-Keys are case-sensitive and support 1–128 permitted characters.
+Keys are case-sensitive and support 1–128 characters from `A–Z`, `a–z`, `0–9`, `.`, `_`, `~`, and `-`. An omitted body, `{}` and `{"inputs":{}}` are equivalent. Reuse the same explicitly supplied input values; object key order has no effect, but changing a value or explicitly supplying a previously omitted default conflicts. Check current status with `GET /executions/{executionId}`.
 
 Reuse the original key and explicit input values after a timeout,
 throttled request or lost response. Generate a fresh key for a
@@ -782,6 +783,12 @@ secret scanning and operational guidance.
 
 ## Repository Structure
 
+The outer directory is the Git repository; the inner `Orqestra/`
+is the application package containing `package.json`. Run npm commands
+from that inner directory. The two source directories are intentional:
+`Orqestra/src/` contains the Fastify backend and workers, while
+`Orqestra/web/src/` contains the React frontend.
+
 ```text
 Orqestra/
 │
@@ -811,6 +818,7 @@ Orqestra/
 │   ├── cli/                   # Command-line interface
 │   ├── sdk/                   # JavaScript and TypeScript SDK
 │   ├── web/                   # Dashboard, website and playground
+│   │   └── src/               # React frontend source
 │   ├── docs/                  # OpenAPI specification
 │   ├── examples/              # Workflow templates and starters
 │   ├── migrations/            # Versioned PostgreSQL migrations
@@ -964,7 +972,10 @@ See [Production Deployment](PRODUCTION.md) and
 |---|---|
 | [Installation](INSTALL.md) | Runtime installation and setup |
 | [Development](DEVELOPMENT.md) | Local development and CLI usage |
-| [Development Roadmap](DEVELOPMENT_ROADMAP.md) | Architecture and engineering decisions |
+| [Architecture](ARCHITECTURE.md) | Runtime components, execution lifecycle and guarantees |
+| [Engineering Decisions](docs/adr/README.md) | Architecture decision records |
+| [Contributing](CONTRIBUTING.md) | Development and review guidelines |
+| [Development Roadmap](DEVELOPMENT_ROADMAP.md) | Historical roadmap and engineering decisions |
 | [Production](PRODUCTION.md) | Production deployment procedures |
 | [Operations](OPERATIONS.md) | Monitoring, maintenance and recovery |
 | [Security](SECURITY.md) | Security controls and practices |
@@ -1035,8 +1046,8 @@ external side effects.
 
 ## Contributing
 
-Development changes should follow the repository's engineering
-guidelines in [AGENTS.md](AGENTS.md).
+Development changes should follow the [contributor guide](CONTRIBUTING.md)
+and repository engineering guidelines in [AGENTS.md](AGENTS.md).
 
 Before submitting changes:
 

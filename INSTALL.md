@@ -39,7 +39,7 @@ node scripts/service.js dlq
 node scripts/service.js scheduler
 ~~~
 
-Check http://127.0.0.1:3001/ready. Open http://127.0.0.1:3001/ for the product site or http://127.0.0.1:3001/dashboard/ for the authenticated workspace. For a fresh production database, provision the first account with signup temporarily enabled in the closed loopback maintenance window as described in [Production deployment](PRODUCTION.md). Start with [the log example](examples/log-workflow.yaml). Use node cli/index.js --help, node cli/index.js health, and node cli/index.js execution history. Reuse the same idempotency key after an ambiguous manual trigger. Use the interactive reference at http://127.0.0.1:3001/docs/api/ or download the [OpenAPI JSON](docs/openapi.json).
+Check http://127.0.0.1:3001/ready. Open http://127.0.0.1:3001/ for the product site or http://127.0.0.1:3001/dashboard/ for the authenticated workspace. For a fresh production database, provision the first account with signup temporarily enabled in the closed loopback maintenance window as described in [Production deployment](PRODUCTION.md). Start with the bundled `examples/log-workflow.yaml`. Use node cli/index.js --help, node cli/index.js health, and node cli/index.js execution history. Reuse the same idempotency key after an ambiguous manual trigger. Use the interactive reference at http://127.0.0.1:3001/docs/api/ or download the bundled `docs/openapi.json`.
 
 Stop intake and the scheduler first, drain work, then send Ctrl+C on Windows or SIGTERM via the Linux supervisor. Follow the deployment and upgrade gates in [Production deployment](PRODUCTION.md). See [CHANGELOG.md](CHANGELOG.md) and [release notices](RELEASE_NOTICES.md).
 

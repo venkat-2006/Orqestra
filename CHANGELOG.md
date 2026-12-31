@@ -92,4 +92,4 @@
 - Windows and Linux installation and operations guidance, restore and upgrade gates, and a disposable benchmark.
 - Preserved owner-scoped workflows, parallel DAG checkpoints, retries, durable outbox and DLQ, replay protection, API idempotency, distributed limits, operator diagnostics, and the developer CLI and dashboard.
 
-Requires Node.js 22.13 or newer and is tested with PostgreSQL 16 and Redis 7. The migration ledger remains at 0006. Cron remains paused in the recovered local deployment.
+The rc.1 release required Node.js 22.13 or newer and was tested with PostgreSQL 16 and Redis 7. Its migration ledger was at 0006, and cron remained paused in the recovered local deployment at that cutover.
