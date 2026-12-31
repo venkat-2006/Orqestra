@@ -169,3 +169,7 @@ The original nine phases remain complete. The rc.9 integration increment adds wo
 # rc.11 release verification
 
 The nine original roadmap phases remain complete. rc.11 adds a managed local restart path, browser session controls and durable opt-in alerts. The release passed the isolated database and Redis suite, three-browser CI and reproducible packaging. Approved additive migrations 0014–0015 and the guarded native and public rollouts passed. Real hosted auth, public execution and provider delivery remain gated on authorized isolated infrastructure. [Hosting decision](HOSTED_STAGING.md) · [Verified deployment](OPERATIONS.md#verified-100-rc11-cutover) · [Post-release priorities](PRODUCT_IMPROVEMENTS.md)
+
+# rc.12 release verification
+
+Orqestra Self-hosted now has revision-checked workflow sync, deadline-bounded SDK polling, starter projects and a verified Compose path. The guarded local upgrade and Vercel static release passed with no database migration or grant change. Real OAuth and provider delivery require authorized hosted staging. The self-hosted stable gates cover installation, independent onboarding, resource and recovery rehearsals, documentation and distribution approval. [Verified deployment](OPERATIONS.md#verified-100-rc12-cutover) · [Stable release gates](STABLE_RELEASE.md)

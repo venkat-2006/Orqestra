@@ -32,7 +32,7 @@ This backlog tracks versioned work after the completed roadmap. Each release rem
 
 ## Current release
 
-rc.11 runs locally with supervised recovery, browser session controls and opt-in execution alerts, alongside the existing workspace and integration tooling. OAuth and provider delivery passed fixture checks. Real provider verification and public runtime hosting require an authorized persistent staging environment. [Verified deployment](OPERATIONS.md#verified-100-rc11-cutover) · [Application integration guide](INTEGRATIONS.md) · [Hosting requirements](HOSTED_STAGING.md)
+rc.12 runs locally with revision-aware workflow synchronization, deadline-bounded SDK polling, and developer starters. The native and Compose paths passed verification. OAuth and external provider delivery remain fixture-verified while persistent staging is unavailable. [Verified deployment](OPERATIONS.md#verified-100-rc12-cutover) · [Application integration guide](INTEGRATIONS.md) · [Stable release gates](STABLE_RELEASE.md)
 
 ## rc.7 release changes
 

@@ -84,7 +84,7 @@ Supply a separate 64-character lowercase hexadecimal `OPS_TOKEN` to enable beare
 A self-hostable, developer-first automation engine.
 
 ## 🏗️ Status
-All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.11` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public site serves the signed-out playground and developer documentation. The private workspace shows execution quotas, branch decisions and bounded webhook diagnostics. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc11-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
+All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.12` on loopback with cron paused and authenticated PostgreSQL and Redis. This release adds safe workflow synchronization, bounded SDK polling and developer starters. The public site serves the signed-out playground and developer documentation. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc12-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
 The rc.11 workspace adds browser session controls and opt-in execution alerts. Use Settings to revoke provider browser sessions or configure a Slack or Discord destination with an encrypted credential reference. Your operator must enable outbound origins and execution alerts first. [Local service management](OPERATIONS.md#rc11-local-service-management) · [Integration setup](INTEGRATIONS.md)
 
