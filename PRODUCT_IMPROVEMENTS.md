@@ -32,7 +32,7 @@ This backlog tracks versioned work after the completed roadmap. Each release rem
 
 ## Current release
 
-rc.10 runs locally with personal workspace usage, bounded webhook diagnostics, provider integration templates and vault keyring tooling. OAuth has passed mock-provider tests and remains disabled on the recovered installation. Public runtime hosting still needs an authorized persistent environment. [Verified deployment](OPERATIONS.md#verified-100-rc10-cutover) · [Application integration guide](INTEGRATIONS.md) · [Hosting requirements](HOSTED_STAGING.md)
+rc.11 runs locally with supervised recovery, browser session controls and opt-in execution alerts, alongside the existing workspace and integration tooling. OAuth and provider delivery passed fixture checks. Real provider verification and public runtime hosting require an authorized persistent staging environment. [Verified deployment](OPERATIONS.md#verified-100-rc11-cutover) · [Application integration guide](INTEGRATIONS.md) · [Hosting requirements](HOSTED_STAGING.md)
 
 ## rc.7 release changes
 
