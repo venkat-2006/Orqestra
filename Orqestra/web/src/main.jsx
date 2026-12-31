@@ -128,6 +128,7 @@ function App() {
   const [section, id, extra] = path.split('/');
   const validId = id && /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 2147483647;
   const filter = new URLSearchParams(query).get('workflow_id');
+  const executionStatus = new URLSearchParams(query).get('status') === 'failed' ? 'failed' : '';
   const view = () => {
     if (extra) return <Heading title="Page not found" />;
     if (section === 'overview' && !id) return <Overview api={api} publicApi={publicApi} />;
@@ -136,7 +137,8 @@ function App() {
       id={id === 'new' ? null : id} api={api} session={session} navigate={navigate}
       templateId={new URLSearchParams(query).get('template')}
       scheduler={heartbeat.data?.heartbeats?.services?.scheduler?.state} />;
-    if (section === 'executions' && !id) return <ExecutionHistory key={filter} api={api} workflow={filter} />;
+    if (section === 'executions' && !id) return <ExecutionHistory key={filter + executionStatus}
+      api={api} workflow={filter} initialStatus={executionStatus} />;
     if (section === 'executions' && validId) return <ExecutionDetails id={id} key={id} api={api} />;
     if (section === 'operations' && !id) return <Operations operator={operator} setOperator={setOperator}
       operatorApi={operatorApi} publicApi={publicApi} />;

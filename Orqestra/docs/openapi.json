@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.11",
+    "version": "1.0.0-rc.12",
     "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Deployments can enable a daily execution admission quota that resets at UTC midnight. Idempotent trigger replay counts as a request but does not consume another execution admission. Developer API keys grant explicit workflow-specific permissions. Signed webhooks are available on configured private installations."
   },
   "servers": [

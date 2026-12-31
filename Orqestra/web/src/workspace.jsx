@@ -159,7 +159,8 @@ export function SettingsPage({ api, session, providers }) {
   const usage = useData(api, '/executions/usage');
   const [vaultRefresh, setVaultRefresh] = useState(0);
   const vault = useData(api, '/credentials', vaultRefresh);
-  return <><Heading title="Settings">Account, execution allowance and integration access.</Heading>
+  return <><Heading title="Settings" actions={<a className="button" href="/docs/#integrations">Integration guide</a>}>
+    Account, execution allowance and integration access.</Heading>
     <section className="panel grid gap-3"><h2>Personal workspace</h2>
       <p>{session.user.email}</p>
       <Data state={usage}>{data => <p className="muted">{data.limit === null ? 'Daily execution quota is off.' :

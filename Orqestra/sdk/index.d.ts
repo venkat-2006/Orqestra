@@ -56,4 +56,5 @@ export class OrqestraClient {
   replaceWorkflow(id: Id, definition: WorkflowDefinition, options: RequestOptions & { revision: string }): Promise<SavedWorkflow>;
   triggerWorkflow(id: Id, options: RequestOptions & { idempotencyKey: string; inputs?: Record<string, RunInput> }): Promise<RunReceipt>;
   getExecution(id: Id, options?: RequestOptions): Promise<ExecutionDetails>;
+  waitForExecution(id: Id, options?: RequestOptions & { intervalMs?: number; deadlineMs?: number }): Promise<ExecutionDetails>;
 }

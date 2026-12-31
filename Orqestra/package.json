@@ -1,6 +1,6 @@
 {
   "name": "orqestra",
-  "version": "1.0.0-rc.11",
+  "version": "1.0.0-rc.12",
   "description": "Self-hosted developer workflow orchestration",
   "private": true,
   "main": "src/api.js",
@@ -17,7 +17,7 @@
     "web:public": "vite build --config web/vite.config.mjs --mode public-site",
     "web:build": "vite build --config web/vite.config.mjs",
     "lint": "eslint cli web browser",
-    "typecheck": "tsc -p web/tsconfig.json && tsc --noEmit --strict --module nodenext test/sdk-types.ts",
+    "typecheck": "tsc -p web/tsconfig.json && tsc --noEmit --strict --module nodenext test/sdk-types.ts examples/starters/wait-for-run.ts",
     "test": "node --test \"test/*.test.js\"",
     "test:integration": "node scripts/test-integration.js",
     "test:browser": "npm run web:build && node scripts/test-integration.js browser",

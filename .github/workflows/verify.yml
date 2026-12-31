@@ -35,7 +35,18 @@ jobs:
           redis-server --version
       - run: npm ci
       - run: npm audit --audit-level=moderate
+      - name: Audit and install the Express starter
+        run: |
+          starter=$(mktemp -d "$RUNNER_TEMP/orqestra-starter.XXXXXXXX")
+          cp examples/starters/package.json examples/starters/package-lock.json "$starter/"
+          npm ci --prefix "$starter" --omit=dev
+          npm audit --prefix "$starter" --audit-level=moderate
       - run: npm test
+      - name: Validate workflow starter definitions offline
+        run: |
+          for workflow in examples/*.yaml examples/starters/*.yaml; do
+            node cli/index.js workflow check "$workflow"
+          done
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run syntax
@@ -61,6 +72,14 @@ jobs:
           cmp "$RUNNER_TEMP/orqestra-first-sha256" dist/release/SHA256SUMS.txt
           (cd dist/release && sha256sum -c SHA256SUMS.txt)
       - run: npm run test:release
+      - name: Verify production Compose image
+        env:
+          ORQESTRA_CONTAINER_IMAGE: orqestra-runtime:ci
+        run: |
+          staging=$(mktemp -d "$RUNNER_TEMP/orqestra-image.XXXXXXXX")
+          cp dist/release/"$(node -p "'orqestra-' + require('./package.json').version + '.tgz'")" dist/release/SHA256SUMS.txt "$staging/"
+          docker build --tag "$ORQESTRA_CONTAINER_IMAGE" --file ../deploy/Dockerfile "$staging"
+          node scripts/test-integration.js container
       - name: Verify the project-path static build
         env:
           ORQESTRA_PUBLIC_ORIGIN: https://example.test/preview/

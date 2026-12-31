@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.12
+
+- Added revision-aware workflow sync previews and explicit non-destructive apply.
+- Added bounded SDK polling and starter projects for event intake, health checks, reporting and background runs.
+- Added private runtime configuration generation, a Compose installation path and stable release gates.
+- Surfaced failed runs and quota usage and bounded execution history and overview query times.
+
 ## 1.0.0-rc.11
 
 - Added protected local service management for the five Windows application roles, including authenticated dependency checks and graceful restart.

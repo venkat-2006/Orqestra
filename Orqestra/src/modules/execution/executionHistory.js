@@ -1,4 +1,11 @@
-const pool = require('../../config/db');
+const transaction = require('../../config/transaction');
+
+function query(text, values) {
+  return transaction(async db => {
+    await db.query("SET LOCAL statement_timeout = '2500ms'");
+    return db.query({ text, values, query_timeout: 3000 });
+  }, { readOnly: true });
+}
 
 const historyQuery = {
   type: 'object',
@@ -28,7 +35,7 @@ async function history(req) {
   if (from) where += ' AND e.started_at >= $' + params.push(from) + '::date';
   if (to) where += ' AND e.started_at < ($' + params.push(to) + '::date + 1)';
   const limitParam = params.push(limit + 1);
-  const { rows } = await pool.query(
+  const { rows } = await query(
     'SELECT e.id, e.workflow_id, w.name AS workflow_name, e.status, e.started_at, e.finished_at, ' +
     'e.duration_ms, e.attempts_started, e.moved_to_dlq, e.failure_code, ' +
     "COALESCE(e.trigger_source, CASE WHEN e.scheduled_for IS NOT NULL THEN 'cron' WHEN e.execution_version IS NOT NULL THEN 'manual' END) AS trigger_type FROM executions e " +
@@ -39,7 +46,7 @@ async function history(req) {
 }
 
 async function overview(req) {
-  const { rows: [totals] } = await pool.query(
+  const { rows: [totals] } = await query(
     "SELECT (SELECT count(*)::int FROM workflows WHERE user_id = $1) AS workflows, " +
     "count(*)::int AS executions, count(*) FILTER (WHERE status = 'success')::int AS succeeded, " +
     "count(*) FILTER (WHERE status = 'failed')::int AS failed, " +

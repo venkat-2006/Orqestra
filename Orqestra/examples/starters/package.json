@@ -1,0 +1,7 @@
+{
+  "name": "orqestra-developer-starters",
+  "private": true,
+  "type": "commonjs",
+  "engines": { "node": ">=22.13.0" },
+  "dependencies": { "express": "5.2.1" }
+}

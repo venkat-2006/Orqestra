@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { mkdtemp, readFile, readdir, rm } = require('node:fs/promises');
+const { mkdtemp, readFile, readdir, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { isAbsolute, join, relative, resolve } = require('node:path');
 const { test } = require('node:test');
@@ -10,7 +10,7 @@ const { runMigrations } = require('../src/config/migrations');
 const { allocatePorts, services, waitFor } = require('./process-fixtures');
 const { OrqestraClient } = require('../sdk');
 
-test('developer endpoints preserve ownership and snapshots, and the CLI works against the real API', { timeout: 65000 }, () =>
+test('developer endpoints preserve ownership and snapshots, and the CLI works against the real API', { timeout: 85000 }, () =>
   withDatabase('developer', async (pool, databaseUrl) => {
     await runMigrations(pool, { apply: true });
     const [port] = await allocatePorts(1);
@@ -193,6 +193,29 @@ test('developer endpoints preserve ownership and snapshots, and the CLI works ag
       assert.equal(JSON.parse(await cli(['execution', 'status', String(receipt.execution_id)], { token })).execution.id, receipt.execution_id);
       assert.equal(JSON.parse(await cli(['workflow', 'run', String(workflow.id), '--key', key], { token })).execution_id, receipt.execution_id);
       await cli(['workflow', 'inspect', String(workflow.id)], { token: other.token, expected: 4 });
+      const syncId = String(withInputs.id);
+      const syncFile = join(localProfile, 'workflow.json');
+      const writeDraft = config => writeFile(syncFile, JSON.stringify({
+        apiVersion: 'orqestra/v1', kind: 'Workflow', spec: { ...inputSpec, name: 'Synced locally', config }
+      }));
+      const sync = (args, options) => cli(['workflow', 'sync', syncId, syncFile, ...args], options);
+      await writeDraft(inputSpec.config);
+      const preview = JSON.parse(await sync([], { token }));
+      assert.equal(preview.result, 'preview');
+      await sync([], { token: other.token, expected: 4 });
+      await sync(['--apply', '--revision', withInputs.revision], { token, expected: 1 });
+      assert.equal((await sdk.getWorkflow(syncId)).name, inputSpec.name);
+      const apply = ['--apply', '--revision', preview.revision];
+      const synced = JSON.parse(await sync(apply, { token }));
+      assert.equal(synced.result, 'applied');
+      assert.equal(synced.revision_number, preview.revision_number + 1);
+      await sync(apply, { token, expected: 1 });
+      assert.equal(JSON.parse(await sync(['--apply', '--revision', synced.revision], { token })).result, 'unchanged');
+      await writeDraft({ ...inputSpec.config, steps: [inputSpec.config.steps[0]] });
+      const deletion = JSON.parse(await sync([], { token }));
+      assert.deepEqual(deletion.removed, ['result']);
+      await sync(['--apply', '--revision', deletion.revision], { token, expected: 1 });
+      assert.equal((await sdk.getWorkflow(syncId)).revision, synced.revision);
       if (process.platform === 'win32') {
         try {
           const result = JSON.parse(await cli(['auth', 'login', credentials('owner').email], { input: password + '\n' }));

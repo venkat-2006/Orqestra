@@ -6,6 +6,7 @@ const { createInterface } = require('node:readline');
 const { Writable } = require('node:stream');
 const { request, originOf, idOf, SAFE_KEY, ApiError, safeText } = require('./client');
 const { sessionStore } = require('./session');
+const { readExpectedRevision } = require('../src/modules/workflow/workflowRevision');
 
 function formatOf(value) {
   if (!['json', 'yaml'].includes(value)) throw new Error('Expected json or yaml');
@@ -16,6 +17,12 @@ async function documentFrom(file) {
   if ((await stat(file)).size > 262144) throw new Error('Workflow document exceeds 256 KiB');
   const format = formatOf(/\.ya?ml$/i.test(file) ? 'yaml' : 'json');
   return { format, document: await readFile(file, 'utf8') };
+}
+
+async function parseFile(file) {
+  const { parseWorkflow } = require('../src/portability/workflowDocument');
+  const { document, format } = await documentFrom(file);
+  return parseWorkflow(document, format);
 }
 
 async function readPassword() {
@@ -130,27 +137,36 @@ for (const name of ['create', 'import', 'validate']) {
     async ({ api }, file) => api('/workflows/' + route, { method: 'POST', data: await documentFrom(file) }));
 }
 command(workflows, 'check <file>', 'Validate a workflow file locally without connecting to an API', async (_, file) => {
-  const { parseWorkflow } = require('../src/portability/workflowDocument');
-  const { document, format } = await documentFrom(file);
-  const spec = parseWorkflow(document, format);
+  const spec = await parseFile(file);
   return { valid: true, steps: spec.config.steps.length };
 });
 command(workflows, 'diff <before> <after>', 'Compare settings and step IDs in two local workflow files', async (_, before, after) => {
-  const { parseWorkflow } = require('../src/portability/workflowDocument');
-  const { canonical } = require('../src/modules/workflow/workflowRevision');
-  const parsed = await Promise.all([before, after].map(async file => {
-    const { document, format } = await documentFrom(file);
-    return parseWorkflow(document, format);
-  }));
-  const [left, right] = parsed.map(spec => new Map(spec.config.steps.map(step => [step.id, step])));
-  const withoutSteps = spec => ({ ...spec, config: Object.fromEntries(Object.entries(spec.config).filter(([key]) => key !== 'steps')) });
-  return {
-    settings_changed: canonical(withoutSteps(parsed[0])) !== canonical(withoutSteps(parsed[1])),
-    added: [...right.keys()].filter(id => !left.has(id)),
-    removed: [...left.keys()].filter(id => !right.has(id)),
-    changed: [...left.keys()].filter(id => right.has(id) && canonical(left.get(id)) !== canonical(right.get(id)))
-  };
+  const { compareWorkflows } = require('../src/portability/workflowDocument');
+  const { settings_changed, added, removed, changed } = compareWorkflows(...await Promise.all([before, after].map(parseFile)));
+  return { settings_changed, added, removed, changed };
 });
+command(workflows, 'sync <id> <file>', 'Preview a local workflow against the saved revision, or apply a reviewed change', async ({ api }, id, file, options) => {
+  const { compareWorkflows } = require('../src/portability/workflowDocument');
+  const path = '/workflows/' + idOf(id);
+  const desired = await parseFile(file);
+  const expected = readExpectedRevision(options.revision);
+  if (options.apply && !expected) throw new Error('Sync apply requires --revision from a previous preview');
+  const saved = await api(path);
+  if (expected && saved.revision !== expected) throw new ApiError(412, { error: 'Workflow changed. Run sync again without --apply to review the new revision.' });
+  const current = { ...saved,
+    ...(saved.trigger_type === 'cron' && { schedule_enabled: Boolean(saved.next_run_at) }) };
+  const comparison = compareWorkflows(current, desired);
+  const result = { workflow_id: saved.id, revision: saved.revision, revision_number: saved.revision_number,
+    result: comparison.equivalent ? 'unchanged' : 'preview', ...comparison };
+  if (!options.apply || comparison.equivalent) return result;
+  if (comparison.removed.length) throw new Error('Sync cannot remove workflow steps. Review the definition and use an explicit revision-checked edit.');
+  if (saved.trigger_type !== desired.trigger_type || (desired.trigger_type === 'cron' &&
+      (current.schedule_enabled !== (desired.schedule_enabled !== false) || saved.cron_expression !== desired.cron_expression.trim()))) {
+    throw new Error('Sync cannot change the trigger or schedule. Use an explicit revision-checked edit.');
+  }
+  const updated = await api(path, { method: 'PUT', data: desired, revision: expected });
+  return { ...result, result: 'applied', revision: updated.revision, revision_number: updated.revision_number };
+}).option('--apply', 'apply the reviewed update').option('--revision <token>', 'revision returned by the preview');
 command(workflows, 'edit <id> <file>', 'Replace an owned workflow definition from a file', async ({ api }, id, file, options) => {
   const { spec } = await api('/workflows/validate-document', { method: 'POST', data: await documentFrom(file) });
   return api('/workflows/' + idOf(id), { method: 'PUT', data: spec, revision: options.revision });

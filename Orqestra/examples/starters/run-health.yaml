@@ -1,0 +1,16 @@
+apiVersion: orqestra/v1
+kind: Workflow
+spec:
+  name: Monitor an application health endpoint
+  trigger_type: manual
+  config:
+    steps:
+      - id: health
+        type: http
+        method: GET
+        url: https://api.example.test/health
+        timeout: 5000
+      - id: checkpoint
+        type: log
+        message: Upstream acknowledged the health check
+        depends_on: [health]

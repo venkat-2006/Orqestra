@@ -43,6 +43,7 @@ export function Overview({ api, publicApi }) {
   const summary = useData(api, '/executions/overview');
   const recent = useData(api, '/executions?limit=8');
   const readiness = useData(publicApi, '/ready');
+  const usage = useData(api, '/executions/usage');
   return <>
     <Heading title="Overview" actions={<a className="button primary" href="#workflows/new">New workflow</a>}>Execution activity and workspace health.</Heading>
     <Data state={summary}>{totals => <>{totals.workflows===0&&<section className="panel start-workflow">
@@ -69,6 +70,9 @@ export function Overview({ api, publicApi }) {
           <div className="service" key={name}><span>{name}</span><Status value={ready?'ready':'unavailable'}/></div>)}</div>}</Data>
         <h2>Quick actions</h2><a href="#workflows">Manage workflows <ArrowUpRight size={14}/></a>
         <a href="#templates">Use a workflow template <ArrowUpRight size={14}/></a>
+        <a href="#executions?status=failed">Review failed executions <ArrowUpRight size={14}/></a>
+        <Data state={usage}>{value => <p className="muted">{value.limit === null ? 'Daily execution quota is off.' :
+          value.accepted + ' of ' + value.limit + ' runs admitted today.'}</p>}</Data>
         <a href="#operations">Open operations <ArrowUpRight size={14}/></a></section>
     </div>
   </>;
@@ -131,9 +135,9 @@ function ExecutionTable({ rows }) {
   </table></div>;
 }
 
-export function ExecutionHistory({ api, workflow }) {
+export function ExecutionHistory({ api, workflow, initialStatus }) {
   const [pages, setPages] = useState([null]);
-  const [filters,setFilters] = useState({});
+  const [filters,setFilters] = useState({ status: initialStatus });
   const before = pages.at(-1);
   const query = new URLSearchParams();
   if (workflow) query.set('workflow_id', workflow);
@@ -148,7 +152,7 @@ export function ExecutionHistory({ api, workflow }) {
       <form className="workspace-filters" onSubmit={event=>{
         event.preventDefault();setPages([null]);setFilters(Object.fromEntries(new FormData(event.currentTarget)));
       }}><input name="q" placeholder="Workflow name or execution ID" aria-label="Search executions" maxLength="80"/>
-        <select name="status" aria-label="Execution status"><option value="">All statuses</option>
+        <select name="status" aria-label="Execution status" defaultValue={initialStatus}><option value="">All statuses</option>
           {['pending','queued','running','success','failed'].map(status=><option key={status}>{status}</option>)}</select>
         <label>From<input type="date" name="from"/></label><label>Through<input type="date" name="to"/></label>
         <button className="button" type="submit">Apply filters</button></form>

@@ -1,4 +1,4 @@
-# Install Orqestra 1.0.0-rc.11
+# Install Orqestra 1.0.0-rc.12
 
 Orqestra runs developer workflow DAGs from manual requests or cron schedules. It uses one API with a packaged dashboard and four background processes. Use an up-to-date Node.js 22 LTS (22.13 or newer) or 24 LTS, npm, PostgreSQL 16, and Redis 7. Docker is optional. Windows can use native PostgreSQL and Redis in WSL Ubuntu. Linux can run both native services.
 
@@ -8,18 +8,18 @@ Obtain the application tarball and SHA256SUMS.txt from the approved release cand
 
 ~~~powershell
 Get-Content SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.11.tgz
-New-Item -ItemType Directory ./orqestra-rc11
-tar -xzf ./orqestra-1.0.0-rc.11.tgz -C ./orqestra-rc11
-Set-Location ./orqestra-rc11/package
+Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.12.tgz
+New-Item -ItemType Directory ./orqestra-rc12
+tar -xzf ./orqestra-1.0.0-rc.12.tgz -C ./orqestra-rc12
+Set-Location ./orqestra-rc12/package
 npm.cmd ci --omit=dev
 ~~~
 
 ~~~sh
 sha256sum -c SHA256SUMS.txt
-mkdir orqestra-rc11
-tar -xzf ./orqestra-1.0.0-rc.11.tgz -C orqestra-rc11
-cd orqestra-rc11/package
+mkdir orqestra-rc12
+tar -xzf ./orqestra-1.0.0-rc.12.tgz -C orqestra-rc12
+cd orqestra-rc12/package
 npm ci --omit=dev
 ~~~
 
@@ -46,3 +46,10 @@ Stop intake and the scheduler first, drain work, then send Ctrl+C on Windows or 
 After startup, try the log-only order-routing workflow and connect your application using a scoped API key. Keep webhook ingress disabled unless the instance has a verified private transport. [Application integration guide](INTEGRATIONS.md)
 
 For opt-in provider sign-in and isolated hosting, use [OAuth setup](OAUTH.md) and [Hosted staging](HOSTED_STAGING.md).
+# Editions and installation options
+
+Orqestra Self-hosted runs the workflow engine on your infrastructure. Orqestra Cloud is planned. The public site offers a free playground, templates and docs.
+
+Create a private directory outside the application and repository. Use mode 0700 on Linux, or an ACL restricted to the runtime account and SYSTEM on Windows. Run `node scripts/init-local-config.js <absolute-path-to-new-runtime.env>` to generate independent JWT, operator and vault secrets without printing them. Fill in the PostgreSQL runtime URL and provisioned Redis password. Use a separate migration connection. Back up the vault key and keep it unchanged on upgrades.
+
+For Compose, use Docker Engine and Compose v2 on a dedicated Linux host with loopback PostgreSQL 16 and Redis 7. In a build directory containing the verified archive and checksum manifest, run `docker build -t orqestra-runtime:local -f /path/to/deploy/Dockerfile .`. Export ORQESTRA_DEPLOY_ENV pointing to the protected runtime file. Apply migrations and runtime grants separately. Run `docker compose -f deploy/compose.yaml config --quiet`, then `docker compose -f deploy/compose.yaml up -d`. Check `ps` and the API's `/ready` route. Use `stop` or `restart` after the maintenance and backup checks. Linux host networking allows the roles to reach local dependencies. Keep all dependency and operator ports private. [Production runbook](PRODUCTION.md)

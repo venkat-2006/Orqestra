@@ -1,4 +1,5 @@
 const { originOf, idOf, SAFE_KEY } = require('./validation');
+const { setTimeout: pause } = require('node:timers/promises');
 
 const errorMessages = {
   400: 'The request failed validation',
@@ -100,6 +101,29 @@ class OrqestraClient {
 
   getExecution(id, { signal } = {}) {
     return this.#send('/executions/' + idOf(id), { signal });
+  }
+
+  async waitForExecution(id, { signal, intervalMs = 1000, deadlineMs = 60000 } = {}) {
+    idOf(id);
+    if (!Number.isInteger(intervalMs) || intervalMs < 250 || intervalMs > 30000 ||
+        !Number.isInteger(deadlineMs) || deadlineMs < intervalMs || deadlineMs > 600000) {
+      throw new RangeError('Execution polling requires 250–30000 ms intervals and a deadline up to 600000 ms');
+    }
+    const deadline = AbortSignal.timeout(deadlineMs);
+    const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
+    try {
+      while (true) {
+        const detail = await this.getExecution(id, { signal: combined });
+        if (['success', 'failed'].includes(detail.execution?.status)) return detail;
+        if (!['pending', 'queued', 'running'].includes(detail.execution?.status)) {
+          throw new TypeError('Unexpected Orqestra execution status');
+        }
+        await pause(intervalMs, undefined, { signal: combined });
+      }
+    } catch (error) {
+      if (combined.aborted) throw combined.reason;
+      throw error;
+    }
   }
 }
 

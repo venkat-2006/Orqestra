@@ -42,4 +42,24 @@ function serializeWorkflow(workflow, format) {
     JSON.stringify(document, null, 2) + '\n';
 }
 
-module.exports = { parseWorkflow, serializeWorkflow };
+function comparableSpec(spec) {
+  const { name, triggerType, cronExpression, nextRunAt, config } = validateDefinition(spec);
+  return { name, trigger_type: triggerType, cron_expression: cronExpression, schedule_enabled: Boolean(nextRunAt), config };
+}
+
+function compareWorkflows(before, after) {
+  const [previous, desired] = [before, after].map(comparableSpec);
+  const withoutSteps = ({ config: { steps, ...settings }, ...workflow }) => ({ ...workflow, config: settings });
+  const [left, right] = [previous, desired].map(spec => new Map(spec.config.steps.map(step => [step.id, step])));
+  const settings_changed = canonical(withoutSteps(previous)) !== canonical(withoutSteps(desired));
+  const order_changed = canonical([...left.keys()]) !== canonical([...right.keys()]);
+  return {
+    equivalent: canonical(previous) === canonical(desired),
+    settings_changed, order_changed,
+    added: [...right.keys()].filter(id => !left.has(id)),
+    removed: [...left.keys()].filter(id => !right.has(id)),
+    changed: [...left.keys()].filter(id => right.has(id) && canonical(left.get(id)) !== canonical(right.get(id)))
+  };
+}
+
+module.exports = { parseWorkflow, serializeWorkflow, compareWorkflows };

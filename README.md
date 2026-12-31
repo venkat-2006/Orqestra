@@ -1,6 +1,6 @@
 # Orqestra 🚀
 
-Orqestra is a developer automation control plane that unifies CI/CD, cron jobs, and backend workflows into one system.
+Orqestra Self-hosted runs the workflow engine, dashboard, CLI and SDK on infrastructure you manage. Orqestra Cloud is planned. The public site provides the free playground, templates and documentation. [Install Self-hosted](INSTALL.md) · [Stable release gates](STABLE_RELEASE.md)
 
 Define versioned DAG workflows, trigger them manually or on a schedule, and inspect persisted executions and step evidence. Orqestra uses PostgreSQL for durable state and Redis with BullMQ for delivery. It runs on Windows and Linux with native dependencies.
 

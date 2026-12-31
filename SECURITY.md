@@ -96,3 +96,8 @@ Execution alerts are disabled by default. A destination must pass the existing p
 The optional local supervisor runs as the existing service account. Protect its state directory and log files with filesystem permissions. The recovery command wakes an existing WSL distribution, and authenticated preflight runs before consumers can start.
 
 The lockfile pins the Fastify static server's transitive `glob` dependency to a patched release while Fastify's declared range catches up. Keep the full dependency audit enabled. [First advisory](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) · [Second advisory](https://github.com/advisories/GHSA-w4g8-mp59-hhc3)
+# rc.12 resource and isolation review
+
+Workflow sync uses the owner-scoped workflow endpoint and passes the reviewed revision as a write precondition. Preview reports the settings comparison and step IDs. Apply refuses step removal and trigger or schedule changes.
+
+History uses keyset pagination with at most 50 results. Owner history and overview queries have a server-side statement timeout. Keep API and execution quotas configured alongside existing body, credential, diagnostic and alert limits. Measure owner-history access and queue growth under sustained tenant load before lifting hosted gates. Provider verification for this release uses isolated fixtures.

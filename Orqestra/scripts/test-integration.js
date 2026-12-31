@@ -208,7 +208,7 @@ async function main() {
     const named = { shutdown: 'shutdown.test.js', browser: 'dashboard-browser.test.js', developer: 'developer.test.js',
       rollout: 'rollout.test.js', quota: 'execution-quota.test.js', integrations: 'developer-integrations.test.js',
       identity: 'identity.test.js', rotation: 'credential-rotation.test.js', alerts: 'alerts.test.js', local: 'local-management.test.js',
-      benchmark: 'benchmark.js', release: 'release.test.js' };
+      benchmark: 'benchmark.js', release: 'release.test.js', container: 'container.test.js' };
     const cases = named[process.argv[2]] ? [named[process.argv[2]]] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
       'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js',

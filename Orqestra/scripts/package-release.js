@@ -30,6 +30,7 @@ function includeTree(folder, allowed) {
     const name = path.posix.join(folder, item.name);
     if (item.name.startsWith('.') || item.isSymbolicLink()) throw new Error('Unexpected release source: ' + name);
     if (name === 'src/testGraphBuilder.js') continue;
+    if (folder === 'examples/starters' && item.name === 'node_modules' && item.isDirectory()) continue;
     if (item.isDirectory()) includeTree(name, allowed);
     else if (item.isFile() && allowed(name)) copy(name, name);
     else throw new Error('Unexpected release source: ' + name);
@@ -42,17 +43,17 @@ try {
     ['cli', name => /\.js$/.test(name)],
     ['sdk', name => /\.(?:js|ts|json|md)$/.test(name)],
     ['migrations', name => /\/\d{4}_[a-z0-9_]+\.sql$/.test(name)],
-    ['examples', name => /\.(?:yaml|json|cjs)$/.test(name)],
+    ['examples', name => /\.(?:yaml|json|cjs|ts|md)$/.test(name)],
     ['dist/dashboard', name => /^dist\/dashboard\/(?:(?:(?:dashboard|playground|docs(?:\/api)?|templates)\/)?index\.html|assets\/[A-Za-z0-9_.-]+\.(?:js|css|woff2)|brand\/(?:mark\.svg|app-icon\.svg|studies\.svg|mono-(?:light|dark)\.svg|lockup-(?:light|dark)\.svg|social\.png)|robots\.txt|sitemap\.xml)$/.test(name)]
   ]) includeTree(folder, allowed);
   copy('node_modules/@scalar/api-reference/LICENSE', 'notices/scalar-api-reference.txt');
   copy('node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES', 'notices/scalar-third-party.txt');
   for (const file of ['docs/openapi.json', 'scripts/migrate.js', 'scripts/backup-local.js', 'scripts/baseline-evidence.js',
-    'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js', 'scripts/manage-local.js', 'scripts/rotate-credentials.js']) {
+    'scripts/pg-tools.js', 'scripts/init-local-config.js', 'scripts/preflight.js', 'scripts/service.js', 'scripts/manage-local.js', 'scripts/rotate-credentials.js']) {
     copy(file, file);
   }
   for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'INTEGRATIONS.md', 'DEPLOYMENT.sql',
-    'deploy/orqestra@.service', 'deploy/Dockerfile', 'deploy/compose.yaml', 'OAUTH.md']) copy('../' + file, file);
+    'deploy/orqestra@.service', 'deploy/Dockerfile', 'deploy/compose.yaml', 'OAUTH.md', 'STABLE_RELEASE.md']) copy('../' + file, file);
   copy('../INSTALL.md', 'README.md');
   copy('.env.example', '.env.example');
   for (const dependency of ['react', 'react-dom', 'scheduler', 'tailwindcss', '@xyflow/react', '@xyflow/system',

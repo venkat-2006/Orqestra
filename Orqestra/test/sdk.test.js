@@ -47,3 +47,20 @@ test('SDK scopes credentials to one origin, uses explicit replay keys and never 
   await assert.rejects(short.getWorkflow(2), { name: 'TimeoutError' });
   assert.deepEqual(calls.map(call => call.path), ['/health', '/executions/42/trigger', '/workflows/1', '/workflows/2']);
 });
+
+test('SDK polls reads only, yields terminal failures, and stops on cancellation and deadlines', async t => {
+  let reads = 0;
+  const server = createServer((req, res) => {
+    assert.equal(req.method, 'GET');
+    res.setHeader('Content-Type', 'application/json');
+    const status = req.url === '/executions/1' && ++reads === 2 ? 'failed' : 'running';
+    res.end(JSON.stringify({ execution: { status } }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const client = new OrqestraClient({ origin: 'http://127.0.0.1:' + server.address().port });
+  assert.equal((await client.waitForExecution(1, { intervalMs: 250, deadlineMs: 2000 })).execution.status, 'failed');
+  assert.equal(reads, 2);
+  await assert.rejects(client.waitForExecution(2, { intervalMs: 250, deadlineMs: 500 }), { name: 'TimeoutError' });
+  await assert.rejects(client.waitForExecution(2, { signal: AbortSignal.abort() }), { name: 'AbortError' });
+});

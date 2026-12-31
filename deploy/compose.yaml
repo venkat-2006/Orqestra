@@ -1,9 +1,9 @@
 name: orqestra-private
 
 x-service: &service
-  image: orqestra-runtime:local
+  image: ${ORQESTRA_IMAGE:-orqestra-runtime:local}
   network_mode: host
-  env_file: ../../private/orqestra-service.env
+  env_file: ${ORQESTRA_DEPLOY_ENV:?Set ORQESTRA_DEPLOY_ENV to a protected env file}
   environment:
     ORQESTRA_PROFILE: production
     ORQESTRA_HOSTED_STAGING: "true"
@@ -11,6 +11,7 @@ x-service: &service
     API_SIGNUP_ENABLED: "false"
     SCHEDULER_ENABLED: "false"
     WEBHOOKS_ENABLED: "false"
+    EXECUTION_ALERTS_ENABLED: "false"
     OPS_RECOVERY_ENABLED: "false"
     WORKER_CONCURRENCY: "2"
     WORKER_STEP_PARALLELISM: "4"
@@ -28,10 +29,11 @@ services:
     <<: *service
     command: ["api"]
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/live').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/ready').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})"]
       interval: 20s
       timeout: 3s
       retries: 3
+    depends_on: [worker, dispatcher, dlq, scheduler]
   worker:
     <<: *service
     command: ["worker"]
