@@ -5,6 +5,7 @@ const { comparePassword } = require('../../utils/hash');
 const { HttpError } = require('../../utils/httpErrors');
 const { redisPrefix } = require('../../queue/redisConfig');
 const logger = require('../../observability/logger');
+const { keyId } = require('./apiKeySecret');
 
 async function routes(app, { config, redis, registration, fetcher }) {
   if (!config) return;
@@ -38,24 +39,27 @@ async function routes(app, { config, redis, registration, fetcher }) {
 
   app.get('/oauth/:provider/start', { preHandler: loginIp }, async (req, reply) =>
     reply.redirect(await begin(req, reply, null)));
-  app.post('/oauth/:provider/link', { preHandler: [loginIp, app.authenticate, user] }, async (req, reply) => {
+  async function confirmAccountChange(req) {
     requireOrigin(req);
-    readProvider(req);
     const actor = { id: req.user.id };
     if (req.browserSession) {
       if (Date.now() - req.browserSession.signed_in_at.getTime() > 300000) {
-        throw new HttpError(403, 'Sign in again before linking an identity');
+        throw new HttpError(403, 'Sign in again before changing an identity');
       }
       actor.session = digest(req.browserSession.value).toString('hex');
     } else {
       if (typeof req.body?.password !== 'string' || Buffer.byteLength(req.body.password, 'utf8') > 72 ||
-          typeof req.user.email !== 'string') throw new HttpError(403, 'Confirm your current password to link an identity');
+          typeof req.user.email !== 'string') throw new HttpError(403, 'Confirm your current password');
       const saved = await findUserByEmail(req.user.email);
       if (saved?.id !== actor.id || !await comparePassword(req.body.password, saved.password_hash)) {
         throw new HttpError(403, 'Password confirmation failed');
       }
     }
-    return { authorization_url: await begin(req, reply, actor) };
+    return actor;
+  }
+  app.post('/oauth/:provider/link', { preHandler: [loginIp, app.authenticate, user] }, async (req, reply) => {
+    readProvider(req);
+    return { authorization_url: await begin(req, reply, await confirmAccountChange(req)) };
   });
   app.get('/oauth/:provider/callback', { preHandler: loginIp }, async (req, reply) => {
     const provider = readProvider(req);
@@ -100,6 +104,29 @@ async function routes(app, { config, redis, registration, fetcher }) {
     const { rows } = await require('../../config/db').query(`SELECT provider,created_at FROM public.oauth_identities
       WHERE user_id=$1 ORDER BY provider`, [req.user.id]);
     return { identities: rows };
+  });
+  app.delete('/identities/:provider', { preHandler: [loginIp, app.authenticate, user] }, async (req, reply) => {
+    const provider = req.params.provider;
+    if (!['github','google'].includes(provider)) throw missing();
+    await sessions.unlink(await confirmAccountChange(req), provider, Object.keys(config.configured));
+    logger.info({ provider }, 'OAuth identity unlinked');
+    return reply.header('Set-Cookie', sessions.cookie(sessionCookie, '', config, 0)).code(204).send();
+  });
+  app.get('/sessions', { preHandler: [app.authenticate, user] },
+    async req => ({ sessions: await sessions.list(req.user.id, req.browserSession?.value) }));
+  app.delete('/sessions/:id', { preHandler: [app.authenticate, user],
+    schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', pattern: keyId.source } } } }
+  }, async (req, reply) => {
+    requireOrigin(req);
+    if (await sessions.revokeOne(req.user.id, req.params.id, req.browserSession?.value)) {
+      reply.header('Set-Cookie', sessions.cookie(sessionCookie, '', config, 0));
+    }
+    return reply.code(204).send();
+  });
+  app.post('/sessions/revoke-others', { preHandler: [app.authenticate, user] }, async req => {
+    requireOrigin(req);
+    if (!req.browserSession) throw new HttpError(403, 'A browser session is required');
+    return { revoked: await sessions.revokeOthers(req.user.id, req.browserSession.value) };
   });
 }
 

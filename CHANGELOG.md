@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-rc.11
+
+- Added protected local service management for the five Windows application roles, including authenticated dependency checks and graceful restart.
+- Added owner-scoped browser session inventory, individual and bulk revocation, and provider unlinking with a last-method safeguard.
+- Added opt-in Slack and Discord execution alerts with durable deduplication, bounded delivery and uncertain-outcome diagnostics.
+- Expanded the hosted staging runbook with persistent infrastructure options and explicit release gates.
+
 ## 1.0.0-rc.10
 
 - Added opt-in GitHub and Google sign-in with explicit linking, revocable browser sessions and personal workspace usage.

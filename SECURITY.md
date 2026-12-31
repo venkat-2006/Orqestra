@@ -87,3 +87,12 @@ Developer API keys use 32 random bytes. The database keeps a SHA-256 digest and 
 Webhook secrets and HTTP bearer credentials use version-1 AES-256-GCM envelopes with a fresh 96-bit nonce and authenticated owner and resource context. The master key belongs in the protected service environment and a separately secured recovery copy. Never include it with a database export. Restore it through the secret store. Master-key rotation currently requires freezing intake, draining old work, retaining a protected backup, selecting a new key and reissuing credentials and webhook secrets. An online re-encryption utility and key ring are deferred. Existing references to earlier vault versions fail safely.
 
 Credentialed HTTP responses persist only the upstream status. Credentialed actions have no automatic external replay contract. Private webhook delivery is off by default and stays off on hosted staging and the public product site. Signers should retain event identity and avoid embedding secret material in workflow inputs, output or definitions. [Integration guide](INTEGRATIONS.md)
+# rc.11 security controls
+
+Session-management IDs are opaque UUIDs scoped to the authenticated owner. Revocation uses the stored cookie digest and checks the application origin for changes. Unlinking requires recent authentication or the current password, prevents loss of the last usable sign-in method and invalidates existing provider browser sessions. Keep recovered OAuth settings off.
+
+Execution alerts are disabled by default. A destination must pass the existing provider, destination allowlist, TLS, DNS and versioned owner-credential checks. Diagnostic responses and notifications omit workflow input, output, names, raw provider errors and decrypted credentials. A lost response is terminal and uncertain. Only an explicit provider rate-limit rejection permits a bounded retry.
+
+The optional local supervisor runs as the existing service account. Protect its state directory and log files with filesystem permissions. The recovery command wakes an existing WSL distribution, and authenticated preflight runs before consumers can start.
+
+The lockfile pins the Fastify static server's transitive `glob` dependency to a patched release while Fastify's declared range catches up. Keep the full dependency audit enabled. [First advisory](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) · [Second advisory](https://github.com/advisories/GHSA-w4g8-mp59-hhc3)

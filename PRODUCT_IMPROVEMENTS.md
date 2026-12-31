@@ -2,12 +2,17 @@
 
 This backlog tracks versioned work after the completed roadmap. Each release remains independently deployable.
 
-## rc.11 priorities
+## rc.12 priorities
 
-1. Verify real GitHub and Google callback configurations and test tenant abuse controls on a synthetic hosted workspace with persistent workers.
-2. Verify Slack and Discord delivery against authorized test accounts and add bounded, independently tracked workflow failure alerts.
-3. Extend session controls and validate key retirement, restore and incident playbooks on hosted staging.
-4. Reduce optional Scalar transfer further and test developer onboarding with people new to the CLI.
+1. Authorize a persistent synthetic staging host and verify HTTPS, private dependencies, unattended recovery, off-host backup restoration and cross-tenant isolation.
+2. Verify real GitHub and Google callbacks, connecting and unlinking identities, operator-provisioned accounts and the first real hosted workflow.
+3. Verify signed provider webhook intake and real Slack and Discord delivery with authorized disposable destinations. Keep fixtures as the repeatable CI baseline.
+
+## rc.13 launch gates
+
+1. Measure per-tenant admission, storage, memory and outbound budgets with representative and abusive traffic. Keep self-service registration closed until those limits and operator response procedures hold.
+2. Rehearse vault retirement and host-loss recovery in staging. Validate service recovery targets and incident ownership.
+3. Observe new developers importing, invoking and debugging workflows. Improve first-run friction and keyboard/accessibility issues based on those sessions.
 
 ## rc.10 priorities
 

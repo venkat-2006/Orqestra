@@ -6,6 +6,8 @@ const { redisOptions, redisPrefix } = require('../src/queue/redisConfig');
 const { readApiRateLimits } = require('../src/config/apiRateLimits');
 const { dashboardEnabled } = require('../src/dashboard');
 const { opsSettings } = require('../src/observability/routes');
+const { settings: oauthSettings } = require('../src/modules/auth/oauthProvider');
+const { settings: alertSettings } = require('../src/modules/execution/executionAlerts');
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 
@@ -21,6 +23,8 @@ async function main() {
   readFlag('SCHEDULER_ENABLED', profile() !== 'production');
   readFlag('API_SIGNUP_ENABLED', profile() !== 'production');
   readFlag('API_TRUST_LOOPBACK_PROXY', false);
+  oauthSettings();
+  alertSettings();
   getJwtSecret();
   redisPrefix();
   opsSettings();

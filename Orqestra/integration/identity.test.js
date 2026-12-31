@@ -111,6 +111,26 @@ test('both OAuth providers enforce PKCE, browser binding, owner linking and sess
       const owners = await Promise.all(authorized.map(async cookie =>
         (await (await request('/auth/session', 200, { headers: { cookie } })).json()).user.id));
       assert.equal(owners[0], owners[1]);
+      const list = async cookie => (await (await request('/auth/sessions', 200, { headers: { cookie } })).json()).sessions;
+      const visible = await list(authorized[0]);
+      assert.equal(visible.length, 2);
+      assert.equal(visible.filter(row => row.current).length, 1);
+      assert.ok(visible.every(row => Object.keys(row).sort().join(',') === 'created_at,current,expires_at,id'));
+      const other = visible.find(row => !row.current).id;
+      const remove = (cookie, id, status) => request('/auth/sessions/' + id, status, { method: 'DELETE', headers: { cookie, origin } });
+      await remove(googleSession, other, 404);
+      await remove(authorized[0], other, 204);
+      await request('/auth/session', 401, { headers: { cookie: authorized[1] } });
+      const third = session(await callback(await start('github', 44)));
+      await request('/auth/sessions/revoke-others', 200, { method: 'POST', headers: { origin, cookie: authorized[0] } });
+      await request('/auth/session', 401, { headers: { cookie: third } });
+      await request('/auth/identities/github', 404, { method: 'DELETE', headers: { origin, cookie: googleSession } });
+      const unaffected = await request('/auth/identities', 200, { headers: { cookie: authorized[0] } });
+      assert.deepEqual((await unaffected.json()).identities.map(row => row.provider), ['github']);
+      await request('/auth/identities/github', 409, { method: 'DELETE', headers: { origin, cookie: authorized[0] } });
+      await request('/auth/identities/github', 204, { ...linkOptions, method: 'DELETE' });
+      await request('/auth/session', 401, { headers: { cookie: linkedCookie } });
+      assert.deepEqual((await (await request('/auth/identities', 200, { headers: { authorization: linkOptions.headers.authorization } })).json()).identities, []);
       await request('/auth/session', 204, { method: 'DELETE', headers: { cookie: githubSession, origin } });
       await request('/auth/session', 401, { headers: { cookie: githubSession } });
       await pool.query('UPDATE browser_sessions SET expires_at=statement_timestamp()');

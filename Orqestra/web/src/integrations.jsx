@@ -20,7 +20,7 @@ function OneTimeSecret({ value, dismiss }) {
   </section>;
 }
 
-export function DeveloperSettings({ api }) {
+export function DeveloperSettings({ api, vault, onVaultChange }) {
   const [refresh, setRefresh] = useState(0);
   const [secret, setSecret] = useState();
   const [error, setError] = useState();
@@ -28,7 +28,6 @@ export function DeveloperSettings({ api }) {
   const [replacement, setReplacement] = useState(null);
   const workflows = useData(api, '/workflows');
   const keys = useData(api, '/api-keys', refresh);
-  const vault = useData(api, '/credentials', refresh);
   async function mutate(work) {
     setBusy(true);
     setError(undefined);
@@ -89,6 +88,7 @@ export function DeveloperSettings({ api }) {
             method: replacement ? 'PUT' : 'POST',
             data: { name: data.get('name'), origin: data.get('origin'), value }
           });
+          onVaultChange();
           setReplacement(null);
           form.reset();
         });
@@ -106,7 +106,10 @@ export function DeveloperSettings({ api }) {
           <p className="muted">{row.origin} · Version {row.version}{row.revoked_at ? ' · Revoked' : ''}</p></div>
           {!row.revoked_at && <div className="flex flex-wrap gap-2"><button className="button" disabled={busy}
             onClick={() => setReplacement(row)}>Replace</button><button className="button danger" disabled={busy}
-            onClick={() => { if (window.confirm('Revoke this credential?')) void mutate(() => api('/credentials/' + row.id, { method: 'DELETE' })); }}>
+            onClick={() => { if (window.confirm('Revoke this credential?')) void mutate(async () => {
+              await api('/credentials/' + row.id, { method: 'DELETE' });
+              onVaultChange();
+            }); }}>
             Revoke</button></div>}</li>)}</ul> : <p className="muted">No credentials yet.</p>}</Data>
     </section>
     {error && <Notice error={error}/>}

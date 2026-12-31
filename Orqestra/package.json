@@ -1,6 +1,6 @@
 {
   "name": "orqestra",
-  "version": "1.0.0-rc.10",
+  "version": "1.0.0-rc.11",
   "description": "Self-hosted developer workflow orchestration",
   "private": true,
   "main": "src/api.js",
@@ -39,6 +39,15 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "overrides": {
+    "@fastify/static": {
+      "glob": "15.0.20"
+    },
+    "bullmq": {
+      "cron-parser": "5.12.1",
+      "semver": "7.8.6"
+    }
+  },
   "dependencies": {
     "@fastify/rate-limit": "10.3.0",
     "@fastify/static": "11.0.0",
@@ -78,11 +87,5 @@
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.6"
-  },
-  "overrides": {
-    "bullmq": {
-      "cron-parser": "5.12.1",
-      "semver": "7.8.6"
-    }
   }
 }

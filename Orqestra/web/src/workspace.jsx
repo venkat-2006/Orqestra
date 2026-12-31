@@ -20,7 +20,24 @@ function ProviderSettings({ api, session, providers }) {
   return <section className="panel mt-5 grid gap-3"><h2>Connected sign-in methods</h2>
     <Data state={identities}>{({ identities: connected }) => {
       const available = providers.filter(name => !connected.some(identity => identity.provider === name));
-      return <><p>{connected.length ? connected.map(identity => labels[identity.provider]).join(', ') : 'No providers linked.'}</p>
+      return <>{!connected.length && <p>No providers linked.</p>}
+        {connected.map(identity => <form className="grid gap-2" key={identity.provider} onSubmit={async event => {
+          event.preventDefault();
+          const password = new FormData(event.currentTarget).get('password');
+          event.currentTarget.reset();
+          setBusy(true);
+          setError(undefined);
+          try {
+            await api('/auth/identities/' + identity.provider, { method: 'DELETE', ...(password && { data: { password } }) });
+            location.reload();
+          } catch (failure) { setError(failure); setBusy(false); }
+        }}>
+          <p><strong>{labels[identity.provider]}</strong> · Linked {displayDate(identity.created_at)}</p>
+          {session.session !== 'cookie' && <label>Confirm your password to unlink {labels[identity.provider]}
+            <input name="password" type="password" autoComplete="current-password" required/></label>}
+          <div><button className="button" disabled={busy}>Unlink {labels[identity.provider]}</button></div>
+        </form>)}
+        {connected.length > 0 && <p className="muted">Unlinking requires a recent sign-in or your current password. It closes your browser sessions.</p>}
         {available.length > 0 && <form className="grid gap-3" onSubmit={async event => {
           event.preventDefault();
           const form = event.currentTarget;
@@ -53,8 +70,95 @@ function ProviderSettings({ api, session, providers }) {
   </section>;
 }
 
+function SessionSettings({ api, session }) {
+  const [refresh, setRefresh] = useState(0);
+  const active = useData(api, '/auth/sessions', refresh);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState();
+  async function revoke(id, current = false) {
+    setError(undefined);
+    setBusy(true);
+    try {
+      if (id) await api('/auth/sessions/' + id, { method: 'DELETE' });
+      else await api('/auth/sessions/revoke-others', { method: 'POST' });
+      if (current) location.reload();
+      else setRefresh(value => value + 1);
+    } catch (failure) { setError(failure); }
+    finally { setBusy(false); }
+  }
+  return <section className="panel mt-5 grid gap-3"><h2>Browser sessions</h2>
+    <Data state={active}>{({ sessions }) => sessions.length ? <>
+      <ul className="grid gap-3">{sessions.map(row => <li className="grid gap-2" key={row.id}>
+        <span>{row.current ? 'This browser' : 'Browser session'} · Signed in {displayDate(row.created_at)} · Expires {displayDate(row.expires_at)}</span>
+        <div><button className="button" disabled={busy} onClick={() => revoke(row.id, row.current)}>
+          {row.current ? 'Revoke this session' : 'Revoke session'}</button></div>
+      </li>)}</ul>
+      {session.session === 'cookie' && sessions.length > 1 &&
+        <div><button className="button" disabled={busy} onClick={() => revoke()}>Revoke all other sessions</button></div>}
+    </> : <p className="muted">There are no active provider browser sessions.</p>}</Data>
+    {error && <Notice error={error}/>}
+  </section>;
+}
+
+function AlertSettings({ api, credentials }) {
+  const [refresh, setRefresh] = useState(0);
+  const preferences = useData(api, '/execution-alerts', refresh);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState();
+  const saved = preferences.data?.preference;
+  const [provider, setProvider] = useState();
+  const mode = provider ?? saved?.destination?.integration ?? 'slack-message';
+  async function update(event, enabled) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const credential = credentials.data?.credentials.find(row => row.id === data.get('credential'));
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api('/execution-alerts', { method: 'PUT', data: enabled ? {
+        enabled, retry_exhaustion_only: data.get('retry') === 'on',
+        destination: { integration: mode, url: mode === 'slack-message' ? 'https://slack.com/api/chat.postMessage' :
+          'https://discord.com/api/v10/webhooks/' + data.get('destination'),
+        ...(mode === 'slack-message' && { channel: data.get('destination') }),
+        credential: { id: credential?.id, version: credential?.version } }
+      } : { enabled } });
+      setRefresh(value => value + 1);
+    } catch (failure) { setError(failure); }
+    finally { setBusy(false); }
+  }
+  return <section className="panel mt-5 grid gap-3"><h2>Execution alerts</h2>
+    <Data state={preferences}>{({ available, preference, deliveries }) => <>
+      <p className="muted">{available ? 'Send failure notifications to one destination using a versioned vault credential.' :
+        'Execution alerts are disabled on this installation.'}</p>
+      {available && <form className="grid gap-3" key={refresh} onSubmit={event => update(event, true)}>
+        <label>Provider<select value={mode} onChange={event => setProvider(event.target.value)}>
+          <option value="slack-message">Slack</option><option value="discord-webhook">Discord</option></select></label>
+        <label>{mode === 'slack-message' ? 'Slack channel ID' : 'Discord webhook ID'}<input key={mode} name="destination" required
+          defaultValue={mode === preference.destination.integration ? (mode === 'slack-message' ?
+            preference.destination.channel : preference.destination.url.split('/').at(-1)) : ''}
+          pattern={mode === 'slack-message' ? '[CGD][A-Z0-9]{8,31}' : '[0-9]{16,22}'}/></label>
+        <label>Vault credential<select name="credential" required defaultValue={preference.destination.credential?.id ?? ''}>
+          <option value="">Choose a credential</option>
+          {credentials.data?.credentials.filter(row => !row.revoked_at &&
+            row.origin === (mode === 'slack-message' ? 'https://slack.com' : 'https://discord.com'))
+            .map(row => <option key={row.id} value={row.id}>{row.name} (version {row.version})</option>)}
+        </select></label>
+        <label><input type="checkbox" name="retry" defaultChecked={preference.retry_exhaustion_only}/> Only when execution retries are exhausted</label>
+        <div><button className="button" disabled={busy}>Save and enable alerts</button></div>
+      </form>}
+      {preference.enabled && <form onSubmit={event => update(event, false)}><button className="button" disabled={busy}>Turn off alerts</button></form>}
+      {deliveries.length > 0 && <ul className="grid gap-2" aria-label="Recent alert deliveries">
+        {deliveries.map(row => <li key={row.execution_id}><a href={'#executions/' + row.execution_id}>
+          Execution #{row.execution_id}</a> · <Status value={row.state}/> · {row.attempts} attempts</li>)}</ul>}
+    </>}</Data>
+    {error && <Notice error={error}/>}
+  </section>;
+}
+
 export function SettingsPage({ api, session, providers }) {
   const usage = useData(api, '/executions/usage');
+  const [vaultRefresh, setVaultRefresh] = useState(0);
+  const vault = useData(api, '/credentials', vaultRefresh);
   return <><Heading title="Settings">Account, execution allowance and integration access.</Heading>
     <section className="panel grid gap-3"><h2>Personal workspace</h2>
       <p>{session.user.email}</p>
@@ -63,8 +167,9 @@ export function SettingsPage({ api, session, providers }) {
       <p className="muted">{session.session === 'cookie' ? 'This browser session expires after 12 hours.' :
         'The password session stays in memory. Reloading requires sign-in.'}</p>
     </section>
-    {providers.length > 0 && <ProviderSettings api={api} session={session} providers={providers}/>}
-    <DeveloperSettings api={api}/></>;
+    {providers.length > 0 && <><ProviderSettings api={api} session={session} providers={providers}/><SessionSettings api={api} session={session}/></>}
+    <DeveloperSettings api={api} vault={vault} onVaultChange={() => setVaultRefresh(value => value + 1)}/>
+    <AlertSettings api={api} credentials={vault}/></>;
 }
 
 export function Schedules({ api, scheduler }) {

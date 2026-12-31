@@ -48,7 +48,7 @@ try {
   copy('node_modules/@scalar/api-reference/LICENSE', 'notices/scalar-api-reference.txt');
   copy('node_modules/@scalar/api-reference/THIRD_PARTY_NOTICES', 'notices/scalar-third-party.txt');
   for (const file of ['docs/openapi.json', 'scripts/migrate.js', 'scripts/backup-local.js', 'scripts/baseline-evidence.js',
-    'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js', 'scripts/rotate-credentials.js']) {
+    'scripts/pg-tools.js', 'scripts/preflight.js', 'scripts/service.js', 'scripts/manage-local.js', 'scripts/rotate-credentials.js']) {
     copy(file, file);
   }
   for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'INTEGRATIONS.md', 'DEPLOYMENT.sql',

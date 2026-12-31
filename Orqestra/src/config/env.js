@@ -53,6 +53,7 @@ function checkHostedStaging(env = process.env) {
     readFlag('API_SIGNUP_ENABLED', false, env) ||
     readFlag('SCHEDULER_ENABLED', false, env) ||
     readFlag('OPS_RECOVERY_ENABLED', false, env) ||
+    readFlag('EXECUTION_ALERTS_ENABLED', false, env) ||
     env.HTTP_ALLOWED_ORIGINS?.trim() ||
     !readInteger('EXECUTION_DAILY_QUOTA', 0, 0, 100000, env)) {
     throw new Error('Hosted staging requires production, a daily quota, and disabled signup, cron, operator recovery and outbound HTTP actions');

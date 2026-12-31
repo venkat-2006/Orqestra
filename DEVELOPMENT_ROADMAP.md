@@ -166,3 +166,6 @@ npm.cmd run test:integration
 # Release candidate follow-up
 
 The original nine phases remain complete. The rc.9 integration increment adds workflow-scoped API keys, signed private webhooks, deterministic branches and origin-bound encrypted HTTP credentials on the existing dispatch and checkpoint path. Public execution and registration remain gated on verified hosted infrastructure. [Developer integration guide](INTEGRATIONS.md) · [Prioritized follow-up](PRODUCT_IMPROVEMENTS.md#rc10-priorities)
+# rc.11 release verification
+
+The nine original roadmap phases remain complete. rc.11 adds a managed local restart path, browser session controls and durable opt-in alerts. Candidate release gates include additive migrations 0014–0015, the isolated database and Redis suite, three-browser CI, reproducible packaging and guarded native and public rollouts. Real hosted auth, public execution and provider delivery remain gated on authorized isolated infrastructure. [Hosting decision](HOSTED_STAGING.md) · [Local operations](OPERATIONS.md#rc11-local-service-management) · [Post-release priorities](PRODUCT_IMPROVEMENTS.md)

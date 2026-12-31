@@ -76,6 +76,15 @@ test('clean production installation uses the verified archive, least privileges,
         has_table_privilege('orqestra_runtime', 'workflow_revisions', 'SELECT,INSERT') AS read_append,
         has_table_privilege('orqestra_runtime', 'workflow_revisions', 'UPDATE,DELETE,TRUNCATE') AS edit_history`);
       assert.deepEqual(historyAcl, { read_append: true, edit_history: false });
+      const { rows: [controlsAcl] } = await pool.query(`SELECT
+        has_table_privilege('orqestra_runtime', 'oauth_identities', 'DELETE') AS unlink_identity,
+        has_table_privilege('orqestra_runtime', 'oauth_identities', 'UPDATE') AS edit_identity,
+        has_table_privilege('orqestra_runtime', 'execution_alert_preferences', 'UPDATE') AS edit_preferences,
+        has_table_privilege('orqestra_runtime', 'execution_alert_preferences', 'DELETE') AS delete_preferences,
+        has_table_privilege('orqestra_runtime', 'execution_alert_deliveries', 'DELETE') AS prune_deliveries,
+        has_table_privilege('orqestra_runtime', 'execution_alert_deliveries', 'TRUNCATE') AS truncate_deliveries`);
+      assert.deepEqual(controlsAcl, { unlink_identity: true, edit_identity: false, edit_preferences: true,
+        delete_preferences: false, prune_deliveries: true, truncate_deliveries: false });
       const { dashboardScenario } = await import('../browser/scenario.mjs');
       browser = await chromium.launch();
       const onboarding = performance.now();

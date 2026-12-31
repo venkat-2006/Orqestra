@@ -16,6 +16,7 @@ function onShutdown(close) {
   if (process.connected) process.on('message', message => {
     if (message === 'shutdown') stop();
   });
+  if (process.connected) process.on('disconnect', stop);
 }
 
 module.exports = { onShutdown };

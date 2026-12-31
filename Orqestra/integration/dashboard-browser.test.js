@@ -22,7 +22,9 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
     const group = services({ ...process.env, PORT: String(port), DATABASE_URL: databaseUrl, DASHBOARD_ENABLED: 'true',
       REDIS_HOST: '127.0.0.1', REDIS_PORT: String(redisPort), REDIS_PASSWORD: process.env.ORQESTRA_TEST_REDIS_PASSWORD,
       REDIS_PREFIX: 'browser-' + process.env.ORQESTRA_TEST_ID, OPS_TOKEN: operator, OPS_RECOVERY_ENABLED: 'false',
-      WORKER_HEALTH_PORT: String(workerPort), SCHEDULER_HEALTH_PORT: String(schedulerPort), SCHEDULER_ENABLED: 'false' });
+      WORKER_HEALTH_PORT: String(workerPort), SCHEDULER_HEALTH_PORT: String(schedulerPort), SCHEDULER_ENABLED: 'false',
+      CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString('hex'), HTTP_ALLOWED_ORIGINS: 'https://slack.com',
+      EXECUTION_ALERTS_ENABLED: 'true', ALERT_DASHBOARD_ORIGIN: origin });
     let browser;
     try {
       group.start('server.js');
@@ -108,6 +110,17 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
       await inputPage.getByRole('button', { name: 'Dismiss secret' }).click();
       await expect(revealed).toHaveCount(0);
       await expect(inputPage.getByText('Application fixture', { exact: true })).toBeVisible();
+      await inputPage.getByLabel('Credential name').fill('Alert fixture');
+      await inputPage.getByLabel('HTTPS origin').fill('https://slack.com');
+      await inputPage.getByLabel('Bearer token').fill(randomBytes(24).toString('hex'));
+      await inputPage.getByRole('button', { name: 'Save credential' }).click();
+      await inputPage.getByLabel('Slack channel ID').fill('C12345678');
+      await inputPage.getByLabel('Vault credential').selectOption({ label: 'Alert fixture (version 1)' });
+      await inputPage.getByLabel('Only when execution retries are exhausted').check();
+      await inputPage.getByRole('button', { name: 'Save and enable alerts' }).click();
+      await expect(inputPage.getByRole('button', { name: 'Turn off alerts' })).toBeVisible();
+      assert.deepEqual((await pool.query('SELECT enabled,retry_exhaustion_only FROM execution_alert_preferences')).rows,
+        [{ enabled: true, retry_exhaustion_only: true }]);
       if (engine === 'chromium') {
         for (const theme of ['light', 'dark']) {
           await inputPage.getByRole('banner').getByRole('combobox', { name: 'Color theme' }).selectOption(theme);

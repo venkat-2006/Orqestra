@@ -11,12 +11,14 @@ const { dashboardEnabled, registerDashboard } = require('./dashboard');
 const openapi = require('../docs/openapi.json');
 const { profile, readFlag, trustedLoopbackProxy } = require('./config/env');
 const { settings: oauthSettings } = require('./modules/auth/oauthProvider');
+const alerts = require('./modules/execution/executionAlerts');
 
 function createApi(config = readApiRateLimits(), { oauthFetch } = {}) {
   const settings = opsSettings();
   const registration = readFlag('API_SIGNUP_ENABLED', profile() !== 'production');
   const proxy = readFlag('API_TRUST_LOOPBACK_PROXY', false);
   const oauth = oauthSettings();
+  const alertOrigin = alerts.settings();
   const app = Fastify({
     trustProxy: proxy ? trustedLoopbackProxy : false,
     requestIdHeader: false,
@@ -57,6 +59,7 @@ function createApi(config = readApiRateLimits(), { oauthFetch } = {}) {
     await api.register(webhooks.management, { prefix: '/workflows' });
     await api.register(webhooks.deliveries, { prefix: '/hooks', redis });
     await api.register(require('./modules/execution/execution.routes'), { prefix: '/executions' });
+    await api.register(alerts.routes, { prefix: '/execution-alerts', origin: alertOrigin });
     api.get('/openapi.json', async () => openapi);
 
     api.get('/protected', { preHandler: [api.authenticate, limits.user] }, async req => ({

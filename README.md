@@ -86,4 +86,6 @@ A self-hostable, developer-first automation engine.
 ## 🏗️ Status
 All nine roadmap phases are complete. The recovered host runs `1.0.0-rc.10` on loopback with cron paused and authenticated PostgreSQL and Redis connections. The public site serves the signed-out playground and developer documentation. The private workspace shows execution quotas, branch decisions and bounded webhook diagnostics. [Orqestra website](https://orqestra-engine.vercel.app/) · [Verified release](OPERATIONS.md#verified-100-rc10-cutover) · [Development roadmap](DEVELOPMENT_ROADMAP.md)
 
+The rc.11 workspace adds browser session controls and opt-in execution alerts. Use Settings to revoke provider browser sessions or configure a Slack or Discord destination with an encrypted credential reference. Your operator must enable outbound origins and execution alerts first. [Local service management](OPERATIONS.md#rc11-local-service-management) · [Integration setup](INTEGRATIONS.md)
+
 GitHub and Google sign-in are opt-in for configured installations and remain disabled on the recovered host. Hosted orchestration and public registration remain unavailable. [OAuth configuration](OAUTH.md) · [Performance measurements](BENCHMARK.md)

@@ -24,6 +24,7 @@ if (!Object.hasOwn(roles, role)) {
   if (process.connected) process.on('message', message => {
     if (message === 'shutdown') stop();
   });
+  if (process.connected) process.on('disconnect', stop);
   const disconnect = () => { if (process.connected) process.disconnect(); };
   child.once('error', () => {
     console.error('Service failed to launch');

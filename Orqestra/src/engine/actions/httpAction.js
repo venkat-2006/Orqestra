@@ -86,6 +86,12 @@ async function httpAction(step, { idempotencyKey, bearerCredential } = {}) {
     if (Number.isInteger(status)) {
       const failure = new ActionError(`HTTP request returned status ${status}`, bearerCredential ? undefined : { cause: err });
       failure.retryable = [408, 425, 429].includes(status) || status >= 500;
+      if (provider && bearerCredential && status === 429) {
+        failure.providerRateLimited = true;
+        const retryAfter = String(err.response.headers?.['retry-after'] ?? '');
+        const delay = /^\d+$/.test(retryAfter) ? Number(retryAfter) : Math.ceil((Date.parse(retryAfter) - Date.now()) / 1000);
+        if (delay > 0) failure.providerRetryAfter = Math.min(delay, 3601);
+      }
       throw failure;
     }
     if (['ECONNABORTED', 'ETIMEDOUT', 'ERR_CANCELED'].includes(err.code)) {

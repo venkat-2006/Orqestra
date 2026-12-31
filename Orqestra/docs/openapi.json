@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.10",
+    "version": "1.0.0-rc.11",
     "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Deployments can enable a daily execution admission quota that resets at UTC midnight. Idempotent trigger replay counts as a request but does not consume another execution admission. Developer API keys grant explicit workflow-specific permissions. Signed webhooks are available on configured private installations."
   },
   "servers": [
@@ -3791,6 +3791,512 @@
           }
         },
         "description": "Returns recent signed delivery outcomes and their execution correlation when available. Raw bodies, signatures and credentials are excluded."
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "operationId": "listBrowserSessions",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "List active browser sessions",
+        "description": "Returns owner-scoped session handles, issuance and expiry times and whether this is the current session. Available on OAuth-enabled installations.",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active browser sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expires_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "current": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "created_at",
+                          "expires_at",
+                          "current"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "sessions"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/auth/sessions/{id}": {
+      "delete": {
+        "operationId": "revokeNamedBrowserSession",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Revoke one browser session",
+        "description": "Revokes an active owner session. A foreign session handle has the same result as an unknown handle. Send the application Origin.",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Browser session revoked"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Application origin required"
+          },
+          "404": {
+            "description": "Session not found"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/sessions/revoke-others": {
+      "post": {
+        "operationId": "revokeOtherBrowserSessions",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Revoke other browser sessions",
+        "description": "Keeps the authenticated cookie session and revokes the owner’s other active sessions. Send the application Origin.",
+        "security": [
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revocation count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revoked": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Application origin required"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/auth/identities/{provider}": {
+      "delete": {
+        "operationId": "unlinkProviderIdentity",
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Unlink a provider",
+        "description": "Requires the application Origin and either a recent browser login or the current password. At least one usable sign-in method must remain. Revokes all browser sessions after unlinking.",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Provider unlinked"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Origin or recent authentication required"
+          },
+          "404": {
+            "description": "Provider identity not found"
+          },
+          "409": {
+            "description": "Last usable sign-in method"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "github",
+                "google"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/execution-alerts": {
+      "get": {
+        "operationId": "listExecutionAlerts",
+        "tags": [
+          "Executions"
+        ],
+        "summary": "Read alert settings and recent deliveries",
+        "description": "Returns the owner’s preference and up to 25 recent delivery records. No decrypted credentials or raw provider errors are returned.",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner alert settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "preference": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "retry_exhaustion_only": {
+                          "type": "boolean"
+                        },
+                        "destination": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "integration": {
+                                  "type": "string",
+                                  "enum": [
+                                    "slack-message",
+                                    "discord-webhook"
+                                  ]
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "channel": {
+                                  "type": "string",
+                                  "description": "Slack channel ID"
+                                },
+                                "credential": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "version": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "version"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "integration",
+                                "url",
+                                "credential"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "maxProperties": 0
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "retry_exhaustion_only",
+                        "destination"
+                      ]
+                    },
+                    "deliveries": {
+                      "type": "array",
+                      "maxItems": 25,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "execution_id": {
+                            "type": "integer"
+                          },
+                          "workflow_id": {
+                            "type": "integer"
+                          },
+                          "attempts": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "workflow_failure",
+                              "retry_exhausted"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "sending",
+                              "sent",
+                              "uncertain",
+                              "exhausted",
+                              "cancelled"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "finished_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "execution_id",
+                          "workflow_id",
+                          "attempts",
+                          "kind",
+                          "state",
+                          "created_at",
+                          "finished_at"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "available",
+                    "preference",
+                    "deliveries"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateExecutionAlerts",
+        "tags": [
+          "Executions"
+        ],
+        "summary": "Configure execution failure alerts",
+        "description": "Set one Slack or Discord destination and reference an active vaulted credential. Setting enabled to false opts out. No historical failures are backfilled.",
+        "security": [
+          {
+            "user": []
+          },
+          {
+            "browserSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Preference saved"
+          },
+          "400": {
+            "description": "Invalid destination or unavailable credential"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "retry_exhaustion_only": {
+                    "type": "boolean"
+                  },
+                  "destination": {
+                    "type": "object",
+                    "properties": {
+                      "integration": {
+                        "type": "string",
+                        "enum": [
+                          "slack-message",
+                          "discord-webhook"
+                        ]
+                      },
+                      "url": {
+                        "type": "string",
+                        "format": "uri"
+                      },
+                      "channel": {
+                        "type": "string",
+                        "description": "Slack channel ID"
+                      },
+                      "credential": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "version": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "integration",
+                      "url",
+                      "credential"
+                    ]
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        }
       }
     }
   },

@@ -144,6 +144,8 @@ async function run(signal, status, heartbeats) {
 }
 
 if (require.main === module) {
+  const alerts = require('../modules/execution/executionAlerts');
+  const alertOrigin = alerts.settings();
   // Validate shared Redis configuration before entering the service loop.
   const { redisOptions, redisPrefix } = require('./redisConfig');
   redisOptions();
@@ -156,7 +158,8 @@ if (require.main === module) {
     dispatch: startHeartbeat('dispatcher', () => ({ state: Date.now() - status.dispatch < 20000 ? 'ready' : 'degraded' }), redis, false),
     reconcile: startHeartbeat('reconciler', () => ({ state: Date.now() - status.reconcile < 25000 ? 'ready' : 'degraded' }), redis, false)
   };
-  const lifetime = run(controller.signal, status, heartbeats).catch(() => {
+  const lifetime = Promise.all([run(controller.signal, status, heartbeats), alerts.run(controller.signal, alertOrigin)]).catch(() => {
+    controller.abort();
     logger.error('Outbox process stopped unexpectedly');
     process.exitCode = 1;
   }).finally(async () => {
