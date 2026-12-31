@@ -59,6 +59,13 @@ try {
   await preview(page, '01-public-mobile', false);
   await page.getByRole('link', { name: 'Try the playground' }).click();
   await expect(page).toHaveURL(target('playground/'));
+  const nodePicker=page.getByRole('combobox',{name:'Inspect node'});
+  await nodePicker.tap();
+  await expect(page.getByRole('listbox',{name:'Inspect node'})).toBeVisible();
+  await page.getByRole('option',{name:/merge-results/}).tap();
+  await expect(nodePicker).toContainText('merge-results');
+  await expect(nodePicker).toHaveAttribute('aria-expanded','false');
+
   await page.getByRole('button', { name: 'Next event' }).click();
   await expect(page.getByRole('region', { name: 'Execution timeline' })).toContainText('Attempt 1 started');
   await page.getByRole('link', { name: 'Browse real workflow templates' }).click();
