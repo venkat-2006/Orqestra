@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { readFile, mkdir } = require('node:fs/promises');
 const path = require('node:path');
 const { test } = require('node:test');
+const { parseEnv } = require('node:util');
 const { chromium } = require('playwright');
 const { withDatabase } = require('./environment');
 const { services, allocatePorts, waitFor } = require('./process-fixtures');
@@ -11,6 +12,7 @@ const { version } = require('../package.json');
 
 test('clean production installation uses the verified archive, least privileges, CLI and dashboard', { timeout: 240000 }, () =>
   withDatabase('release', async (pool, databaseUrl) => {
+    const installStarted = performance.now();
     const filename = 'orqestra-' + version + '.tgz';
     const artifacts = path.resolve(__dirname, '../dist/release');
     const archive = path.join(artifacts, filename);
@@ -44,10 +46,20 @@ test('clean production installation uses the verified archive, least privileges,
     const npm = process.env.npm_execpath;
     assert.ok(npm, 'Run the release smoke through npm run test:release');
     try {
+      const privateDir = path.resolve('clean-room-secrets');
+      await mkdir(privateDir, { mode: 0o700 });
+      const generated = path.join(privateDir, 'runtime.env');
+      runNode(['scripts/init-local-config.js', generated]);
+      const template = parseEnv(await readFile(generated, 'utf8'));
+      assert.ok(!template.DATABASE_URL && !template.REDIS_PASSWORD && template.API_SIGNUP_ENABLED === 'false');
+      const secrets = [template.JWT_SECRET, template.OPS_TOKEN, template.CREDENTIAL_ENCRYPTION_KEY];
+      assert.ok(secrets.every(value => /^[a-f0-9]{64}$/.test(value)) && new Set(secrets).size === 3);
+      assert.throws(() => runNode(['scripts/init-local-config.js', generated]), { status: 1 });
       runNode([npm, 'ci', '--omit=dev', '--no-audit', '--no-fund'], {}, 90000);
       runNode(['scripts/migrate.js', 'apply'], { MIGRATION_DATABASE_URL: databaseUrl });
       await pool.query(await readFile(path.join(cwd, 'DEPLOYMENT.sql'), 'utf8'));
       assert.equal(JSON.parse(runNode(['scripts/preflight.js'])).pending_migrations, 0);
+      console.log(JSON.stringify({ cleanInstallAndPreflightMs: Math.round(performance.now() - installStarted) }));
     } catch (error) {
       assert.fail('Clean installation, migrations or preflight failed (exit ' + (error.status ?? 'unknown') + ')');
     }
@@ -110,6 +122,13 @@ test('clean production installation uses the verified archive, least privileges,
       const completed = await machine.getExecution(receipt.execution_id);
       assert.deepEqual(completed.steps.find(step => step.step_id === 'reporting-record').output,
         { values: { order_reference: 'fixture-order', amount_cents: 2599 }, missing: [] });
+      await pool.query('UPDATE execution_daily_quota SET utc_day=utc_day-1');
+      const probe = await sdk.importWorkflow({ format: 'yaml',
+        document: await readFile(path.join(cwd, 'examples/starters/run-health.yaml'), 'utf8') });
+      const denied = await sdk.triggerWorkflow(probe.id, { idempotencyKey: randomUUID() });
+      const failed = await sdk.waitForExecution(denied.execution_id, { deadlineMs: 25000 });
+      assert.equal(failed.execution.status, 'failed');
+      assert.equal(failed.steps.find(step => step.step_id === 'health').status, 'failed');
     } finally {
       try { await browser?.close(); } finally { await group.close(); }
     }

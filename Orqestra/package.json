@@ -1,6 +1,6 @@
 {
   "name": "orqestra",
-  "version": "1.0.0-rc.12",
+  "version": "1.0.0-rc.13",
   "description": "Self-hosted developer workflow orchestration",
   "private": true,
   "main": "src/api.js",
@@ -23,6 +23,7 @@
     "test:browser": "npm run web:build && node scripts/test-integration.js browser",
     "test:lighthouse": "node browser/lighthouse.mjs",
     "test:release": "node scripts/test-integration.js release",
+    "test:recovery": "node scripts/test-integration.js recovery",
     "benchmark": "node scripts/test-integration.js benchmark",
     "release:pack": "node scripts/package-release.js",
     "syntax": "node scripts/check-syntax.js",

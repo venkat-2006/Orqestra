@@ -101,3 +101,10 @@ The lockfile pins the Fastify static server's transitive `glob` dependency to a 
 Workflow sync uses the owner-scoped workflow endpoint and passes the reviewed revision as a write precondition. Preview reports the settings comparison and step IDs. Apply refuses step removal and trigger or schedule changes.
 
 History uses keyset pagination with at most 50 results. Owner history and overview queries have a server-side statement timeout. Keep API and execution quotas configured alongside existing body, credential, diagnostic and alert limits. Measure owner-history access and queue growth under sustained tenant load before lifting hosted gates. Provider verification for this release uses isolated fixtures.
+# rc.13 production security qualification
+
+Creation and active admission take separate per-owner transaction locks. Workflow limits cover creation and import. The unfinished execution cap covers manual and webhook intake, and scheduled occurrences. Replay of an accepted receipt occurs before new-execution admission. Historical unmanaged executions are excluded from the new active cap. Submitted definitions are capped at 256 KiB, and new recorded outputs at 1 MiB per step. Existing definitions and checkpoints are retained.
+
+The release checks owner-scoped parameterized SQL, password and login bounds, revocable browser sessions, scoped API keys, timestamped webhook signatures, private origins, DNS and redirect controls, output handling, and protected operator routes. Run with same-origin browser access behind the documented private proxy setup. Treat remote integrations as unverified until tested against authorized accounts. Inspect suspicious origins and forwarded headers at the gateway.
+
+Residual risks include shared Redis and database capacity, indefinite durable receipt and job history, and amplification across larger graphs within the existing per-step bound. Restrict access to trusted operators, monitor resource usage and drain or close admission under storage pressure. The included checks are a source and fixture assessment. Independent external security review remains a separate decision.

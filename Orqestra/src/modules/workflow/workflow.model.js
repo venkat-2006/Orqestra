@@ -3,8 +3,10 @@ const transaction = require('../../config/transaction');
 const { HttpError } = require('../../utils/httpErrors');
 const { workflowRevision } = require('./workflowRevision');
 const { validateDefinition } = require('./workflowDefinition');
+const { readInteger } = require('../../config/env');
 
 const latestRevision = `(SELECT max(number) FROM workflow_revisions WHERE workflow_id = workflows.id)`;
+const workflowLimit = readInteger('WORKFLOW_OWNER_LIMIT', 100, 1, 10000);
 
 async function recordRevision(client, workflow, number, source, restoredFrom = null) {
   const definition = {
@@ -27,6 +29,11 @@ async function createWorkflow(
   nextRunAt
 ) {
   return transaction(async client => {
+    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query('SELECT pg_advisory_xact_lock(541199, $1)', [userId]);
+    const { rowCount } = await client.query('SELECT 1 FROM workflows WHERE user_id=$1 OFFSET $2 LIMIT 1',
+      [userId, workflowLimit - 1]);
+    if (rowCount) throw new HttpError(409, 'Workflow limit reached');
     const result = await client.query(
     `
     INSERT INTO workflows

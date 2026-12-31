@@ -1,6 +1,6 @@
 {
   "name": "@orqestra/sdk",
-  "version": "1.0.0-rc.12",
+  "version": "1.0.0-rc.13",
   "private": true,
   "description": "Server-side JavaScript and TypeScript client for the Orqestra REST API",
   "main": "index.js",

@@ -88,6 +88,9 @@ async function runStep(claim, step, checkpoint, dependencyOutputs, assertHealthy
       await sleep(getRetryDelay(state.retry_count));
       continue;
     }
+    if (output !== undefined && Buffer.byteLength(JSON.stringify(output)) > 1024 * 1024) {
+      return save('failed', { message: 'Step output exceeds 1 MiB' });
+    }
     return save('success', { output });
   }
 }

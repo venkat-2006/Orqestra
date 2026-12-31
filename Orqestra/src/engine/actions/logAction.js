@@ -1,31 +1,8 @@
-// // async function logAction(step) {
-// //   console.log('[Orqestra LOG]', step.message);
+const logger = require('../../observability/logger');
 
-// //   return {
-// //     message: step.message
-// //   };
-// // }
-
-
-// module.exports = logAction;
 async function logAction(step) {
-
-  console.log(
-    `[START] ${step.id}`
-  );
-
-  await new Promise(
-    resolve =>
-      setTimeout(resolve, 3000)
-  );
-
-  console.log(
-    `[END] ${step.id}`
-  );
-
-  return {
-    message: step.message
-  };
+  logger.debug({ stepId: step.id }, 'Log step completed');
+  return { message: step.message };
 }
 
 module.exports = logAction;

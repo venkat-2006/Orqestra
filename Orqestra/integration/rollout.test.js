@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { test } = require('node:test');
+const { mkdtemp, writeFile } = require('node:fs/promises');
+const { resolve, join } = require('node:path');
 const Redis = require('ioredis');
 const { setTimeout: delay } = require('node:timers/promises');
 const { withDatabase } = require('./environment');
@@ -18,6 +20,10 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
     const pgProxy = await proxyFor(Number(originalTestUrl.port));
     const redisProxy = await proxyFor(redisPort);
     const [apiPort, workerPort, schedulerPort, secondSchedulerPort, secondWorkerPort] = await allocatePorts(5);
+    const gateDirectory = await mkdtemp(resolve('rollout-gates-'));
+    const parallelGate = join(gateDirectory, 'parallel');
+    const crashGate = join(gateDirectory, 'crash');
+    const workerFixture = ['--require', resolve(__dirname, 'rollout-worker-fixture.js')];
     const childUrl = new URL(originalTestUrl);
     childUrl.port = String(pgProxy.port);
     const prefix = 'rollout-' + process.env.ORQESTRA_TEST_ID;
@@ -30,7 +36,8 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       REDIS_PASSWORD: process.env.ORQESTRA_TEST_REDIS_PASSWORD,
       HTTP_ALLOWED_ORIGINS: '', HTTP_IDEMPOTENT_ENDPOINTS: '', LOG_LEVEL: 'silent',
       PORT: String(apiPort), WORKER_HEALTH_PORT: String(workerPort), SCHEDULER_HEALTH_PORT: String(schedulerPort),
-      SCHEDULER_ENABLED: 'false', WORKER_STALLED_INTERVAL_MS: '1500'
+      SCHEDULER_ENABLED: 'false', WORKER_STALLED_INTERVAL_MS: '1500',
+      ROLL_OUT_PARALLEL_GATE: parallelGate, ROLL_OUT_CRASH_GATE: crashGate
     });
     const request = async (pathname, { token, method = 'GET', body } = {}) => {
       const headers = token ? { authorization: 'Bearer ' + token } : {};
@@ -57,8 +64,8 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
     try {
       const operator = randomBytes(32).toString('hex');
       const api = group.start('server.js', { REDIS_PORT: String(redisPort), OPS_TOKEN: operator });
-      let worker = group.start('workers/executionWorker.js');
-      const secondWorker = group.start('workers/executionWorker.js', { WORKER_HEALTH_PORT: String(secondWorkerPort) });
+      let worker = group.start('workers/executionWorker.js', {}, workerFixture);
+      const secondWorker = group.start('workers/executionWorker.js', { WORKER_HEALTH_PORT: String(secondWorkerPort) }, workerFixture);
       let scheduler = group.start('scheduler/schedulerService.js');
       let dispatcher = group.start('queue/outboxDispatcher.js');
       let consumer = group.start('deadletter/dlqWorker.js');
@@ -124,6 +131,7 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
         return rows.filter(row => row.status === 'running').length === 2 &&
           rows.find(row => row.step_id === 'join').status === 'pending';
       }, 'parallel branches before dependent join', 25000);
+      await writeFile(parallelGate, '');
       await waitFor(async () => (await state(manual)).status === 'success', 'completed manual workflow');
       const output = await request('/executions/' + manual, { token: owner });
       assert.equal(output.status, 200);
@@ -192,6 +200,7 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       await Promise.all([group.stop(dispatcher), group.stop(consumer)]);
     } finally {
       try {
+        await Promise.all([writeFile(parallelGate, ''), writeFile(crashGate, '')]);
         await group.close();
       } finally {
         redis.disconnect();

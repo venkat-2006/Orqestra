@@ -70,7 +70,7 @@ function DeveloperCode() {
     <Code title={title} value={value}/></div>)}</div>;
 }
 const faq = [
-  ['What is Orqestra?', 'A self-hosted workflow engine and developer workspace. It runs manual and scheduled jobs, tracks step outcomes and provides a CLI and HTTP API.'],
+  ['What is Orqestra?', 'A self-hosted workflow engine and developer workspace. The public playground runs in your browser. Managed cloud execution is unavailable, and release candidate distribution requires approval.'],
   ['What can a workflow do?', 'Built-in workflow actions write logs, make controlled HTTP requests or collect dependency outputs. Trusted administrators can add vetted action implementations.'],
   ['Where does my data live?', 'Your PostgreSQL and Redis services hold the application records and delivery evidence. The public playground runs entirely in the browser.'],
   ['How do schedules work?', 'Cron schedules follow the configured scheduler environment. Production starts with the scheduler paused. Review schedules before enabling polling.'],

@@ -72,6 +72,7 @@ jobs:
           cmp "$RUNNER_TEMP/orqestra-first-sha256" dist/release/SHA256SUMS.txt
           (cd dist/release && sha256sum -c SHA256SUMS.txt)
       - run: npm run test:release
+      - run: npm run test:recovery
       - name: Verify production Compose image
         env:
           ORQESTRA_CONTAINER_IMAGE: orqestra-runtime:ci

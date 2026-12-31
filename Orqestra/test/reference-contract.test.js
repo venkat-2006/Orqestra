@@ -3,6 +3,11 @@ const assert = require('node:assert/strict');
 const spec = require('../docs/openapi.json');
 const { validateDefinition } = require('../src/modules/workflow/workflowDefinition');
 
+test('workflow definitions are bounded by serialized UTF-8 bytes', () => {
+  const spec = { name: 'Bounded fixture', trigger_type: 'manual', config: { steps: [], fixture: 'é'.repeat(131072) } };
+  assert.throws(() => validateDefinition(spec), { statusCode: 413 });
+});
+
 test('OpenAPI operation identifiers, tags, bearer schemes and component references resolve', () => {
   assert.equal(spec.info.version, require('../package.json').version);
   const ids = new Set();

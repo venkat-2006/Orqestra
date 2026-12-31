@@ -17,6 +17,8 @@ async function main() {
   readPort('WORKER_HEALTH_PORT', 4001);
   readPort('SCHEDULER_HEALTH_PORT', 4002);
   readInteger('PG_POOL_MAX', 10, 1, 100);
+  readInteger('WORKFLOW_OWNER_LIMIT', 100, 1, 10000);
+  readInteger('EXECUTION_ACTIVE_OWNER_LIMIT', 25, 1, 10000);
   readInteger('WORKER_CONCURRENCY', 5, 1, 32);
   readInteger('WORKER_STEP_PARALLELISM', 16, 1, 100);
   readInteger('WORKER_STALLED_INTERVAL_MS', 30000, 1000, 60000);

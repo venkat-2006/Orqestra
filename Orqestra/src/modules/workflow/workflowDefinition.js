@@ -22,6 +22,9 @@ function validateDefinition(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new HttpError(400, 'Expected a workflow definition');
   }
+  if (Buffer.byteLength(JSON.stringify(value)) > 256 * 1024) {
+    throw new HttpError(413, 'Workflow definition exceeds 256 KiB');
+  }
   const { name, trigger_type, cron_expression, schedule_enabled, config } = value;
   if (typeof name !== 'string' || !name.trim() || name.length > 120) {
     throw new HttpError(400, 'Workflow name must contain 1 to 120 characters');

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-rc.13
+
+- Bound workflows and unfinished executions per owner across concurrent admission paths.
+- Bounded workflow definition sizes and serialized step output while preserving existing checkpoints and receipts.
+- Removed the fixed three-second delay from log actions and retained their existing checkpoint output.
+- Added an isolated host-loss rehearsal and extended the synthetic load benchmark with parallel graphs, webhook replays and worker recovery.
+- Clarified the supported self-hosted scope, recovery procedures, public playground and stable promotion gates.
+
 ## 1.0.0-rc.12
 
 - Added revision-aware workflow sync previews and explicit non-destructive apply.

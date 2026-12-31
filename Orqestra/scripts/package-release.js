@@ -53,7 +53,8 @@ try {
     copy(file, file);
   }
   for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'INTEGRATIONS.md', 'DEPLOYMENT.sql',
-    'deploy/orqestra@.service', 'deploy/Dockerfile', 'deploy/compose.yaml', 'OAUTH.md', 'STABLE_RELEASE.md']) copy('../' + file, file);
+    'deploy/orqestra@.service', 'deploy/Dockerfile', 'deploy/compose.yaml', 'OAUTH.md', 'STABLE_RELEASE.md',
+    'QUALIFICATION.md']) copy('../' + file, file);
   copy('../INSTALL.md', 'README.md');
   copy('.env.example', '.env.example');
   for (const dependency of ['react', 'react-dom', 'scheduler', 'tailwindcss', '@xyflow/react', '@xyflow/system',

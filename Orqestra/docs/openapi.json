@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Orqestra API",
-    "version": "1.0.0-rc.12",
+    "version": "1.0.0-rc.13",
     "description": "Manage workflows and inspect execution evidence on your Orqestra instance. User JWTs grant owner-scoped access. Operator diagnostics use a separate capability. Respect Retry-After on 429 or 503 when provided. Deployments can enable a daily execution admission quota that resets at UTC midnight. Idempotent trigger replay counts as a request but does not consume another execution admission. Developer API keys grant explicit workflow-specific permissions. Signed webhooks are available on configured private installations."
   },
   "servers": [
@@ -361,6 +361,26 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "description": "Owner workflow limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Workflow definition or request is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/Throttled"
           },
@@ -529,6 +549,16 @@
           },
           "412": {
             "description": "The current workflow definition differs. The draft was not saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Workflow definition or request is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -748,6 +778,16 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "description": "Workflow definition or request is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/Throttled"
           },
@@ -822,6 +862,16 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "description": "Workflow definition or request is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/Throttled"
           },
@@ -887,6 +937,26 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Owner workflow limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Workflow definition or request is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/Throttled"
@@ -1728,7 +1798,7 @@
         "tags": [
           "Executions"
         ],
-        "description": "Accept an execution with a durable snapshot and outbox intent. Pass non-secret inputs only. Omission and an empty inputs object are equivalent. Replays use the original accepted inputs and defaults. A developer API key needs execution:trigger and access to this workflow."
+        "description": "Accept an execution with a durable snapshot and outbox intent. Pass non-secret inputs only. Omission and an empty inputs object are equivalent. Replays use the original accepted inputs and defaults. A developer API key needs execution:trigger and access to this workflow. New executions are subject to the per-owner active execution limit. A matching idempotency replay returns its existing receipt."
       }
     },
     "/live": {
