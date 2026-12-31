@@ -38,15 +38,20 @@ test('packaged Linux image runs all Compose roles with authenticated disposable 
       stdio: ['ignore', 'pipe', 'pipe'] });
     const origin = 'http://127.0.0.1:' + port;
     const request = (route, options) => fetch(origin + route, { ...options, signal: AbortSignal.timeout(3000) });
+    const readiness = label => waitFor(() => request('/ready').then(response => response.ok, () => false),
+      label, 30000, 1250);
+    let lastHeartbeat;
     try {
       compose('up', '-d', '--no-build', '--pull', 'never');
-      await waitFor(() => request('/ready').then(response => response.ok, () => false), 'Compose readiness', 30000);
+      await readiness('Compose readiness');
       await waitFor(async () => {
         const reply = await request('/ops/status', { headers: { authorization: 'Bearer ' + operator } });
-        const services = (await reply.json()).heartbeats?.services;
+        const services = reply.ok ? (await reply.json()).heartbeats?.services : undefined;
+        lastHeartbeat = { status: reply.status, states: Object.fromEntries(Object.entries(services ?? {})
+          .map(([name, heartbeat]) => [name, heartbeat.state])) };
         return ['api', 'worker', 'dispatcher', 'dlq', 'reconciler'].every(role => services?.[role]?.state === 'ready') &&
           services?.scheduler?.state === 'paused';
-      }, 'Compose role heartbeats', 30000);
+      }, 'Compose role heartbeats', 30000, 1250);
       assert.equal((await request('/auth/signup', { method: 'POST' })).status, 404);
       const auth = await request('/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password }) });
@@ -60,9 +65,12 @@ test('packaged Linux image runs all Compose roles with authenticated disposable 
       const first = await client.triggerWorkflow(workflow.id, options);
       assert.equal((await client.waitForExecution(first.execution_id, { deadlineMs: 20000 })).execution.status, 'success');
       compose('restart', 'api', 'worker');
-      await waitFor(() => request('/ready').then(response => response.ok, () => false), 'Compose recovery', 30000);
+      await readiness('Compose recovery');
       assert.equal((await client.triggerWorkflow(workflow.id, options)).execution_id, first.execution_id);
       assert.equal((await client.getExecution(first.execution_id)).steps[0].status, 'success');
+    } catch (error) {
+      console.log(JSON.stringify({ heartbeat: lastHeartbeat, running: compose('ps', '--status', 'running', '--services').trim().split(/\s+/) }));
+      throw error;
     } finally {
       compose('down', '--timeout', '20');
     }
