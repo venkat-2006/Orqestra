@@ -27,7 +27,9 @@ export function Data({ state, children }) {
 
 export function Status({ value }) {
   const tone = ['success', 'ready', 'healthy', 'alive'].includes(value) ? 'good' :
-    ['failed', 'uncertain', 'stale', 'down'].includes(value) ? 'bad' : 'neutral';
+    ['failed', 'uncertain', 'stale', 'down', 'unavailable'].includes(value) ? 'bad' :
+    ['running', 'active'].includes(value) ? 'active' :
+    ['pending', 'queued', 'paused', 'retrying'].includes(value) ? 'waiting' : 'neutral';
   return <span className={'status ' + tone}>{String(value ?? 'unknown').replaceAll('_', ' ')}</span>;
 }
 

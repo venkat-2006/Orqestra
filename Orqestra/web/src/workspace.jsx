@@ -194,56 +194,105 @@ export function Workspace({ section, detail, session, signOut, publicApi, childr
   const [search,setSearch] = useState('');
   const [signOutError, setSignOutError] = useState();
   const dialog = useRef(null);
+  const searchInput = useRef(null);
+  const mobileToggle = useRef(null);
+  const sidebar = useRef(null);
+  const content = useRef(null);
   const readiness = useData(publicApi,'/ready');
   const items = [...destinations.map(([id,label])=>[label,'#'+id]),['New workflow','#workflows/new'],
     ['Documentation','/docs/'],['OpenAPI','/openapi.json']];
+  const matching = items.filter(([label])=>label.toLowerCase().includes(search.trim().toLowerCase()));
+  function closeNavigation() {
+    setOpen(false);
+    mobileToggle.current?.focus();
+  }
+  function searchKeys(event) {
+    const links = [...dialog.current.querySelectorAll('.command-results a')];
+    const index = links.indexOf(document.activeElement);
+    if (event.key === 'Enter' && document.activeElement === searchInput.current && links.length) {
+      event.preventDefault();
+      links[0].click();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (index < 0 && document.activeElement !== searchInput.current) return;
+      event.preventDefault();
+      const next = event.key === 'ArrowDown' ? Math.min(index+1,links.length-1) : index-1;
+      if (next < 0) searchInput.current?.focus();
+      else links[next]?.focus();
+    }
+  }
+  useEffect(()=>{
+    if (!open) return;
+    sidebar.current?.querySelector('.mobile-close')?.focus();
+    const media = matchMedia('(max-width: 760px)');
+    const resize = () => { if (!media.matches) setOpen(false); };
+    function trapTab(event) {
+      if (event.key !== 'Tab' || dialog.current?.open || !media.matches) return;
+      const entries = [...sidebar.current.querySelectorAll('a[href], button:not(:disabled), summary')]
+        .filter(element=>element.getClientRects().length);
+      const first = entries[0], last = entries.at(-1);
+      if (!first || !last) return;
+      if (!sidebar.current.contains(document.activeElement) || (event.shiftKey && document.activeElement===first) ||
+          (!event.shiftKey && document.activeElement===last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+    media.addEventListener('change',resize);
+    addEventListener('keydown',trapTab);
+    return ()=>{media.removeEventListener('change',resize);removeEventListener('keydown',trapTab);};
+  },[open]);
   useEffect(()=>{
     function shortcut(e) {
       if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k') {
         e.preventDefault();
-        if(dialog.current.open) dialog.current.close();else dialog.current.showModal();
+        if (dialog.current?.open) dialog.current.close();
+        else if (dialog.current) { dialog.current.showModal(); searchInput.current?.focus(); }
       }
-      if(e.key==='Escape')setOpen(false);
+      if(e.key==='Escape' && sidebar.current?.classList.contains('mobile-open')) {
+        setOpen(false); mobileToggle.current?.focus();
+      }
     }
     addEventListener('keydown',shortcut);
     return ()=>removeEventListener('keydown',shortcut);
   },[]);
   return <div className={'workspace shell'+(collapsed?' collapsed':'')}>
-    <a className="skip" href="#workspace-content">Skip to workspace content</a>
-    <aside className={'sidebar workspace-sidebar'+(open?' mobile-open':'')}>
+    <a className="skip" href="#workspace-content" onClick={event=>{event.preventDefault();content.current?.focus();}}>Skip to workspace content</a>
+    <aside ref={sidebar} id="workspace-sidebar" className={'sidebar workspace-sidebar'+(open?' mobile-open':'')}>
       <div className="workspace-brand"><Brand href="#overview"/>
         <button className="icon-button desktop-collapse" aria-label={collapsed?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCollapsed(!collapsed)}>
-          {collapsed?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}</button></div>
+          {collapsed?<PanelLeftOpen size={17}/>:<PanelLeftClose size={17}/>}</button>
+        <button type="button" className="icon-button mobile-close" aria-label="Close workspace navigation" onClick={closeNavigation}><X size={20}/></button></div>
       <nav aria-label="Workspace navigation"><small>Workspace</small>{destinations.map(([id,label,Icon])=>
-        <a key={id} href={'#'+id} onClick={()=>setOpen(false)} aria-label={label} title={label} aria-current={section===id?'page':undefined}>
+        <a key={id} href={'#'+id} onClick={()=>{if(open) closeNavigation();}} aria-label={label} title={label} aria-current={section===id?'page':undefined}>
           <Icon size={17}/><span>{label}</span></a>)}
-        <small>Resources</small><a href="/docs/" title="Documentation"><BookOpen size={17}/><span>Documentation</span></a>
+        <small>Resources</small><a href="/docs/" title="Documentation" aria-label="Documentation"><BookOpen size={17}/><span>Documentation</span></a>
       </nav>
       <div className="workspace-user"><span className="avatar" aria-hidden="true">{session.user.email[0].toUpperCase()}</span>
         <details className="user-menu"><summary title={session.user.email}>{session.user.email}</summary><a href="#settings">Settings</a></details>
         <button className="sign-out" onClick={() => signOut().catch(setSignOutError)}>Sign out</button></div>
       {signOutError && <Notice error={signOutError}/>}
     </aside>
-    {open&&<button type="button" className="workspace-backdrop" aria-label="Close navigation" onClick={()=>setOpen(false)}/>}
+    {open&&<button type="button" className="workspace-backdrop" aria-label="Close navigation" onClick={closeNavigation}/>}
     <div className="workspace-body"><header className="workspace-top">
-      <button className="icon-button mobile-nav" aria-label="Open workspace navigation" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <button ref={mobileToggle} className="icon-button mobile-nav" aria-label="Open workspace navigation" aria-expanded={open} aria-controls="workspace-sidebar" onClick={()=>setOpen(!open)}>
         {open?<X size={20}/>:<Menu size={20}/>}</button>
       <div className="breadcrumbs"><a href="#overview">Workspace</a><ChevronRight size={13}/>
         <span>{destinations.find(([id])=>id===section)?.[1] || 'Page'}</span>{detail&&<><ChevronRight size={13}/><span>{detail}</span></>}</div>
       <div className="workspace-tools">
-        <button className="command-trigger" onClick={()=>dialog.current.showModal()}><Search size={15}/><span>Search workspace</span><kbd><Command size={11}/> K</kbd></button>
+        <button className="command-trigger" aria-label="Search workspace" aria-haspopup="dialog" onClick={()=>{dialog.current.showModal();searchInput.current?.focus();}}><Search size={15}/><span>Search workspace</span><kbd><Command size={11}/> K</kbd></button>
         <ThemeControl/><span className="connection" data-state={readiness.data?.status || (readiness.error?'unavailable':'checking')}>
           <CircleDot size={13}/>{readiness.data?.status==='ready'?'Services ready':readiness.error?'Unavailable':'Checking'}</span>
       </div>
     </header>
-    <main id="workspace-content" className="content" tabIndex={-1}>{children}</main></div>
-    <dialog ref={dialog} className="command-dialog" onClose={()=>setSearch('')} aria-label="Search workspace">
-      <div className="command-input"><Search size={18}/><input autoFocus value={search} aria-label="Search workspace pages"
-        placeholder="Search pages and actions…" onChange={e=>setSearch(e.target.value)}/>
+    <main id="workspace-content" className="content" ref={content} tabIndex={-1}>{children}</main></div>
+    <dialog ref={dialog} className="command-dialog" onClose={()=>setSearch('')} onKeyDown={searchKeys} aria-label="Search workspace">
+      <div className="command-input"><Search size={18}/><input ref={searchInput} autoFocus value={search} aria-label="Search workspace pages"
+        placeholder="Search pages and actions…" aria-describedby="workspace-search-hint" onChange={e=>setSearch(e.target.value)}/>
         <button className="icon-button" aria-label="Close search" onClick={()=>dialog.current.close()}><X size={17}/></button></div>
-      <div className="command-results">{items.filter(([label])=>label.toLowerCase().includes(search.toLowerCase())).map(([label,url])=>
+      <div className="command-results">{matching.map(([label,url])=>
         <a href={url} key={url} onClick={()=>{dialog.current.close();setOpen(false);}}>{label}<ChevronRight size={15}/></a>)}
-        {!items.some(([label])=>label.toLowerCase().includes(search.toLowerCase()))&&<p>No matching pages.</p>}</div>
+        {!matching.length&&<p className="command-empty" role="status">No matching pages.</p>}</div>
+      <div className="command-footer" id="workspace-search-hint"><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Open</span><span><kbd>Esc</kbd> Close</span><span className="command-count" aria-live="polite">{matching.length} {matching.length===1?'result':'results'}</span></div>
     </dialog>
   </div>;
 }

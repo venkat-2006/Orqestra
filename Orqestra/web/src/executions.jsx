@@ -25,14 +25,14 @@ function Trends({ totals }) {
   const completed = totals.succeeded+totals.failed;
   return <div className="panel trend-panel"><div className="overview-panel-head">
     <div><h2>Execution activity</h2><p className="muted">Runs started over the last seven calendar days</p></div>
-    <span className="trend-key"><i/> Succeeded <i className="failed"/> Failed</span></div>
+    <span className="trend-key"><span><i/> Succeeded</span><span><i className="failed"/> Failed</span><span><i className="other"/> Other</span></span></div>
     {available?<div className="trend" role="img" aria-label={days.map(day=>day.date.toISOString().slice(0,10)+
-      ': '+day.succeeded+' succeeded, '+day.failed+' failed, '+day.retried+' retried, mean duration '+duration(day.mean)).join('; ')}>
+      ': '+day.total+' total, '+day.succeeded+' succeeded, '+day.failed+' failed, '+day.retried+' retried, mean duration '+duration(day.mean)).join('; ')}>
       {days.map(day=><div className="trend-column" key={day.date.toISOString()} aria-hidden="true">
         <div className="trend-rail"><div className="trend-bar" style={{height:(day.total/max*100)+'%'}}>
           <i style={{height:(day.total ? day.succeeded/day.total*100 : 0)+'%'}}/>
           <i className="failed" style={{height:(day.total ? day.failed/day.total*100 : 0)+'%'}}/></div></div>
-        <small>{day.date.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})}</small>
+        <small className="trend-value">{day.total}</small><small>{day.date.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})}</small>
       </div>)}</div>:<Notice>No runs started in the last seven calendar days.</Notice>}
     <div className="trend-summary"><strong>{completed ? (totals.succeeded/completed*100).toFixed(1)+'%' : '—'}</strong>
       <span className="muted">All-time success rate · {days.reduce((sum,day)=>sum+day.retried,0)} runs retried in seven days</span></div>
@@ -51,8 +51,8 @@ export function Overview({ api, publicApi }) {
       <div className="start-actions"><a className="button" href="/playground/?workflow=parallel">Try a simulation</a>
         <a className="button primary" href="#workflows/new?template=hello">Use the log template</a></div>
     </section>}<div className="metrics-grid">
-      {Object.entries(statisticLabels).map(([key, [label,Icon]]) => <div className="metric panel" key={key}>
-        <span>{label}<Icon size={15}/></span><strong>{typeof totals[key] === 'number' ? totals[key].toLocaleString() : '—'}</strong>
+      {Object.entries(statisticLabels).map(([key, [label,Icon]]) => <div className="metric panel" data-metric={key} key={key}>
+        <span>{label}<Icon size={16} aria-hidden="true"/></span><strong>{typeof totals[key] === 'number' ? totals[key].toLocaleString() : '—'}</strong>
       </div>)}
     </div></>}</Data>
     <div className="overview-insights">
@@ -149,13 +149,14 @@ export function ExecutionHistory({ api, workflow, initialStatus }) {
       {workflow && 'Runs for workflow #' + workflow}
     </Heading>
     <section className="panel">
-      <form className="workspace-filters" onSubmit={event=>{
+      <form className="workspace-filters execution-filters" onSubmit={event=>{
         event.preventDefault();setPages([null]);setFilters(Object.fromEntries(new FormData(event.currentTarget)));
       }}><input name="q" placeholder="Workflow name or execution ID" aria-label="Search executions" maxLength="80"/>
         <select name="status" aria-label="Execution status" defaultValue={initialStatus}><option value="">All statuses</option>
           {['pending','queued','running','success','failed'].map(status=><option key={status}>{status}</option>)}</select>
         <label>From<input type="date" name="from"/></label><label>Through<input type="date" name="to"/></label>
-        <button className="button" type="submit">Apply filters</button></form>
+        <button className="button primary" type="submit">Apply filters</button>
+        <button className="button" type="button" onClick={event=>{const form=event.currentTarget.form;form.reset();form.elements.status.value='';setPages([null]);setFilters({});}}>Clear filters</button></form>
       <Data state={state}>{page => <>
         <ExecutionTable rows={page.executions} />
         <div className="mt-4 flex gap-2">

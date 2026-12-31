@@ -50,17 +50,19 @@ export function Workflows({ api, navigate }) {
   return <>
     <Heading title="Workflows" actions={<a className="button primary" href="#workflows/new">New workflow</a>} />
     <div className="panel">
-      <div className="workspace-filters">
+      <div className="workspace-filters workflow-filters">
         <input aria-label="Search workflows" placeholder="Search workflows" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/>
         <select aria-label="Filter workflow trigger" value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}>
           <option value="all">All triggers</option><option value="manual">Manual</option><option value="cron">Cron</option><option value="webhook">Legacy webhook</option>
         </select><select aria-label="Sort workflows" value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}>
           <option value="recent">Newest first</option><option value="name">Name A–Z</option></select>
-        <button className="button" onClick={()=>setView(view==='list'?'grid':'list')}>{view==='list'?'Card view':'List view'}</button>
+        <div className="view-switch" role="group" aria-label="Workflow layout"><button className="button" aria-pressed={view==='list'} onClick={()=>setView('list')}>List view</button><button className="button" aria-pressed={view==='grid'} onClick={()=>setView('grid')}>Card view</button></div>
+        {(search||filter!=='all'||sort!=='recent')&&<button className="button" onClick={()=>{setSearch('');setFilter('all');setSort('recent');setPage(0);}}>Clear filters</button>}
       </div>
+      {state.data&&<p className="list-summary" role="status">{items.length} {items.length===1?'workflow':'workflows'}{items.length!==state.data.length?' of '+state.data.length:''}</p>}
       <Data state={state}>{rows => rows.length ? !visible.length ? <Notice>No workflows match the current filters.</Notice> :
         view==='grid' ? <div className="workflow-cards">{visible.map(workflow=><article key={workflow.id}>
-          <a href={'#workflows/'+workflow.id}>{workflow.name}</a><Status value={workflow.trigger_type}/>
+          <a href={'#workflows/'+workflow.id}>{workflow.name}</a><Status value={workflow.trigger_type === 'cron' && !workflow.next_run_at ? 'paused' : workflow.trigger_type}/>
           <p className="muted">{workflow.config?.steps?.length ?? '—'} steps · Last run {displayDate(workflow.latest_execution_at)}</p></article>)}</div> :
         <div className="table-wrap"><table>
         <thead><tr><th>Workflow</th><th>Trigger</th><th>Steps</th><th>Last execution</th><th>Next occurrence</th></tr></thead>
