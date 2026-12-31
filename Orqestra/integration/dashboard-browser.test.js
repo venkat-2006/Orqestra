@@ -119,6 +119,8 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
       await inputPage.getByLabel('Only when execution retries are exhausted').check();
       await inputPage.getByRole('button', { name: 'Save and enable alerts' }).click();
       await expect(inputPage.getByRole('button', { name: 'Turn off alerts' })).toBeVisible();
+      await expect(inputPage.getByLabel('Only when execution retries are exhausted')).toBeChecked();
+      await expect(inputPage.getByLabel('Vault credential')).not.toHaveValue('');
       assert.deepEqual((await pool.query('SELECT enabled,retry_exhaustion_only FROM execution_alert_preferences')).rows,
         [{ enabled: true, retry_exhaustion_only: true }]);
       if (engine === 'chromium') {

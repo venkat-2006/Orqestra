@@ -130,7 +130,7 @@ function AlertSettings({ api, credentials }) {
     <Data state={preferences}>{({ available, preference, deliveries }) => <>
       <p className="muted">{available ? 'Send failure notifications to one destination using a versioned vault credential.' :
         'Execution alerts are disabled on this installation.'}</p>
-      {available && <form className="grid gap-3" key={refresh} onSubmit={event => update(event, true)}>
+      {available && <form className="grid gap-3" key={JSON.stringify(preference)} onSubmit={event => update(event, true)}>
         <label>Provider<select value={mode} onChange={event => setProvider(event.target.value)}>
           <option value="slack-message">Slack</option><option value="discord-webhook">Discord</option></select></label>
         <label>{mode === 'slack-message' ? 'Slack channel ID' : 'Discord webhook ID'}<input key={mode} name="destination" required
@@ -143,7 +143,7 @@ function AlertSettings({ api, credentials }) {
             row.origin === (mode === 'slack-message' ? 'https://slack.com' : 'https://discord.com'))
             .map(row => <option key={row.id} value={row.id}>{row.name} (version {row.version})</option>)}
         </select></label>
-        <label><input type="checkbox" name="retry" defaultChecked={preference.retry_exhaustion_only}/> Only when execution retries are exhausted</label>
+        <label className="inline-check"><input type="checkbox" name="retry" defaultChecked={preference.retry_exhaustion_only}/> Only when execution retries are exhausted</label>
         <div><button className="button" disabled={busy}>Save and enable alerts</button></div>
       </form>}
       {preference.enabled && <form onSubmit={event => update(event, false)}><button className="button" disabled={busy}>Turn off alerts</button></form>}
