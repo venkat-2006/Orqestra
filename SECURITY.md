@@ -6,6 +6,13 @@ Send suspected security issues privately to Venkat through the repository's [pri
 
 Include the affected version or commit, impact, affected component and a minimal description using synthetic data. Remove credentials, private URLs, customer data and raw logs. Venkat reviews reports on a best-effort basis and coordinates disclosure privately. [Community support](SUPPORT.md)
 
+## Maintainer checklist
+
+- Review dependency alerts and pinned build inputs. Audit both runtime and build packages, rebuild with the lockfile, and check licenses, notices and SBOMs after updates.
+- Triage private reports with redacted evidence. If a real credential is exposed, hold affected publication and coordinate revocation or rotation before resuming. Preserve the incident record privately.
+- Verify authenticated backups, protected key escrow and isolated restores. Review disk growth, retained queue evidence and recovery objectives separately from deployment.
+- Verify package SHA-256, provenance, exact CI, archive inventory and public endpoints before promoting a release. Check the fallback after public site changes. [Data handling](PRIVACY.md) · [Release gates](STABLE_RELEASE.md)
+
 ## Secret scanning
 
 ## Master-key rotation in rc.10

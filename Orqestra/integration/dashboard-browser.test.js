@@ -9,9 +9,10 @@ const { allocatePorts, services, waitFor } = require('./process-fixtures');
 
 const browsers = { chromium, firefox, webkit };
 const engine = process.env.ORQESTRA_TEST_BROWSER || 'chromium';
+const expandedAudit = process.env.ORQESTRA_UI_AUDIT === '1';
 assert.ok(Object.hasOwn(browsers, engine), 'Unsupported Playwright engine');
 
-test(`${engine}: public experience is isolated and the dashboard completes a real DAG`, { timeout: 150000 }, () =>
+test(`${engine}: public experience is isolated and the dashboard completes a real DAG`, { timeout: expandedAudit ? 240000 : 150000 }, () =>
   withDatabase('browser', async (pool, databaseUrl) => {
     await runMigrations(pool, { apply: true });
     const [port, workerPort, schedulerPort] = await allocatePorts(3);
@@ -27,12 +28,30 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
       EXECUTION_ALERTS_ENABLED: 'true', ALERT_DASHBOARD_ORIGIN: origin });
     let browser;
     try {
-      group.start('server.js');
+      const api = group.start('server.js');
+      let readiness = 'unreachable';
+      try {
+        await waitFor(async () => {
+          try {
+            const response = await fetch(origin + '/ready', { signal: AbortSignal.timeout(3000) });
+            readiness = String(response.status);
+            if (response.status === 503) {
+              const { dependencies } = await response.json();
+              readiness += ` (PostgreSQL ${dependencies?.postgres === true}, Redis ${dependencies?.redis === true})`;
+            }
+            return response.ok;
+          } catch {
+            return false;
+          }
+        }, 'isolated dashboard API', 25000, 1250);
+      } catch (error) {
+        group.assertRunning(api);
+        throw new Error(`${error.message}. Last probe: ${readiness}`, { cause: error });
+      }
       group.start('workers/executionWorker.js');
       group.start('queue/outboxDispatcher.js');
       group.start('deadletter/dlqWorker.js');
       group.start('scheduler/schedulerService.js');
-      await waitFor(() => fetch(origin + '/ready').then(r => r.ok, () => false), 'isolated dashboard API');
       const html = await fetch(origin + '/dashboard/');
       assert.equal(html.status, 200);
       assert.match(html.headers.get('content-security-policy'), /frame-ancestors 'none'/);
@@ -67,11 +86,41 @@ test(`${engine}: public experience is isolated and the dashboard completes a rea
       await reference.close();
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM executions')).rows[0].count,0);
       const page = await browser.newPage();
+      const user = { email: 'dashboard@example.test', password: randomUUID() };
       const run = await dashboardScenario(page, { origin, operator, createUser: true,
-        user: { email: 'dashboard@example.test', password: randomUUID() }, name: 'Dashboard smoke', verifyLayout: true });
+        user, name: 'Dashboard smoke', verifyLayout: true });
       const { rows: [row] } = await pool.query('SELECT status, workflow_id FROM executions WHERE id=$1', [run.execution]);
       assert.deepEqual(row, { status: 'success', workflow_id: run.workflow });
       assert.equal((await pool.query('SELECT count(*)::int AS count FROM api_idempotency')).rows[0].count, 1);
+      if (expandedAudit) {
+        const { selectOrCreate } = await import('../browser/session.mjs');
+        await page.setViewportSize({ width: 1440, height: 880 });
+        await selectOrCreate(page, user, false);
+        const routes = [
+          ['overview', 'Overview'], ['workflows', 'Workflows'],
+          ['workflows/' + run.workflow, 'Dashboard smoke'], ['executions', 'Executions'],
+          ['executions/' + run.execution, 'Execution #' + run.execution],
+          ['settings', 'Settings']
+        ];
+        const measurements = [];
+        for (const theme of ['dark', 'light']) {
+          await page.setViewportSize({ width: 1440, height: 880 });
+          await page.getByRole('banner').getByRole('combobox', { name: 'Color theme' }).selectOption(theme);
+          for (const [route, heading] of routes) {
+            await page.evaluate(target => { window.location.hash = target; }, route);
+            await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+            for (const width of [320, 375, 390, 768, 1024, 1440, 1920]) {
+              await page.setViewportSize({ width, height: 880 });
+              const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+              measurements.push({ route, theme, width, overflow });
+              if (overflow > 1) await preview(page, `audit-${route.replace('/', '-')}-${theme}-${width}`, false);
+            }
+          }
+        }
+        const overflow = measurements.filter(item => item.overflow > 1);
+        console.log('ORQESTRA_UI_AUDIT ' + JSON.stringify({ engine, checks: measurements.length, overflow }));
+        assert.deepEqual(overflow, [], 'The workspace should not scroll horizontally at page level');
+      }
       await page.close();
       const inputPage = await browser.newPage({viewport:{width:768,height:940}});
       await inputPage.goto(origin + '/dashboard/');

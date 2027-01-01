@@ -61,7 +61,8 @@ try {
   }
   for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'INTEGRATIONS.md', 'DEPLOYMENT.sql',
     'deploy/orqestra@.service', 'deploy/Dockerfile', 'deploy/compose.yaml', 'OAUTH.md', 'STABLE_RELEASE.md',
-    'QUALIFICATION.md', 'LICENSE', 'NOTICE', 'SECURITY.md', 'SUPPORT.md', 'INDEPENDENT_ONBOARDING.md']) copy('../' + file, file);
+    'QUALIFICATION.md', 'LICENSE', 'NOTICE', 'SECURITY.md', 'SUPPORT.md', 'PRIVACY.md',
+    'INDEPENDENT_ONBOARDING.md']) copy('../' + file, file);
   fs.writeFileSync(path.join(work, 'THIRD_PARTY_NOTICES.txt'), browserNotices());
   copy('../INSTALL.md', 'README.md');
   copy('.env.example', '.env.example');
@@ -89,7 +90,7 @@ try {
   const names = packed.files.map(file => file.path);
   if (!['.env.example', 'dist/dashboard/index.html', 'dist/dashboard/dashboard/index.html', 'dist/dashboard/playground/index.html',
     'dist/dashboard/templates/index.html', 'dist/dashboard/docs/index.html', 'dist/dashboard/docs/api/index.html', 'dist/dashboard/brand/social.png',
-    'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'SECURITY.md', 'SUPPORT.md']
+    'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt', 'SECURITY.md', 'SUPPORT.md', 'PRIVACY.md']
     .every(name => names.includes(name)) || names.some(name => /(^|\/)(?:\.env(?!\.example$)|node_modules|ref[12]\.txt|logs?)(?:\/|$)/i.test(name))) {
     throw new Error('Unexpected release inventory');
   }

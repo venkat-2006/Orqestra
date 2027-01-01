@@ -1065,7 +1065,7 @@ Before submitting changes:
 
 Venkat maintains Orqestra. Use [GitHub Issues](https://github.com/venkat-2006/Orqestra/issues)
 for bugs and feature requests, and follow the [security policy](SECURITY.md)
-for private vulnerability reports. [Community support](SUPPORT.md)
+for private vulnerability reports. [Community support](SUPPORT.md) · [Data handling](PRIVACY.md)
 
 ---
 

@@ -6,6 +6,7 @@ import tailwind from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import notices from '../scripts/browser-notices.js';
+import publicPolicy from '../scripts/public-policy.js';
 
 const target = process.env.ORQESTRA_DEV_API ?? 'http://127.0.0.1:3001';
 const root = new URL('.', import.meta.url);
@@ -73,11 +74,14 @@ export default defineConfig(({ mode }) => {
     transformIndexHtml(html, { path }) {
       if (!origin || path.startsWith('/dashboard/')) return html;
       const url = new URL(path.replace(/^\//, '').replace(/index\.html$/, ''), primary).href;
+      const image = new URL('brand/social.png', primary).href;
       const policy = { tag: 'meta', injectTo: 'head-prepend', attrs: { 'http-equiv': 'Content-Security-Policy',
-        content: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" } };
-      return { html: html.replace('content="/brand/social.png"', 'content="' + new URL('brand/social.png', primary).href + '"'),
+        content: publicPolicy.contentSecurityPolicy } };
+      return { html: html.replace('content="/brand/social.png"', 'content="' + image + '"'),
         tags: [{ tag: 'link', attrs: { rel: 'canonical', href: url } },
-          { tag: 'meta', attrs: { property: 'og:url', content: url } }, ...(siteOnly ? [policy] : []),
+          { tag: 'meta', attrs: { property: 'og:url', content: url } },
+          { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+          { tag: 'meta', attrs: { name: 'twitter:image', content: image } }, ...(siteOnly ? [policy] : []),
           ...(fallbackCanonical ? [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, follow' } }] : [])] };
     },
     generateBundle() {

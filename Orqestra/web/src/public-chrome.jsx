@@ -29,6 +29,6 @@ export function Footer() {
     <div><strong>Product</strong><a href={sitePath('/#product')}>Overview</a><a href={sitePath('/playground/')}>Playground</a><a href={sitePath('/templates/')}>Templates</a></div>
     <div><strong>Developers</strong><a href={sitePath('/docs/')}>Documentation</a><a href={sitePath('/docs/api/')}>API reference</a><a href={sitePath('/docs/#installation')}>Installation</a></div>
     <div><strong>Project</strong><External href={REPO}>Repository</External><External href={repositoryFile('CHANGELOG.md')}>Changelog</External>
-      <External href={repositoryFile('SECURITY.md')}>Security</External></div>
+      <External href={repositoryFile('SECURITY.md')}>Security</External><External href={repositoryFile('PRIVACY.md')}>Privacy</External></div>
   </div><div className="wrap footer-meta"><span>Orqestra {VERSION}</span><a href={repositoryFile('RELEASE_NOTICES.md')}>Release and licensing status</a></div></footer>;
 }

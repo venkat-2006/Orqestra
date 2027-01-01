@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { contentSecurityPolicy } = require('./public-policy');
 
 const source = path.resolve(__dirname, '../dist/public-site');
 const destination = path.resolve(__dirname, '../dist', process.argv[2] ?? 'vercel-release');
@@ -45,7 +46,8 @@ fs.writeFileSync(path.join(output, 'static', '_orqestra-source.txt'), fingerprin
 const config = { version: 3, routes: [
   { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
   { src: '/(.*)', headers: { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'X-Frame-Options': 'DENY' }, continue: true },
+    'X-Frame-Options': 'DENY', 'Content-Security-Policy': contentSecurityPolicy + "; frame-ancestors 'none'",
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()' }, continue: true },
   { src: '^/$', dest: '/index.html' },
   ...pages.flatMap(route => [
     { src: '^/' + route + '$', status: 308, headers: { Location: '/' + route + '/' } },

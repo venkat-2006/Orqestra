@@ -102,6 +102,11 @@ try {
   const robots = await page.request.get(target('robots.txt'));
   assert.ok(robots.ok());
   const canonical = new URL(await page.locator('link[rel=canonical]').getAttribute('href'));
+  assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute('content'), 'summary_large_image');
+  assert.equal(new URL(await page.locator('meta[name="twitter:image"]').getAttribute('content')).origin, canonical.origin);
+  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  assert.match(policy, /(?:^|;\s*)script-src 'self'(?:;|$)/);
+  assert.match(policy, /(?:^|;\s*)form-action 'none'(?:;|$)/);
   const robotMeta = await page.evaluate(() => document.querySelector('meta[name=robots]')?.content);
   const rootPath = robotMeta === 'noindex, follow' ? '/' : base.pathname;
   const sitemap = new URL('sitemap.xml', new URL(rootPath, canonical.origin));
