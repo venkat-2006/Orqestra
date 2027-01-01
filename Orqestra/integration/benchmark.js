@@ -58,6 +58,8 @@ function cpuSeconds(pid) {
 }
 
 withDatabase('benchmark', async (pool, databaseUrl) => {
+  const soakMinutes = Number(process.env.ORQESTRA_TEST_SOAK_MINUTES ?? 0);
+  assert.ok(soakMinutes === 0 || Number.isInteger(soakMinutes) && soakMinutes >= 30 && soakMinutes <= 60);
   await runMigrations(pool, { apply: true });
   const [port, workerPort] = await allocatePorts(2);
   const redisPort = Number(process.env.ORQESTRA_TEST_REDIS_PORT);
@@ -70,7 +72,7 @@ withDatabase('benchmark', async (pool, databaseUrl) => {
     REDIS_HOST: redis.host, REDIS_PORT: String(redis.port), REDIS_PASSWORD: redis.password, REDIS_PREFIX: prefix,
     DASHBOARD_ENABLED: 'false', API_RATE_IP_MAX: '5000', API_RATE_USER_MAX: '5000', WEBHOOKS_ENABLED: 'true',
     CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString('hex'), EXECUTION_ACTIVE_OWNER_LIMIT: '100',
-    EXECUTION_DAILY_QUOTA: '160', WORKER_STEP_PARALLELISM: '4',
+    EXECUTION_DAILY_QUOTA: soakMinutes ? '1500' : '160', WORKER_STEP_PARALLELISM: '4',
     API_RATE_EXECUTION_READ_MAX: '5000', API_RATE_TRIGGER_REQUEST_MAX: '5000', API_RATE_TRIGGER_ADMISSION_MAX: '5000'
   });
   const results = { platform: platform(), architecture: process.arch, node: process.version,
@@ -96,6 +98,76 @@ withDatabase('benchmark', async (pool, databaseUrl) => {
       data: { email: 'benchmark@example.test', password: randomUUID() } });
     const { value: workflow } = await request('/workflows', { method: 'POST', jwt,
       data: { name: 'Benchmark', trigger_type: 'manual', config: { steps: [{ id: 'log', type: 'log', message: 'benchmark' }] } } });
+    if (soakMinutes) {
+      const worker = group.start('workers/executionWorker.js', { WORKER_CONCURRENCY: '2' });
+      const broker = await queue.client;
+      const samples = [];
+      const reads = [];
+      const admissions = [];
+      const ids = [];
+      let peakObservedWaiting = 0;
+      let peakObservedActive = 0;
+      await waitFor(() => fetch('http://127.0.0.1:' + workerPort + '/worker-health').then(r => r.ok, () => false),
+        'soak worker');
+      async function observeQueue() {
+        const counts = await queue.getJobCounts('waiting', 'active');
+        peakObservedWaiting = Math.max(peakObservedWaiting, counts.waiting);
+        peakObservedActive = Math.max(peakObservedActive, counts.active);
+        return counts;
+      }
+      async function sample() {
+        const { rows: [db] } = await pool.query(
+          'SELECT numbackends, pg_database_size(current_database()) AS bytes FROM pg_stat_database WHERE datname=current_database()');
+        const memory = (await broker.info('memory')).match(/^used_memory:(\d+)/m)?.[1];
+        assert.ok(memory);
+        const counts = await observeQueue();
+        const row = { admitted: ids.length, ...counts, dbConnections: db.numbackends, dbBytes: Number(db.bytes),
+          redisMiB: round(Number(memory) / 1048576),
+          api: { rssMiB: rss(api.pid), cpuSeconds: cpuSeconds(api.pid) },
+          worker: { rssMiB: rss(worker.pid), cpuSeconds: cpuSeconds(worker.pid) },
+          dispatcher: { rssMiB: rss(dispatcher.pid), cpuSeconds: cpuSeconds(dispatcher.pid) } };
+        samples.push(row);
+        console.log('ORQESTRA_SOAK_SAMPLE ' + JSON.stringify(row));
+      }
+      await sample();
+      const started = performance.now();
+      const deadline = started + soakMinutes * 60_000;
+      let nextSample = started + 60_000;
+      while (performance.now() < deadline) {
+        assert.ok([api, dispatcher, worker].every(process => process.exitCode === null && process.signalCode === null));
+        const batchStarted = performance.now();
+        const batch = await concurrent(2, 2, () => request('/executions/' + workflow.id + '/trigger',
+          { method: 'POST', expected: 202, jwt, key: randomUUID() }));
+        ids.push(...batch.map(item => item.value.execution_id));
+        admissions.push(...batch.map(item => item.ms));
+        reads.push((await request('/executions/overview', { jwt })).ms);
+        await observeQueue();
+        if (performance.now() >= nextSample) {
+          await sample();
+          nextSample += 60_000;
+        }
+        await delay(Math.max(0, Math.min(deadline, batchStarted + 5000) - performance.now()));
+      }
+      const { rows: [evidence] } = await waitFor(async () => {
+        const outcome = await pool.query(
+          `SELECT count(*) FILTER (WHERE status='success')::int AS success,
+            count(*) FILTER (WHERE status='failed')::int AS failed,
+            (SELECT count(*)::int FROM execution_steps WHERE execution_id=ANY($1::int[]) AND status='success') AS checkpoints,
+            (SELECT count(*)::int FROM api_idempotency WHERE execution_id=ANY($1::int[])) AS receipts
+            FROM executions WHERE id=ANY($1::int[])`, [ids]);
+        return outcome.rows[0].success + outcome.rows[0].failed === ids.length && outcome;
+      }, 'soak completion', 60_000);
+      await sample();
+      const finalCounts = await queue.getJobCounts('waiting', 'active', 'failed', 'completed');
+      const elapsedSeconds = round((performance.now() - started) / 1000);
+      console.log('ORQESTRA_SOAK ' + JSON.stringify({ ...results, elapsedSeconds, count: ids.length,
+        throughput: round(ids.length / elapsedSeconds), admission: timings(admissions), overview: timings(reads),
+        evidence, finalCounts, peakObservedWaiting, peakObservedActive, samples }));
+      assert.deepEqual(evidence, { success: ids.length, failed: 0, checkpoints: ids.length, receipts: ids.length });
+      assert.equal(finalCounts.waiting + finalCounts.active + finalCounts.failed, 0);
+      assert.equal(finalCounts.completed, ids.length);
+      return;
+    }
     await pool.query("INSERT INTO executions(workflow_id,user_id,status) SELECT $1,$2,'success' FROM generate_series(1,5000)",
       [workflow.id, user.id]);
     await pool.query('ANALYZE executions');

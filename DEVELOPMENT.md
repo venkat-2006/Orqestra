@@ -140,6 +140,8 @@ In the editor, choose JSON or YAML, select **Edit definition**, and validate and
 
 Run `npm run syntax`, `npm run release:pack` after the dashboard build, and `npm run test:release` to verify a freshly extracted runtime installation. The release verifies real database grants and uses only disposable services. Run `npm run benchmark` for the bounded synthetic measurements. [Benchmark and interpretation](BENCHMARK.md)
 
+For automated clean-room onboarding, set `ORQESTRA_TESTER_ZIP` to the absolute path of the private evaluation ZIP, then run `npm run test:integration -- onboarding`. The test uses Chromium, PostgreSQL client tools and disposable PostgreSQL and Redis. It verifies the Windows and Linux installer journey independently of the recovered installation. Set `ORQESTRA_TEST_SOAK_MINUTES=30` in the same development shell before running `npm run benchmark` for a sustained two-jobs-per-five-second profile with queue, CPU, RSS and persistence samples. Clear that variable to return to the short benchmark.
+
 ## Review and protect workflow edits
 
 In an existing workflow select **Review changes** after editing. The review shows affected step IDs and dependency changes without printing raw action configuration. Canvas positions are marked as editor-only. The dashboard sends the current definition token on save. If it receives `412`, keep a copy of your draft and compare it with the latest saved workflow in another tab.

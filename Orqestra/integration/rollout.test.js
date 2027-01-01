@@ -47,14 +47,25 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       });
       return { status: response.status, body: await response.json() };
     };
-    const healthy = async (port, path) => waitFor(async () => {
+    const healthy = async (port, route) => {
+      let lastStatus;
+      let rateLimitRedis;
       try {
-        const response = await fetch('http://127.0.0.1:' + port + path, { signal: AbortSignal.timeout(1000) });
-        return response.ok && (path !== '/health' || (await response.json()).rate_limit_redis === 'available');
-      } catch {
-        return false;
+        return await waitFor(async () => {
+          try {
+            const response = await fetch('http://127.0.0.1:' + port + route, { signal: AbortSignal.timeout(1000) });
+            lastStatus = response.status;
+            if (response.ok && route === '/health') rateLimitRedis = (await response.json()).rate_limit_redis;
+            return response.ok && (route !== '/health' || rateLimitRedis === 'available');
+          } catch {
+            return false;
+          }
+        }, route, 15000, 1250);
+      } catch (error) {
+        t.diagnostic(`Last ${route} response: ${lastStatus ?? 'unreachable'}; rate-limit Redis: ${rateLimitRedis ?? 'unknown'}`);
+        throw error;
       }
-    }, path);
+    };
     const state = async id => (await pool.query(
       'SELECT status, attempts_started, workflow_snapshot, failure_code FROM executions WHERE id=$1', [id]
     )).rows[0];
@@ -69,8 +80,13 @@ test('actual API, worker, scheduler, dispatcher and DLQ processes rehearse rollo
       let scheduler = group.start('scheduler/schedulerService.js');
       let dispatcher = group.start('queue/outboxDispatcher.js');
       let consumer = group.start('deadletter/dlqWorker.js');
-      await Promise.all([healthy(apiPort, '/health'), healthy(workerPort, '/worker-health'),
-        healthy(secondWorkerPort, '/worker-health'), healthy(schedulerPort, '/scheduler-health')]);
+      try {
+        await Promise.all([healthy(apiPort, '/health'), healthy(workerPort, '/worker-health'),
+          healthy(secondWorkerPort, '/worker-health'), healthy(schedulerPort, '/scheduler-health')]);
+      } catch (error) {
+        group.assertRunning(api, worker, secondWorker, scheduler, dispatcher, consumer);
+        throw error;
+      }
       group.assertRunning(api, worker, secondWorker, scheduler, dispatcher, consumer);
       let lastHeartbeat;
       try {

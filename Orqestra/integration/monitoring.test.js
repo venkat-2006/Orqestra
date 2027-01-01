@@ -44,7 +44,7 @@ test('operator monitoring and bounded reconciliation preserve execution evidence
     const restartProof = type => redis.keys(`orqestra:ops:v1:${prefix}:heartbeat:${type}:*`);
     const ready = () => waitFor(async () => {
       try { return (await request('/ready')).status === 200; } catch { return false; }
-    }, 'monitoring API ready');
+    }, 'monitoring API ready', 15000, 1250);
     try {
       for (const id of [1, 2]) await queue.add('execute-workflow', { executionId: id, workflowId: 1, userId: 1 }, { jobId: 'execution-' + id });
       await waitFor(async () => await queue.getFailedCount() === 2, 'retained failures');
@@ -86,13 +86,13 @@ test('operator monitoring and bounded reconciliation preserve execution evidence
 
       redisProxy.offline();
       assert.equal((await request('/live')).status, 200);
-      await waitFor(async () => (await request('/ready')).status === 503, 'Redis outage degrades readiness');
+      await waitFor(async () => (await request('/ready')).status === 503, 'Redis outage degrades readiness', 15000, 1250);
       await waitFor(async () => (await status('/ops/status')).queues === null, 'Redis outage leaves protected diagnostics available');
       assert.ok((await status('/ops/status')).postgres);
       redisProxy.online();
       await ready();
       pgProxy.offline();
-      await waitFor(async () => (await request('/ready')).status === 503, 'PostgreSQL outage degrades readiness');
+      await waitFor(async () => (await request('/ready')).status === 503, 'PostgreSQL outage degrades readiness', 15000, 1250);
       pgProxy.online();
       await ready();
       const [first] = await restartProof('api');

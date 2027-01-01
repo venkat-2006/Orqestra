@@ -29,7 +29,7 @@ jobs:
       - name: Install native test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-16 redis-server
+          sudo apt-get install -y --no-install-recommends postgresql-16 redis-server zip unzip
           echo "TEST_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
           /usr/lib/postgresql/16/bin/postgres --version
           redis-server --version
@@ -72,6 +72,15 @@ jobs:
           cmp "$RUNNER_TEMP/orqestra-first-sha256" dist/release/SHA256SUMS.txt
           (cd dist/release && sha256sum -c SHA256SUMS.txt)
       - run: npm run test:release
+      - name: Verify the independent tester ZIP on Linux
+        run: |
+          stage=$(mktemp -d "$RUNNER_TEMP/orqestra-onboarding.XXXXXXXX")
+          mkdir -p "$stage/input/examples"
+          cp dist/release/"$(node -p "'orqestra-' + require('./package.json').version + '.tgz'")" \
+            dist/release/SHA256SUMS.txt ../INDEPENDENT_ONBOARDING.md "$stage/input/"
+          cp examples/log-workflow.yaml examples/starters/run-health.yaml "$stage/input/examples/"
+          (cd "$stage/input" && zip -q "$stage/tester.zip" ./*.md ./*.txt ./*.tgz examples/*.yaml)
+          ORQESTRA_TESTER_ZIP="$stage/tester.zip" npm run test:integration -- onboarding
       - run: npm run test:recovery
       - name: Verify production Compose image
         env:

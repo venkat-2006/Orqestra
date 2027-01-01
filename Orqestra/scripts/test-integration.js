@@ -180,6 +180,9 @@ async function main() {
     try {
       await waitUntilReady(postgres, () => admin.query('SELECT 1'), 'PostgreSQL');
       postgresReady = true;
+      // Database creation copies catalog data and can exceed the readiness
+      // probe budget on Windows. Keep that probe and application limits intact.
+      if (windows) await admin.query('SET statement_timeout = 30000');
       // This identifier is composed solely of a fixed prefix and random hex.
       await admin.query('CREATE DATABASE ' + database);
     } finally {
@@ -208,7 +211,8 @@ async function main() {
     const named = { shutdown: 'shutdown.test.js', browser: 'dashboard-browser.test.js', developer: 'developer.test.js',
       rollout: 'rollout.test.js', quota: 'execution-quota.test.js', integrations: 'developer-integrations.test.js',
       identity: 'identity.test.js', rotation: 'credential-rotation.test.js', alerts: 'alerts.test.js', local: 'local-management.test.js',
-      benchmark: 'benchmark.js', release: 'release.test.js', container: 'container.test.js', recovery: 'host-loss.test.js' };
+      benchmark: 'benchmark.js', monitoring: 'monitoring.test.js', onboarding: 'onboarding.test.js', release: 'release.test.js',
+      container: 'container.test.js', recovery: 'host-loss.test.js' };
     const cases = named[process.argv[2]] ? [named[process.argv[2]]] : [
       'security.test.js', 'migrations.test.js', 'redis.test.js', 'dispatch.test.js', 'checkpoint.test.js',
       'retries.test.js', 'deadletter.test.js', 'reconcile-stress.test.js', 'rollout.test.js', 'shutdown.test.js',

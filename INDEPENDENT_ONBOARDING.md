@@ -1,6 +1,6 @@
 # Independent Orqestra onboarding
 
-Use a fresh Windows or Linux host with synthetic data and no inbound access. Use Node.js 22.13+ or 24 LTS, npm, PostgreSQL 16, Redis 7 and a current browser. On Windows, PostgreSQL can run natively and Redis in WSL Ubuntu. On Linux, both services can run natively. The exercise needs no Docker or provider accounts. Start timing when you receive the files. Record dependency setup separately if you had to install them.
+Use a fresh Windows or Linux host with synthetic data and no inbound access. Use Node.js 22.13+ or 24 LTS, npm, PostgreSQL 16 with its `psql` client, Redis 7, a TAR utility and a current browser. On Windows, PostgreSQL can run natively and Redis in WSL Ubuntu. On Linux, both services can run natively. The exercise needs no Docker or provider accounts. Start timing when you receive the files. Record dependency setup separately if you had to install them.
 
 ## 1. Obtain and install the evaluation archive
 
@@ -34,17 +34,19 @@ npm ci --omit=dev
 
    ```sql
    CREATE ROLE orqestra_eval_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
-   CREATE ROLE orqestra_eval_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+   CREATE ROLE orqestra_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
    \password orqestra_eval_owner
-   \password orqestra_eval_runtime
+   \password orqestra_runtime
    CREATE DATABASE orqestra_eval OWNER orqestra_eval_owner;
    REVOKE CONNECT ON DATABASE orqestra_eval FROM PUBLIC;
-   GRANT CONNECT ON DATABASE orqestra_eval TO orqestra_eval_runtime;
+   GRANT CONNECT ON DATABASE orqestra_eval TO orqestra_runtime;
    ```
 
-2. Configure a dedicated Redis service bound to `127.0.0.1` with protected mode, a unique password, append-only persistence and `maxmemory-policy noeviction`. Use port `6380` or set the port you provisioned. Verify the Windows host can connect to WSL Redis over loopback. Keep the Redis configuration and password private.
+   The bundled `DEPLOYMENT.sql` grants to the exact role name `orqestra_runtime`. Use a fresh PostgreSQL installation or an isolated cluster if that role already exists. Keep the owner and runtime credentials separate.
+
+2. Configure a dedicated Redis service bound to `127.0.0.1` with protected mode, a unique password, append-only persistence and `maxmemory-policy noeviction`. Use port `6380` or set the port you provisioned. Verify the Windows host can connect to WSL Redis over loopback. Keep the Redis configuration and password private. Start both dependencies before running preflight.
 3. Create an absolute, private directory outside the extracted package. On Windows use a directory restricted by ACL to the evaluation account and administrators. On Linux use `mkdir -m 700 "$HOME/orqestra-eval-private"`. Create a private `state` subdirectory with the same restrictions. From the package, run `node scripts/init-local-config.js <absolute-path-to-private-runtime.env>` with the actual unused path in quotes.
-4. Edit that protected file. Set `DATABASE_URL` to the PostgreSQL runtime login for `orqestra_eval` and set `REDIS_PASSWORD`, `REDIS_PORT` and `ORQESTRA_LOCAL_STATE_DIR` to your provisioned values. Keep the generated secrets and disabled feature settings. In a **separate** protected file, set `MIGRATION_DATABASE_URL` to the owner login for the same new database. Percent-encode passwords in connection URLs as needed. The running services use only the runtime file.
+4. Edit that protected file. Set `DATABASE_URL` to the PostgreSQL runtime login for `orqestra_eval` and set `REDIS_PASSWORD`, `REDIS_PORT` and `ORQESTRA_LOCAL_STATE_DIR` to your provisioned values. Keep the generated secrets and disabled feature settings. In a **separate** protected file, set `MIGRATION_DATABASE_URL` to the owner login for the same new database. Percent-encode reserved characters in passwords in connection URLs. Quote values containing spaces or `#` in the env file. Use a fresh shell without conflicting application environment variables because shell variables take precedence over `--env-file`. The running services use only the runtime file.
 5. From the archive's `package` directory run the commands below, replacing the quoted paths. Stop if the target database or role differs from the new evaluation setup. After migration, use `psql -W -h 127.0.0.1 -U orqestra_eval_owner -d orqestra_eval -v ON_ERROR_STOP=1 -f DEPLOYMENT.sql` to apply the bundled least-privilege grants. Then run the last preflight command. See the bundled `PRODUCTION.md` for dependency and trust settings.
 
    ```text
@@ -79,7 +81,7 @@ Confirm the API, worker, dispatcher, DLQ consumer and scheduler process are runn
      const { ORQESTRA_TEST_API_KEY, ORQESTRA_TEST_WORKFLOW_ID, ORQESTRA_TEST_EVENT_ID } = process.env;
      assert.ok(ORQESTRA_TEST_API_KEY && ORQESTRA_TEST_WORKFLOW_ID && ORQESTRA_TEST_EVENT_ID);
      const client = new OrqestraClient({
-       origin: 'http://127.0.0.1:3001',
+       origin: process.env.ORQESTRA_API_ORIGIN || 'http://127.0.0.1:3001',
        apiKey: ORQESTRA_TEST_API_KEY
      });
      const { execution_id } = await client.triggerWorkflow(ORQESTRA_TEST_WORKFLOW_ID, {
@@ -104,6 +106,8 @@ Confirm the API, worker, dispatcher, DLQ consumer and scheduler process are runn
 With `HTTP_ALLOWED_ORIGINS` empty, import the bundled `examples/starters/run-health.yaml` and run it manually. The policy refuses its placeholder destination before any network call. Find the failed `health` checkpoint and the dependent `checkpoint` step that could not run. Record how you found the reason, what the execution panel showed and whether the summary helped. Leave the allowlist empty.
 
 Once both workflows are terminal, run `node --env-file="absolute/path/to/runtime.env" scripts/manage-local.js restart`. Confirm readiness and five roles again. Sign in and confirm the existing execution details and checkpoints remain visible. Revoke the test key from Settings, then run `node --env-file="absolute/path/to/runtime.env" scripts/manage-local.js stop` and confirm `status` reports `stopped_or_unmanaged` and readiness no longer responds.
+
+If dependency preflight fails, check the PostgreSQL role, database and port and the Redis service, port and password without printing configuration values. If dependency preflight passes but full preflight fails, run migration status and check that the grants were applied to the same isolated database. The API, worker health, scheduler health and supervisor need free loopback ports 3001, 4001, 4002 and 4301 respectively. On an isolated host using alternative ports, set `PORT`, `WORKER_HEALTH_PORT`, `SCHEDULER_HEALTH_PORT` and `ORQESTRA_LOCAL_CONTROL_PORT`, use the correct browser URL and set `ORQESTRA_API_ORIGIN` in the SDK environment file.
 
 ## Feedback to return privately
 
