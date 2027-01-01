@@ -18,7 +18,7 @@
   <a href="https://orqestra-engine.vercel.app/">Website</a> •
   <a href="INSTALL.md">Installation</a> •
   <a href="DEVELOPMENT.md">Documentation</a> •
-  <a href="Orqestra/docs/openapi.json">API Reference</a> •
+  <a href="https://orqestra-engine.vercel.app/docs/api/">API Reference</a> •
   <a href="DEVELOPMENT_ROADMAP.md">Roadmap</a>
 </p>
 
@@ -369,13 +369,13 @@ PostgreSQL or Redis instance.
 
 #### Runtime Requirements
 
-- Node.js 22.13 or newer.
+- Node.js 22 LTS (22.13 or newer) or 24 LTS, with npm.
 - PostgreSQL 16.
 - Redis 7.
 - Windows or Linux.
 - Docker and Docker Compose for optional container deployment.
 
-Orqestra uses five independently supervised application roles:
+Follow the [installation guide](INSTALL.md) to verify and extract a candidate archive, configure PostgreSQL and Redis, and pass preflight. Then run these five roles from the configured package directory:
 
 ```bash
 node scripts/service.js api
@@ -388,7 +388,7 @@ node scripts/service.js scheduler
 Each command should run in a separate process after correctly
 configuring the application, database and migration credentials.
 
-Once installed and running, the default local endpoints include:
+With `PORT=3001` as shown in the installation guide, the local endpoints are:
 
 | Interface | URL |
 |---|---|

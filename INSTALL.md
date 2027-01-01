@@ -4,7 +4,7 @@ Orqestra runs developer workflow DAGs from manual requests or cron schedules. It
 
 ## Verify and install the archive
 
-Obtain the application tarball and SHA256SUMS.txt from the approved release candidate artifacts. Compare the expected digest from the candidate build before extracting.
+Obtain the application tarball and `SHA256SUMS.txt` from the same approved release candidate build. Continue only if the archive digest matches the manifest. On Windows, compare the two displayed hashes before running the extraction commands.
 
 GitHub Releases is the official stable distribution channel. v1.0.0 publication is pending. Independent testers should use the private verified rc.13 handoff and the [onboarding checklist](INDEPENDENT_ONBOARDING.md).
 
@@ -27,7 +27,9 @@ npm ci --omit=dev
 
 The archive includes the product site, dashboard and CLI. npm installs runtime dependencies from the included shrinkwrap. Keep installation folders and configuration private to the service account. Configure a new PostgreSQL database and a dedicated Redis service following [Production deployment](PRODUCTION.md). Keep data directories, credentials, and backups outside the release directory.
 
-Copy .env.example to a private .env for a new local setup, or load protected service environment variables. Set PORT=3001, DASHBOARD_ENABLED=true, SCHEDULER_ENABLED=false, the PostgreSQL runtime URL, a unique JWT secret, and Redis settings. Use ORQESTRA_PROFILE=production for a supervised deployment. Production requires authenticated Redis and separate migration credentials. Run npm run preflight -- --dependencies-only, verify the target identity, and run npm run migrate:status and npm run migrate only with an explicitly supplied MIGRATION_DATABASE_URL. Then run npm run preflight again to verify the full migration ledger.
+Copy `.env.example` to a private `.env` for a new local setup, or load protected environment variables into each service process. Set `PORT=3001`, `DASHBOARD_ENABLED=true`, `SCHEDULER_ENABLED=false`, `DATABASE_URL`, a unique `JWT_SECRET`, and the Redis connection settings. Use `ORQESTRA_PROFILE=production` for a supervised deployment. Production requires authenticated Redis, a JWT secret of at least 32 bytes, and separate migration credentials.
+
+Run `npm run preflight -- --dependencies-only` before starting the services. If it fails, check that PostgreSQL and Redis are running and that the runtime connection settings match the configured services. Verify the database target, then run `npm run migrate:status` and apply approved migrations with `npm run migrate` using a separately supplied `MIGRATION_DATABASE_URL`. Run `npm run preflight` again to verify the migration ledger.
 
 ## Start and check the services
 
