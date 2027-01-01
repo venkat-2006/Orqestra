@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 WORKDIR /opt/orqestra
 ARG ORQESTRA_VERSION=1.0.0-rc.13
 COPY orqestra-${ORQESTRA_VERSION}.tgz SHA256SUMS.txt /tmp/orqestra-release/
