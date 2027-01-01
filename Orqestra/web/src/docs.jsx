@@ -34,7 +34,7 @@ const topics = [
   ['troubleshooting','Troubleshooting','Check readiness, then view scoped execution evidence and inspect dispatcher and worker heartbeats. Keep original receipts and job evidence while investigating. Rehearse backup restoration in isolated services.', 'npm run preflight\nnode cli/index.js health','OPERATIONS.md'],
   ['production','Production deployment and security','Keep listeners on loopback and configure a private HTTPS proxy where authorized. Use least-privilege PostgreSQL, authenticated Redis, protected environment values and verified backups. Never enable external ingress from the local deployment by default.', null,'PRODUCTION.md'],
   ['backups','Backup and restore','Capture PostgreSQL and Redis evidence in a private directory outside Git. Verify checksums and rehearse both restores in isolation. Compare the original records, checkpoints, receipts and retained jobs before opening intake.', null,'OPERATIONS.md'],
-  ['limitations','Known limitations','Webhook delivery requires explicitly configured private ingress. Hosted orchestration, public signup, OAuth, automatic data retention and per-operator identities remain unavailable. External side effects can require manual review.', null,'RELEASE_NOTICES.md']
+  ['limitations','Known limitations','Webhook delivery requires explicitly configured private ingress. Managed cloud execution and public signup are unavailable. Live OAuth and external provider delivery remain unverified. Retention is operator-managed and uncertain external effects can require manual review.', null,'RELEASE_NOTICES.md']
 ];
 const groups = [
   ['Getting started',['getting-started','installation','configuration','first-workflow']],

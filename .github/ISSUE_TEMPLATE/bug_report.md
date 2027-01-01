@@ -16,7 +16,7 @@ assignees: ''
 
 ## Reproduction
 
-Use a disposable workflow and isolated services; do not replay production work.
+Use a disposable workflow and isolated services.
 1.
 2.
 3.
@@ -27,4 +27,4 @@ Use a disposable workflow and isolated services; do not replay production work.
 
 Include the smallest safe, synthetic example. Redact credentials, workflow inputs,
 private URLs, raw logs and customer data. For a suspected vulnerability, do not
-post exploit details; follow [SECURITY.md](../../SECURITY.md).
+post details publicly. Follow the [private reporting policy](../../SECURITY.md#reporting-a-vulnerability).

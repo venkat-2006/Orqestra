@@ -3,15 +3,22 @@ const path = require('node:path');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { browserNotices } = require('./browser-notices');
 
 const root = path.resolve(__dirname, '..');
 const manifest = require('../package.json');
 const lock = require('../package-lock.json');
 const npmCli = process.env.npm_execpath;
-const output = path.join(root, 'dist', 'release');
+const outputName = process.argv[2] ?? 'release';
+if (!/^release(?:-[a-z0-9-]+)?$/.test(outputName)) throw new Error('Use a release output name');
+const output = path.join(root, 'dist', outputName);
 if (!npmCli) throw new Error('Use npm run release:pack');
 if (lock.version !== manifest.version || lock.packages['']?.version !== manifest.version) {
   throw new Error('Release and lockfile versions differ');
+}
+if (manifest.license !== 'Apache-2.0' || lock.packages[''].license !== manifest.license ||
+    require('../sdk/package.json').license !== manifest.license) {
+  throw new Error('Release licensing metadata differs');
 }
 if (!fs.existsSync(path.join(root, 'dist/dashboard/dashboard/index.html'))) throw new Error('Build the frontend first');
 
@@ -54,7 +61,8 @@ try {
   }
   for (const file of ['INSTALL.md', 'CHANGELOG.md', 'RELEASE_NOTICES.md', 'PRODUCTION.md', 'HOSTED_STAGING.md', 'INTEGRATIONS.md', 'DEPLOYMENT.sql',
     'deploy/orqestra@.service', 'deploy/Dockerfile', 'deploy/compose.yaml', 'OAUTH.md', 'STABLE_RELEASE.md',
-    'QUALIFICATION.md']) copy('../' + file, file);
+    'QUALIFICATION.md', 'LICENSE', 'SECURITY.md', 'SUPPORT.md', 'INDEPENDENT_ONBOARDING.md']) copy('../' + file, file);
+  fs.writeFileSync(path.join(work, 'THIRD_PARTY_NOTICES.txt'), browserNotices());
   copy('../INSTALL.md', 'README.md');
   copy('.env.example', '.env.example');
   for (const dependency of ['react', 'react-dom', 'scheduler', 'tailwindcss', '@xyflow/react', '@xyflow/system',
@@ -81,7 +89,7 @@ try {
   const names = packed.files.map(file => file.path);
   if (!['.env.example', 'dist/dashboard/index.html', 'dist/dashboard/dashboard/index.html', 'dist/dashboard/playground/index.html',
     'dist/dashboard/templates/index.html', 'dist/dashboard/docs/index.html', 'dist/dashboard/docs/api/index.html', 'dist/dashboard/brand/social.png',
-    'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt']
+    'npm-shrinkwrap.json', 'cli/index.js', 'DEPENDENCIES.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'SECURITY.md', 'SUPPORT.md']
     .every(name => names.includes(name)) || names.some(name => /(^|\/)(?:\.env(?!\.example$)|node_modules|ref[12]\.txt|logs?)(?:\/|$)/i.test(name))) {
     throw new Error('Unexpected release inventory');
   }

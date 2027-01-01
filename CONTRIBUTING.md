@@ -1,6 +1,6 @@
 # Contributing to Orqestra
 
-This is a maintainer development guide. It does not establish an open-source license, permission to redistribute, or a public support commitment. The owner must resolve these before external distribution; see [stable release gates](STABLE_RELEASE.md).
+Venkat maintains Orqestra. This project is licensed under [Apache-2.0](LICENSE). Use [GitHub Issues](https://github.com/venkat-2006/Orqestra/issues/new/choose) to report a reproducible bug or propose a feature. See [community support](SUPPORT.md) for supported scope and reporting guidance.
 
 ## Before making changes
 
@@ -47,4 +47,4 @@ Review findings privately and use the [security guide](SECURITY.md) for historic
 
 ## Reporting a suspected vulnerability
 
-Do not post credentials, private workflow content or exploit details in public issues. Contact the repository owner through an agreed private channel. A dedicated security contact and response commitment have not yet been approved; [SECURITY.md](SECURITY.md) explains existing controls.
+Report suspected vulnerabilities privately to Venkat using the [security policy](SECURITY.md#reporting-a-vulnerability). Keep vulnerability details, credentials and private workflow content out of public issues.

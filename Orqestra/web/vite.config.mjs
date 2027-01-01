@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import notices from '../scripts/browser-notices.js';
 
 const target = process.env.ORQESTRA_DEV_API ?? 'http://127.0.0.1:3001';
 const root = new URL('.', import.meta.url);
@@ -23,6 +24,14 @@ const flowResize = {
 };
 export default defineConfig(({ mode }) => {
   const siteOnly = mode === 'public-site';
+  const publicNotices = {
+    name: 'orqestra-public-notices',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'license.txt',
+        source: readFileSync(new URL('../../LICENSE', import.meta.url)) });
+      this.emitFile({ type: 'asset', fileName: 'third-party-notices.txt', source: notices.browserNotices() });
+    }
+  };
   const pages = ['', 'playground/', 'templates/', 'docs/', 'docs/api/'];
   if (!siteOnly) pages.push('dashboard/');
   const publicOrigin = process.env.ORQESTRA_PUBLIC_ORIGIN;
@@ -94,7 +103,7 @@ export default defineConfig(({ mode }) => {
     root: fileURLToPath(root),
     define: { __ORQESTRA_PUBLIC_ENDPOINTS__: JSON.stringify(endpoints) },
     base,
-    plugins: [flowResize, react(), tailwind(), staticHome, indexMetadata],
+    plugins: [flowResize, react(), tailwind(), staticHome, indexMetadata, ...(siteOnly ? [publicNotices] : [])],
     optimizeDeps: { exclude: ['@xyflow/react'] },
     build: { outDir: siteOnly ? '../dist/public-site' : '../dist/dashboard', emptyOutDir: true,
       rolldownOptions: { input: pages.map(page => fileURLToPath(new URL(page + 'index.html', root))) } },

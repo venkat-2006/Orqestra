@@ -1,4 +1,12 @@
-# Secret scanning
+# Security policy
+
+## Reporting a vulnerability
+
+Send suspected security issues privately to Venkat through the repository's [private vulnerability reporting form](https://github.com/venkat-2006/Orqestra/security/advisories/new). Public GitHub Issues are for ordinary bugs and feature requests.
+
+Include the affected version or commit, impact, affected component and a minimal description using synthetic data. Remove credentials, private URLs, customer data and raw logs. Venkat reviews reports on a best-effort basis and coordinates disclosure privately. [Community support](SUPPORT.md)
+
+## Secret scanning
 
 ## Master-key rotation in rc.10
 

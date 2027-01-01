@@ -37,7 +37,7 @@
 
 ## Overview
 
-**Orqestra** is a self-hosted, developer-first workflow orchestration
+**Orqestra** is an open-source, self-hosted developer workflow orchestration
 engine designed to execute complex workflows reliably and provide
 durable evidence of their execution.
 
@@ -59,8 +59,10 @@ Orqestra brings together:
 - Self-hosted deployment and operational controls.
 
 > **Release status:** Orqestra is currently at `1.0.0-rc.13`.
-> Stable v1.0.0 promotion remains pending independent onboarding,
-> licensing, support and publication decisions.
+> Stable v1.0.0 publication on GitHub Releases is pending independent
+> onboarding and final promotion approval. The public playground and
+> documentation are free. Managed cloud execution is unavailable.
+> Real OAuth and external provider delivery remain unverified.
 
 ---
 
@@ -1061,21 +1063,17 @@ Before submitting changes:
 - Obtain maintainer approval before committing or publishing
   changes according to the repository workflow.
 
-External contributions and distribution remain subject to
-the project's licensing and publication decisions.
+Venkat maintains Orqestra. Use [GitHub Issues](https://github.com/venkat-2006/Orqestra/issues)
+for bugs and feature requests, and follow the [security policy](SECURITY.md)
+for private vulnerability reports. [Community support](SUPPORT.md)
 
 ---
 
 ## License
 
-The application package metadata currently declares ISC.
-
-A standalone project license has not yet been finalized in
-the repository. Licensing and public distribution remain
-subject to the repository owner's approval.
-
-See [Stable Release Gates](STABLE_RELEASE.md) and
-[Release Notices](RELEASE_NOTICES.md).
+Orqestra Self-hosted is free and open-source software under the
+[Apache License 2.0](LICENSE). Third-party components retain their own
+terms and attribution. [Release notices](RELEASE_NOTICES.md)
 
 ---
 

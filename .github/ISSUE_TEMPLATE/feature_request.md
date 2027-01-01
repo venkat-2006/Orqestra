@@ -9,6 +9,7 @@ assignees: ''
 ## Problem and use case
 
 What is difficult today? Who needs this improvement?
+Describe the existing workflow and what a successful change would let you do.
 
 ## Proposed behavior
 

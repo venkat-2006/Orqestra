@@ -24,7 +24,7 @@ for (const entry of fs.readdirSync(source, { recursive: true, withFileTypes: tru
   if (entry.isDirectory()) continue;
   const file = path.relative(source, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
   if (file === '.nojekyll') continue;
-  assert.ok(html.has(file) || ['robots.txt', 'sitemap.xml', 'openapi.json'].includes(file) ||
+  assert.ok(html.has(file) || ['robots.txt', 'sitemap.xml', 'openapi.json', 'license.txt', 'third-party-notices.txt'].includes(file) ||
     /^(assets\/[a-zA-Z0-9_.-]+\.(js|css|woff2)|brand\/[a-z-]+\.(png|svg))$/.test(file), 'Unexpected public file: ' + file);
   files.push(file);
 }

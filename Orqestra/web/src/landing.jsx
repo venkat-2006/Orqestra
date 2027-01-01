@@ -70,12 +70,13 @@ function DeveloperCode() {
     <Code title={title} value={value}/></div>)}</div>;
 }
 const faq = [
-  ['What is Orqestra?', 'A self-hosted workflow engine and developer workspace. The public playground runs in your browser. Managed cloud execution is unavailable, and release candidate distribution requires approval.'],
+  ['What is Orqestra?', 'Open-source, self-hosted workflow orchestration for developers under Apache-2.0. The public playground and documentation are free. Managed cloud execution is unavailable.'],
   ['What can a workflow do?', 'Built-in workflow actions write logs, make controlled HTTP requests or collect dependency outputs. Trusted administrators can add vetted action implementations.'],
   ['Where does my data live?', 'Your PostgreSQL and Redis services hold the application records and delivery evidence. The public playground runs entirely in the browser.'],
   ['How do schedules work?', 'Cron schedules follow the configured scheduler environment. Production starts with the scheduler paused. Review schedules before enabling polling.'],
   ['What happens if an action fails?', 'Eligible transient failures can retry. Failed dependencies skip downstream steps. Infrastructure failures may become durable dead-letter evidence. Uncertain external outcomes require operator review.'],
-  ['Can I install it today?', 'Yes, from source or the verified candidate CI artifact. Public publication and license confirmation are separate decisions.']
+  ['Can I install it today?', 'You can install from source or use an approved candidate archive. Stable v1.0.0 publication on GitHub Releases is pending.'],
+  ['Which integrations have been verified?', 'OAuth and external provider delivery have fixture coverage. Live provider behavior remains unverified.']
 ];
 
 export default function Landing() {
@@ -181,7 +182,7 @@ export default function Landing() {
         <p>Set up Node.js 22.13+, PostgreSQL 16 and Redis 7 on Windows or Linux. Verify the candidate archive using its paired SHA-256 manifest.</p></div>
       <div className="install-actions"><a href={sitePath('/docs/#installation')} className="p-button primary">Installation guide <ArrowRight size={16}/></a>
         <a href={REPO + '/actions'} className="p-button ghost">CI artifacts <ArrowUpRight size={15}/></a>
-        <p>Candidate artifacts are available through verified GitHub Actions runs. Public publication and license confirmation are pending.</p></div>
+        <p>Orqestra Self-hosted uses <a href={REPO + '/blob/main/LICENSE'}>Apache-2.0</a>. Stable v1.0.0 publication is pending.</p></div>
     </div></section>
 
     <section className="story wrap faq"><div className="section-head"><span className="eyebrow">FAQ</span><h2>Good to know.</h2></div>

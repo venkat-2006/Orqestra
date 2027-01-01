@@ -12,7 +12,7 @@ Orqestra Self-hosted ships the runtime, dashboard, CLI and SDK for developer-man
 
 ## Qualification matrix
 
-Current recommendation is **NO-GO for v1.0.0 promotion** while the mandatory owner and independent onboarding gates remain open. See [qualification evidence](QUALIFICATION.md) for measured results and current technical status.
+Current recommendation is **NO-GO for v1.0.0 promotion** pending independent onboarding and final owner authorization. See [qualification evidence](QUALIFICATION.md) for measured results and current technical status.
 
 | Gate | Status and evidence | Residual risk and owner action |
 | --- | --- | --- |
@@ -22,10 +22,10 @@ Current recommendation is **NO-GO for v1.0.0 promotion** while the mandatory own
 | Browser performance | **Passed in the quiet window.** Landing Lighthouse scored 99 performance and 100 accessibility at 1.207 s LCP. A background-activity window scored 92 performance | Characterize slower devices in independent onboarding and recheck blocking time after frontend changes. |
 | Security | **Passed within automated scope.** Dependency and secret scans reported no findings. Owner isolation, webhook replay, outbound HTTP controls and vault recovery passed in fixtures | Define incident ownership, external review requirements and a security disclosure contact before distribution. |
 | Independent human onboarding | **Pending.** An independent developer installs, signs in, imports a starter, configures a scoped key, replays an event, inspects a checkpoint, diagnoses a failure and restarts | Record the time and any undocumented steps. An automated clean-room test does not replace this gate. |
-| Licensing, distribution and support | **Pending.** Package metadata declares ISC and repository license text is absent | Confirm the license text, release channels, dependency notices, support commitments and permission to publish. |
+| Licensing, distribution and support | **Approved.** Apache-2.0, GitHub Releases, best-effort community support and private vulnerability reporting | Verify the final archive and notices on the stable commit. Publication requires separate approval. |
 | Managed cloud readiness | **Not applicable to self-hosted promotion.** Persistent HTTPS staging and real providers remain deferred | Approve segregated infrastructure, provider testing, tenant and recovery gates and a sustainable operating budget separately. |
 
-The package metadata declares ISC. The repository has no project license text, and the release archive remains private. Confirm applicable licensing and third-party notices before public distribution. There is no approved service or security-response commitment.
+Venkat maintains the Apache-2.0 project. See the [release notices](RELEASE_NOTICES.md), [support policy](SUPPORT.md) and [launch plan](STABLE_LAUNCH_PLAN.md). The independent rc.13 evaluation archive stays private.
 
 ## Controlled promotion after approval
 

@@ -6,6 +6,8 @@ Orqestra runs developer workflow DAGs from manual requests or cron schedules. It
 
 Obtain the application tarball and SHA256SUMS.txt from the approved release candidate artifacts. Compare the expected digest from the candidate build before extracting.
 
+GitHub Releases is the official stable distribution channel. v1.0.0 publication is pending. Independent testers should use the private verified rc.13 handoff and the [onboarding checklist](INDEPENDENT_ONBOARDING.md).
+
 ~~~powershell
 Get-Content SHA256SUMS.txt
 Get-FileHash -Algorithm SHA256 ./orqestra-1.0.0-rc.13.tgz

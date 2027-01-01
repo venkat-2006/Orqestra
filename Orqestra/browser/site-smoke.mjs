@@ -91,6 +91,12 @@ try {
   const contract = await page.request.get(target('openapi.json'));
   assert.equal(contract.status(), 200);
   assert.equal((await contract.json()).info.version, version);
+  const license = await page.request.get(target('license.txt'));
+  assert.ok(license.ok());
+  assert.equal(await license.text(), await readFile(new URL('../../LICENSE', import.meta.url), 'utf8'));
+  const notices = await page.request.get(target('third-party-notices.txt'));
+  assert.ok(notices.ok());
+  assert.match(await notices.text(), /Scalar|@scalar\/api-reference/);
   assert.equal((await page.request.get(target('dashboard/'))).status(), 404);
   assert.equal((await page.request.get(target('live'))).status(), 404);
   const robots = await page.request.get(target('robots.txt'));
