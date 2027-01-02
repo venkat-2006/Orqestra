@@ -1,5 +1,5 @@
 import { siteOnly, sitePath } from './site-path.mjs';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
 import { Code, External, VERSION, repositoryFile } from './identity';
 
@@ -44,53 +44,77 @@ const groups = [
   ['Operations',['monitoring','production','backups','troubleshooting','limitations']]
 ];
 const ordered = groups.flatMap(([,ids])=>ids.map(id=>topics.find(topic=>topic[0]===id)));
-function readTopic() { return location.hash.slice(1).split('--')[0] || topics[0][0]; }
+function readFragment() { return location.hash.slice(1); }
 export default function Docs() {
-  const [selected,setSelected] = useState(readTopic);
+  const [fragment,setFragment] = useState(readFragment);
   const [query,setQuery] = useState('');
   const [platform,setPlatform] = useState('Linux');
   const [language,setLanguage] = useState('HTTP');
   const search = useRef(null);
-  useEffect(()=>{const change=()=>setSelected(readTopic());window.addEventListener('hashchange',change);
+  const searchInput = useRef(null);
+  const mobileTopics = useRef(null);
+  const heading = useRef(null);
+  const focusTopic = useRef(false);
+  const openSearch = useCallback(() => {
+    if (search.current.open) return;
+    search.current.showModal();
+    searchInput.current.focus();
+  }, []);
+  useEffect(()=>{const change=()=>setFragment(readFragment());window.addEventListener('hashchange',change);
     return ()=>window.removeEventListener('hashchange',change);},[]);
+  useLayoutEffect(() => {
+    if (focusTopic.current) {
+      focusTopic.current = false;
+      heading.current?.focus({ preventScroll: true });
+    }
+    // Hash targets for another topic only exist once React has rendered it.
+    if (fragment) document.getElementById(fragment)?.scrollIntoView();
+  }, [fragment]);
   useEffect(()=>{
     const keyboard = event => {
       if ((event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='k') {
         event.preventDefault();
-        if (!search.current.open) search.current.showModal();
+        openSearch();
       }
     };
     addEventListener('keydown',keyboard);
     return ()=>removeEventListener('keydown',keyboard);
-  },[]);
-  const index = Math.max(0,ordered.findIndex(topic=>topic[0]===selected));
+  },[openSearch]);
+  function selectTopic(event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (search.current.open) search.current.close();
+    mobileTopics.current.open = false;
+    if (location.hash === event.currentTarget.hash) heading.current?.focus();
+    else focusTopic.current = true;
+  }
+  const index = Math.max(0,ordered.findIndex(topic=>topic[0]===fragment.split('--')[0]));
   const [slug,title,description,code,file] = ordered[index];
   const results = ordered.filter(topic=>topic.slice(1,3).join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const group = groups.find(([,ids])=>ids.includes(slug))[0];
   const links = valid => groups.map(([heading,ids]) => {
     const matches = valid.filter(([id])=>ids.includes(id));
     return matches.length > 0 && <section key={heading}><h3>{heading}</h3>{matches.map(([id,name])=>
-      <a key={id} href={'#'+id} aria-current={id===slug?'location':undefined}>{name}</a>)}</section>;
+      <a key={id} href={'#'+id} onClick={selectTopic} aria-current={id===slug?'location':undefined}>{name}</a>)}</section>;
   });
   const command = slug === 'installation' && platform === 'Windows' ? code.replaceAll('npm ','npm.cmd ') :
     slug === 'api' && language === 'cURL' ? 'curl -H "Authorization: Bearer <session-jwt>" ' + (siteOnly ? '<your-orqestra-origin>' : 'http://127.0.0.1:3001') + '/executions' : code;
   return <div className="wrap public-page docs-layout">
     <header className="docs-mast"><div><span className="eyebrow">Developer guide · {VERSION}</span><h1>Documentation.</h1></div>
-      <button className="p-button ghost" onClick={()=>search.current.showModal()}><Search size={16}/> Search <kbd>Ctrl K</kbd></button></header>
+      <button className="p-button ghost" onClick={openSearch}><Search size={16}/> Search <kbd>Ctrl K</kbd></button></header>
     <dialog ref={search} className="docs-search" aria-labelledby="search-title">
       <header><h2 id="search-title">Search documentation</h2><button aria-label="Close search" className="p-button ghost" onClick={()=>search.current.close()}><X size={16}/></button></header>
-      <input className="public-field" autoFocus placeholder="Find a topic" aria-label="Search documentation" value={query}
+      <input ref={searchInput} className="public-field" placeholder="Find a topic" aria-label="Search documentation" value={query}
         onChange={event=>setQuery(event.target.value)}/>
-      <nav aria-label="Search results">{results.map(([id,name])=><a key={id} href={'#'+id} onClick={()=>search.current.close()}>{name}</a>)}</nav>
+      <nav aria-label="Search results">{results.map(([id,name])=><a key={id} href={'#'+id} onClick={selectTopic}>{name}</a>)}</nav>
       {!results.length&&<p role="status">No topics match your search.</p>}
     </dialog>
     <div className="docs-grid"><aside className="docs-nav">
-      <details className="docs-mobile"><summary>Documentation topics</summary><nav aria-label="Mobile documentation topics">{links(ordered)}</nav></details>
+      <details ref={mobileTopics} className="docs-mobile"><summary>Documentation topics</summary><nav aria-label="Mobile documentation topics">{links(ordered)}</nav></details>
       <nav className="docs-desktop" aria-label="Documentation topics">{links(ordered)}<a className="p-button ghost" href={sitePath('/docs/api/')}>Interactive API reference</a></nav>
     </aside>
     <article className="docs-article" id={slug} key={slug}>
       <nav aria-label="Breadcrumb" className="docs-crumb"><a href={sitePath('/docs/')}>Docs</a><span>{group}</span></nav>
-      <h2>{title}</h2><p>{description}</p>
+      <h2 ref={heading} tabIndex={-1}>{title}</h2><p>{description}</p>
       {slug==='installation' && <div className="public-tabs" role="group" aria-label="Platform">{['Linux','Windows'].map(value=>
         <button key={value} aria-pressed={value===platform} onClick={()=>setPlatform(value)}>{value}</button>)}</div>}
       {slug==='api' && <div className="public-tabs" role="group" aria-label="Example language">{['HTTP','cURL'].map(value=>
@@ -99,8 +123,8 @@ export default function Docs() {
       <div id={slug+'--references'} className="docs-references"><External href={repositoryFile(file)}>{slug==='installation' ? 'Full installation guide' : 'Source guide'}</External>
         <External href={sitePath('/docs/api/')}>Interactive API reference</External></div>
       <nav className="docs-next" aria-label="Adjacent topics">
-        {ordered[index-1]&&<a href={'#'+ordered[index-1][0]}><ArrowLeft size={14}/>{ordered[index-1][1]}</a>}
-        {ordered[index+1]&&<a href={'#'+ordered[index+1][0]}>{ordered[index+1][1]}<ArrowRight size={14}/></a>}
+        {ordered[index-1]&&<a href={'#'+ordered[index-1][0]} onClick={selectTopic}><ArrowLeft size={14}/>{ordered[index-1][1]}</a>}
+        {ordered[index+1]&&<a href={'#'+ordered[index+1][0]} onClick={selectTopic}>{ordered[index+1][1]}<ArrowRight size={14}/></a>}
       </nav>
     </article><nav aria-label="On this page" className="docs-toc"><strong>On this page</strong><a href={'#'+slug}>{title}</a>
       {command&&<a href={'#'+slug+'--example'}>Example</a>}<a href={'#'+slug+'--references'}>References</a></nav></div>

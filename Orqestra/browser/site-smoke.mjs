@@ -75,16 +75,29 @@ try {
   await expect(page.getByRole('link', { name: 'Use template' })).toHaveCount(0);
   await page.goto(target('docs/'));
   await expect(page.getByRole('heading', { name: 'Documentation.' })).toBeVisible();
-  await page.goto(target('docs/#installation'));
+  await page.getByText('Documentation topics', { exact: true }).click();
+  const mobileTopics = page.getByRole('navigation', { name: 'Mobile documentation topics' });
+  await mobileTopics.getByRole('link', { name: 'Installation', exact: true }).click();
+  await expect(mobileTopics).toBeHidden();
   const install = page.locator('article');
-  await expect(install.getByRole('heading', { name: 'Installation' })).toBeVisible();
+  await expect(install.getByRole('heading', { name: 'Installation' })).toBeFocused();
   for (const role of ['worker', 'dispatcher', 'dlq', 'scheduler', 'api']) {
     await expect(install).toContainText('node scripts/service.js ' + role);
   }
   await install.getByRole('button', { name: 'Windows' }).click();
   await expect(install).toContainText('npm.cmd run preflight');
   await expect(install.getByRole('link', { name: 'Full installation guide' })).toBeVisible();
-  await page.goto(target('docs/#editions'));
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('textbox', { name: 'Search documentation' });
+  await expect(search).toBeFocused();
+  await search.fill('Availability');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Availability' })).toBeFocused();
+  await page.goto(target('docs/#first-workflow--references'));
+  await expect(page.locator('#first-workflow--references')).toBeInViewport();
+  await page.goBack();
   await expect(page.getByRole('heading', { name: 'Availability' })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   const indexRequests = [];
