@@ -49,6 +49,8 @@ try {
   const target = path => new URL(path, base).href;
   assert.equal((await page.goto(base.href)).status(), 200);
   await expect(page.getByRole('heading', { name: 'Everything in sync.' })).toBeVisible();
+  const headlineFont = await page.locator('link[rel="preload"][as="font"]').getAttribute('href');
+  assert.ok(headlineFont?.startsWith(base.pathname + 'assets/') && headlineFont.endsWith('.woff2'));
   await expect(page.getByRole('link', { name: 'Install Orqestra', exact: true }))
     .toHaveAttribute('href', new URL('docs/#installation', base).pathname + '#installation');
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
@@ -104,6 +106,7 @@ try {
   const watchIndex = request => indexRequests.push(new URL(request.url()).pathname);
   page.on('request', watchIndex);
   await page.goto(target('docs/api/'));
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'REST API reference · Orqestra');
   await expect(page.getByRole('heading', { name: 'Orqestra API', exact: true })).toBeVisible({ timeout: 20000 });
   await expect(page.locator('.contract-index summary').filter({ hasText: 'GET /health' }).first()).toBeVisible();
   page.off('request', watchIndex);
@@ -137,6 +140,11 @@ try {
   const rootPath = robotMeta === 'noindex, follow' ? '/' : base.pathname;
   const sitemap = new URL('sitemap.xml', new URL(rootPath, canonical.origin));
   assert.ok((await robots.text()).includes('Sitemap: ' + sitemap.href));
+  const missing = await page.goto(target(process.argv[2] ? 'missing-documentation-page/' : '404.html'));
+  assert.equal(missing.status(), process.argv[2] ? 404 : 200);
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+  await expect(page.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', new URL('docs/', base).pathname);
   assert.deepEqual(unexpected, []);
   console.log('Public site routes, read-only API reference and absent runtime endpoints verified.');
 } finally {

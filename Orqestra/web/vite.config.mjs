@@ -93,10 +93,10 @@ export default defineConfig(({ mode }) => {
         const robots = readFileSync(new URL('public/robots.txt', root), 'utf8');
         this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robots.trimEnd() + '\nSitemap: ' +
           new URL('sitemap.xml', primary).href + '\n' });
-        this.emitFile({ type: 'asset', fileName: '404.html', source: '<!doctype html><html lang="en"><meta charset="utf-8">' +
-          '<meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">' +
-          '<title>Page unavailable · Orqestra</title><main><h1>Page unavailable</h1>' +
-          '<p><a href="' + origin.pathname + '">Return to Orqestra</a></p></main></html>' });
+        this.emitFile({ type: 'asset', fileName: '404.html',
+          source: readFileSync(new URL('not-found.html', root), 'utf8')
+            .replaceAll('__ORQESTRA_BASE__', origin.pathname)
+            .replace('__ORQESTRA_CSP__', publicPolicy.contentSecurityPolicy) });
       }
       this.emitFile({ type: 'asset', fileName: 'sitemap.xml',
         source: '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +

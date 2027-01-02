@@ -7,7 +7,13 @@ export class RequestError extends Error {
 }
 
 export async function request(path, { token, method = 'GET', data, key, signal, raw, revision } = {}) {
-  const response = await fetch(path, {
+  // Keep bearer and operator credentials bound to this installation.
+  const origin = globalThis.location.origin;
+  const url = new URL(path, origin);
+  if (url.origin !== origin || url.username || url.password) {
+    throw new TypeError('The API URL must be on this Orqestra instance.');
+  }
+  const response = await fetch(url.href, {
     method, redirect: 'error', credentials: 'same-origin',
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),

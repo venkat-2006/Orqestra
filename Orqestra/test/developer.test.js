@@ -67,3 +67,18 @@ test('dashboard reuses the persisted intent key after a failed request', async (
   assert.equal(keys[0], keys[1]);
   assert.equal(values.size, 0);
 });
+test('dashboard requests keep credentials on the current installation', async t => {
+  const { request } = await import('../web/src/client.mjs');
+  const origin = 'https://orqestra.example';
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin } });
+  t.after(() => { delete globalThis.location; });
+  const transport = t.mock.method(globalThis, 'fetch', async () => new Response('{"ok":true}'));
+  await assert.rejects(request('https://unrelated.example/api', { token: 'fixture' }), /this Orqestra instance/);
+  await assert.rejects(request('//unrelated.example/api', { token: 'fixture' }), /this Orqestra instance/);
+  assert.equal(transport.mock.callCount(), 0);
+  assert.deepEqual(await request('/workflows?limit=1', { token: 'fixture' }), { ok: true });
+  const [url, options] = transport.mock.calls[0].arguments;
+  assert.equal(url, origin + '/workflows?limit=1');
+  assert.equal(options.headers.Authorization, 'Bearer fixture');
+  assert.equal(options.redirect, 'error');
+});
