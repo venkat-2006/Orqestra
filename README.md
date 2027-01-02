@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://orqestra-engine.vercel.app/">Website</a> •
+  <a href="https://orqestra-engine.vercel.app/playground/">Playground</a> •
   <a href="INSTALL.md">Installation</a> •
   <a href="DEVELOPMENT.md">Documentation</a> •
   <a href="https://orqestra-engine.vercel.app/docs/api/">API Reference</a> •

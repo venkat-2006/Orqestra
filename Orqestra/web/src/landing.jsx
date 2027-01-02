@@ -86,7 +86,7 @@ export default function Landing() {
       <h1>Everything<br/>in <em>sync.</em></h1>
       <p>Design workflows as a graph. Run independent steps in parallel and pick up from durable checkpoints on your own infrastructure.</p>
       <div className="hero-actions"><a href={sitePath('/playground/')} className="p-button primary"><Play size={16} fill="currentColor"/> Try the playground <ArrowRight size={16}/></a>
-        <a href={sitePath('/docs/#installation')} className="p-button ghost">Get started <ArrowUpRight size={15}/></a></div></div>
+        <a href={sitePath('/docs/#installation')} className="p-button ghost">Install Orqestra <ArrowUpRight size={15}/></a></div></div>
       <figure className="convergence" data-convergence data-switcher data-mode="0">
         <div className="convergence-toolbar"><span>Report pipeline</span>
           <div role="group" aria-label="Illustrated execution outcome">

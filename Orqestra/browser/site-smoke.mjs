@@ -49,6 +49,8 @@ try {
   const target = path => new URL(path, base).href;
   assert.equal((await page.goto(base.href)).status(), 200);
   await expect(page.getByRole('heading', { name: 'Everything in sync.' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Install Orqestra', exact: true }))
+    .toHaveAttribute('href', new URL('docs/#installation', base).pathname + '#installation');
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
   assert.equal(await page.locator('.identity img').first().evaluate(image => image.naturalWidth > 0), true);
   const menu = page.getByRole('button', { name: 'Open navigation' });
@@ -73,6 +75,17 @@ try {
   await expect(page.getByRole('link', { name: 'Use template' })).toHaveCount(0);
   await page.goto(target('docs/'));
   await expect(page.getByRole('heading', { name: 'Documentation.' })).toBeVisible();
+  await page.goto(target('docs/#installation'));
+  const install = page.locator('article');
+  await expect(install.getByRole('heading', { name: 'Installation' })).toBeVisible();
+  for (const role of ['worker', 'dispatcher', 'dlq', 'scheduler', 'api']) {
+    await expect(install).toContainText('node scripts/service.js ' + role);
+  }
+  await install.getByRole('button', { name: 'Windows' }).click();
+  await expect(install).toContainText('npm.cmd run preflight');
+  await expect(install.getByRole('link', { name: 'Full installation guide' })).toBeVisible();
+  await page.goto(target('docs/#editions'));
+  await expect(page.getByRole('heading', { name: 'Availability' })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   const indexRequests = [];
   const watchIndex = request => indexRequests.push(new URL(request.url()).pathname);

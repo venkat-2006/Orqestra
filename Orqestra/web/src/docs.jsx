@@ -4,11 +4,11 @@ import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
 import { Code, External, VERSION, repositoryFile } from './identity';
 
 const topics = [
-  ['getting-started','Getting started','Build a workflow from supported actions, validate the dependencies, and save before triggering. Begin with a log action so you can inspect the persisted result without a network request.', 'node cli/index.js --help','DEVELOPMENT.md'],
-  ['editions','Self-hosted and Cloud','Orqestra Self-hosted runs the dashboard and all five application roles on your infrastructure. Release candidate distribution requires approval. The free playground is a browser demonstration. Templates and docs are public. Managed cloud execution is unavailable.', null,'INSTALL.md'],
+  ['getting-started','Getting started','Try a simulated run in the public playground. To execute a real workflow and inspect its saved results, install Orqestra on your own infrastructure and start with the bundled log workflow.', 'node cli/index.js --help','INSTALL.md'],
+  ['editions','Availability','Orqestra Self-hosted runs the dashboard and workflow engine on your infrastructure. The free public playground, templates and documentation are available without an account. Managed cloud execution is unavailable. Stable release publication is pending.', null,'INSTALL.md'],
   ['integrations','Developer starter projects','Start with an Express order receiver, signed GitHub issue intake, an allowlisted health check, scheduled reporting, or a background processing example. Use a scoped key and preserve the original application event ID when retrying.', 'orqestra workflow import examples/order-workflow.yaml','Orqestra/examples/starters/README.md'],
   ['workflow-sync','Synchronize a Git-managed definition','Validate the file offline and preview the change without writing. Pass the reviewed revision with --apply. A stale token, step removal or trigger and schedule changes require a new review.', 'orqestra workflow check workflows/report.yaml\norqestra workflow sync 42 workflows/report.yaml\norqestra workflow sync 42 workflows/report.yaml --apply --revision <reviewed-token>','DEVELOPMENT.md'],
-  ['installation','Installation','Use a maintained Node.js release (22.13 or newer), PostgreSQL 16 and Redis 7. Extract a verified candidate archive and compare its SHA-256 with the paired manifest. Configure private environment values before starting each role.', 'npm ci --omit=dev\nnpm run preflight\nnode scripts/service.js api','INSTALL.md'],
+  ['installation','Installation','Install Node.js 22 LTS (22.13 or newer) or 24 LTS, PostgreSQL 16 and Redis 7. Verify the archive checksum before extracting it. From the extracted package, install dependencies and follow the installation guide for configuration and migrations. After preflight passes, start each role in its own console with cron polling paused. Check /ready on your instance before opening the dashboard.', 'npm ci --omit=dev\nnpm run preflight\nnode scripts/service.js worker\nnode scripts/service.js dispatcher\nnode scripts/service.js dlq\nnode scripts/service.js scheduler\nnode scripts/service.js api','INSTALL.md'],
   ['configuration','Configuration','Use a private environment file to configure PostgreSQL, Redis, the API port and the JWT secret. The API listens on loopback. Enable cron polling only after reviewing existing schedules. Set DASHBOARD_ENABLED to serve the dashboard.', 'DASHBOARD_ENABLED=true\nSCHEDULER_ENABLED=false','PRODUCTION.md'],
   ['first-workflow','First workflow','Try a simulation in the public playground. For a real run, sign in to your own Orqestra dashboard, open the Hello Orqestra template and save it. Run the saved workflow and open its execution details. Log, collect and select-fields work without external services.', 'node cli/index.js workflow check examples/log-workflow.yaml\nnode cli/index.js workflow create examples/log-workflow.yaml\nnode cli/index.js workflow run <workflow-id>\nnode cli/index.js execution logs <execution-id>','DEVELOPMENT.md'],
   ['architecture','Architecture','Fastify atomically records the execution and its outbox intent in PostgreSQL. The dispatcher publishes the job to BullMQ. Workers execute the saved graph and record durable checkpoints. PostgreSQL owns the execution state; Redis handles delivery and retained job evidence.', null,'PRODUCTION.md'],
@@ -37,7 +37,7 @@ const topics = [
   ['limitations','Known limitations','Webhook delivery requires explicitly configured private ingress. Managed cloud execution and public signup are unavailable. Live OAuth and external provider delivery remain unverified. Retention is operator-managed and uncertain external effects can require manual review.', null,'RELEASE_NOTICES.md']
 ];
 const groups = [
-  ['Getting started',['getting-started','installation','configuration','first-workflow']],
+  ['Getting started',['getting-started','installation','configuration','first-workflow','editions']],
   ['Core concepts',['architecture','workflows','changes','revisions','inputs','branches','dag','scheduling']],
   ['Reliability',['retries','idempotency','dead-letter']],
   ['Developer tools',['cli','api','application-integration','developer-keys','webhook-delivery','vault','portability','trusted-actions']],
@@ -96,7 +96,7 @@ export default function Docs() {
       {slug==='api' && <div className="public-tabs" role="group" aria-label="Example language">{['HTTP','cURL'].map(value=>
         <button key={value} aria-pressed={value===language} onClick={()=>setLanguage(value)}>{value}</button>)}</div>}
       {command&&<div id={slug+'--example'}><Code title="Example" value={command}/></div>}
-      <div id={slug+'--references'} className="docs-references"><External href={repositoryFile(file)}>Source guide</External>
+      <div id={slug+'--references'} className="docs-references"><External href={repositoryFile(file)}>{slug==='installation' ? 'Full installation guide' : 'Source guide'}</External>
         <External href={sitePath('/docs/api/')}>Interactive API reference</External></div>
       <nav className="docs-next" aria-label="Adjacent topics">
         {ordered[index-1]&&<a href={'#'+ordered[index-1][0]}><ArrowLeft size={14}/>{ordered[index-1][1]}</a>}
