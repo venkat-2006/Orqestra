@@ -55,6 +55,7 @@ try {
     .toHaveAttribute('href', new URL('docs/#installation', base).pathname + '#installation');
   await expect(page.getByRole('link', { name: 'Sign in' })).toHaveCount(0);
   assert.equal(await page.locator('.identity img').first().evaluate(image => image.naturalWidth > 0), true);
+  await expect(page.getByRole('region', { name: 'Shell code example' })).toHaveAttribute('tabindex', '0');
   const menu = page.getByRole('button', { name: 'Open navigation' });
   await menu.tap();
   await expect(page.getByRole('navigation', { name: 'Product navigation' })).toBeVisible();

@@ -49,7 +49,7 @@ export function Code({ title = 'Code', value }: CodeProps) {
       try { await navigator.clipboard.writeText(value); setFeedback('Copied'); }
       catch { setFeedback('Select the text to copy it'); }
     }}><span aria-live="polite">{feedback || 'Copy'}</span>{feedback === 'Copied' ? <Check size={14}/> : <Copy size={14}/>}</button></div>
-    <pre><code>{value.split(syntax).map((text, index) => index % 2
+    <pre tabIndex={0} role="region" aria-label={title + ' code example'}><code>{value.split(syntax).map((text, index) => index % 2
       ? <span key={index} className="code-token">{text}</span> : text)}</code></pre>
   </div>;
 }
