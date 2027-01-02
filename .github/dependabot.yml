@@ -1,36 +1,26 @@
 version: 2
+# Keep security update PRs enabled. Review routine version upgrades manually.
 updates:
   - package-ecosystem: npm
     directory: /Orqestra
     schedule:
       interval: weekly
-    open-pull-requests-limit: 4
-    groups:
-      application-runtime:
-        dependency-type: production
-        update-types: [minor, patch]
-      application-development:
-        dependency-type: development
-        update-types: [minor, patch]
+    open-pull-requests-limit: 0
 
   - package-ecosystem: npm
     directory: /Orqestra/examples/starters
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 2
-    groups:
-      actions-minor-patch:
-        patterns: ['*']
-        update-types: [minor, patch]
+    open-pull-requests-limit: 0
 
   - package-ecosystem: docker
     directory: /deploy
     schedule:
       interval: weekly
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 0
